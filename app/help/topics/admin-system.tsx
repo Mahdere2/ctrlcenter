@@ -109,7 +109,10 @@ export function Accounts() {
           and it leaves out what is theirs alone: the start board, My board,
           their favorites (the card says so in its place) and the apps and
           cards they hid. The look, and the time and the
-          weather&apos;s place, are your own browser&apos;s.
+          weather&apos;s place, are your own browser&apos;s. To see a board
+          as someone who isn&apos;t signed in, use{" "}
+          <strong>View as a visitor</strong> in the layout editor&apos;s{" "}
+          <strong>Board</strong> menu.
         </P>
         <P>
           Under <strong>Groups</strong> on the same page you keep the list of
@@ -361,9 +364,13 @@ export function Backup() {
           <Code>{"${NAME}"}</Code> reference.
         </P>
         <P>
-          Icons and wallpapers you uploaded are bundled into the export
-          and restored on import, so a backup moved to a new instance keeps
-          them. Backups made before bundling still import fine. Incident
+          Icons, wallpapers and fonts you uploaded are bundled into the
+          export and restored on import, so a backup moved to a new instance
+          keeps them, beside any that instance has of its own. They make
+          the file larger, and a reverse proxy in front of CtrlCenter may
+          refuse a large one until its own limit is raised. Restoring one
+          takes about five times its size in memory for a moment. Backups made
+          before bundling still import fine. Incident
           notes ride along too, with the outages they describe, and each
           account&apos;s own look, favorites and settings, and the apps it
           follows and its quiet hours for its notifications, which an
@@ -383,7 +390,9 @@ export function Backup() {
           <em>Read</em> shows what each holds, with what isn&apos;t here yet
           picked. <em>Add</em> brings in what&apos;s picked. Nothing you have
           is replaced, and something with the name or address of what you
-          have is shown as <em>already here</em>, unpicked. What can&apos;t
+          have is shown as <em>already here</em>, unpicked. An app that
+          shares only its name with one of yours, at another address, says{" "}
+          <em>same name here</em>: tick it to have both. What can&apos;t
           come in is listed with the reason, and icons are matched to the
           built-in set by name.
         </P>
@@ -398,7 +407,10 @@ export function Backup() {
             preview offers{" "}
             <strong>Lay out the home page as Homepage had it</strong>: an
             Applications card for each group, in the file&apos;s order, in
-            place of the one that shows every group. Their widgets for AdGuard Home,
+            place of the one that shows every group. Without it, the note
+            after <em>Add</em> names the groups no card there shows. Two
+            widgets that read one address come in as one integration, which
+            says so. Their widgets for AdGuard Home,
             UniFi, TrueNAS, Unraid, Proxmox VE, Home Assistant, Portainer, Plex, Jellyfin, Tautulli, Overseerr or
             Jellyseerr, Sonarr, Radarr, qBittorrent, Gluetun and the lighter
             integrations (Pi-hole, Uptime Kuma, Glances and the rest) become
@@ -457,8 +469,8 @@ export function Backup() {
           </li>
           <li>
             <strong>Uptime Kuma</strong>: the JSON its Settings → Backup
-            exports. HTTP, keyword, JSON query, port, ping and DNS monitors
-            become apps checked the same way, with their accepted codes,
+            exports. HTTP, keyword, JSON query, port, ping, DNS and push
+            monitors become apps checked the same way, with their accepted codes,
             interval, timeout, retries and certificate expiry warning, all
             shown in the preview, which says where one can&apos;t come as it
             was: a redirect Kuma followed counts as up, and an interval under
@@ -473,7 +485,11 @@ export function Backup() {
             leaves for you to set. Telegram, Discord, Slack, ntfy, Gotify,
             Pushover, email and webhook notifications become alert channels;
             an ntfy topic&apos;s sign-in rides in its address. A push monitor
-            is added by hand, as its address here is a new one.
+            comes in with a new address and no URL: its job goes on calling
+            Uptime Kuma until you give it the new one, which the note after
+            adding shows, as does the app&apos;s <strong>Monitoring</strong>{" "}
+            section. One Kuma expected less than once a week starts
+            unticked, as CtrlCenter waits a week at most.
           </li>
         </ul>
         <P>
@@ -497,8 +513,8 @@ export function Upgrading() {
           with it filled in.
         </P>
         <P>
-          CtrlCenter is under the MIT licence. The packages and fonts it
-          ships, each with its own licence, are listed in its{" "}
+          CtrlCenter is under the MIT license. The packages and fonts it
+          ships, each with its own license, are listed in its{" "}
           <A href="/third-party-notices.txt" external>
             third-party notices
           </A>{" "}

@@ -2,23 +2,27 @@ import { readConfigInternal } from "./config";
 import { checkApp, checkSignature, CHECK_CONCURRENCY } from "./status-check";
 import {
   loadHistory,
+  noteChecks,
   recordResults,
   flush,
+  savePushes,
   openOutageStarts,
   priorDownStreaks,
   pruneHistory,
+  lastRead,
 } from "./status-history";
 import { mapLimit } from "./concurrency";
 import { publishChecks } from "./status-latest";
-import { checkMinutes, monitoredApps } from "./schema";
-import { processAlerts, retryDeliveries } from "./alerts";
+import { checkMinutes, monitoredApps, type AppItem } from "./schema";
+import { lastPushAt, notePushes, pushFailed } from "./push";
+import { forgetUnchecked, processAlerts, retryDeliveries } from "./alerts";
 import { notifyMembers } from "./member-alerts";
 import { announceToMembers } from "./member-announcements";
 import { memberEmailChannels } from "./member-email";
 import { pruneDeliveryLogs } from "./delivery-log";
 import { maintenanceApps } from "./status-announcements";
 import { log, errorReason } from "./log";
-import type { StatusResult } from "./status";
+import { checkQuestion, type StatusResult } from "./status";
 
 // Background uptime poller. Runs in the (single) standalone Node server process,
 // independent of page views, so the /status history accrues even when nobody is
@@ -45,6 +49,14 @@ const FIRST_DELAY_MS = 8_000;
 // recovered app could alert as down. A tick that finds a round running is
 // skipped; the apps it would have checked are due on the next one.
 let running = false;
+
+// A push check whose job has called since it was last checked, to say it
+// failed, or after it was down (#775): checked now rather than when it's due,
+// up to an hour on, so a restart meanwhile can't lose it.
+const calledWithNews = (a: AppItem): boolean =>
+  a.checkType === "push" &&
+  lastPushAt(a.id) > (lastChecked.get(a.id) ?? 0) &&
+  lastRead(a.id, checkQuestion(a))?.up !== !pushFailed(a.id);
 
 // Re-reads config every tick so changing an interval (or toggling status
 // checks) takes effect without restarting the timer. Exported for tests.
@@ -102,9 +114,15 @@ async function round(): Promise<void> {
     // Only monitored apps are checked (#296); every configured app keeps its
     // history (see pruneHistory below), so switching one back on resumes it.
     const apps = monitoredApps(allApps);
+    // What a channel missed about an app goes with its check (#875).
+    await forgetUnchecked(new Set(settings.statusChecks ? apps.map((a) => a.id) : []));
     if (!settings.statusChecks || apps.length === 0) return;
     const globalMinutes = settings.statusInterval ?? 5;
     const now = Date.now();
+    // Every tick, not only as each is checked: a restart in between would take
+    // a missed run for one due while the server was off (#1360).
+    const pushes = notePushes(allApps, globalMinutes, now);
+    if (pushes.length > 0) await savePushes(pushes);
     // An app is due once its interval (its own, else the global one) has
     // passed since its last check, give or take half a tick (#401): `now` is
     // read after awaits of varying length, so a round can land a few ms short
@@ -116,7 +134,11 @@ async function round(): Promise<void> {
       (a) =>
         checkedAs.get(a.id) !== checkSignature(a) ||
         now - (lastChecked.get(a.id) ?? 0) >=
-          checkMinutes(a, globalMinutes) * 60_000 - TICK_MS / 2
+          checkMinutes(a, globalMinutes) * 60_000 - TICK_MS / 2 ||
+        // By a clock that has been put back since: nothing was checked until
+        // it got there again.
+        (lastChecked.get(a.id) ?? 0) > now ||
+        calledWithNews(a)
     );
     if (due.length === 0) return;
     // Claim the slots before the awaits, so a slow round can't be re-entered.
@@ -124,6 +146,9 @@ async function round(): Promise<void> {
       lastChecked.set(a.id, now);
       checkedAs.set(a.id, checkSignature(a));
     }
+    // An app checked for something else than before is marked there (#1196),
+    // before it's checked: a push check then waits for its first ping.
+    noteChecks(due.map((a) => ({ id: a.id, question: checkQuestion(a) })), now);
     const checked: StatusResult[] = await mapLimit(
       due,
       CHECK_CONCURRENCY,
@@ -137,7 +162,8 @@ async function round(): Promise<void> {
     // Capture the prior per-app state before recording this tick, so alert
     // seeding on first run reflects the previous readings, not the current one.
     const prior = priorDownStreaks(
-      apps.map((a) => ({ id: a.id, intervalMs: checkMinutes(a, globalMinutes) * 60_000 }))
+      apps.map((a) => a.id),
+      settings.alerts.confirmations
     );
     // How long each app that is back had been down (#566), read while its
     // outage is still open: from the first failed check to this good one.
@@ -173,7 +199,7 @@ async function round(): Promise<void> {
       apps,
       settings.alerts,
       prior,
-      { title: settings.title, timeZone: settings.timezone },
+      { title: settings.title, timeZone: settings.timezone, timeFormat: settings.timeFormat, url: settings.siteUrl },
       downtimes
     );
     // And the people who follow those apps (#635).

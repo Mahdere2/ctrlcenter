@@ -1,0 +1,29 @@
+{
+  "service": "immich",
+  "version": "4.0.1",
+  "image": "ghcr.io/immich-app/immich-server:release",
+  "on": "container",
+  "date": "2026-12-25",
+  "untried": [],
+  "replies": {
+    "stats": {
+      "photos": 1,
+      "videos": 0,
+      "usage": 70,
+      "usagePhotos": 70,
+      "usageVideos": 0,
+      "usageByUser": [
+        {
+          "userId": "0ef539e2-4036-4f61-b673-1b0467b99bab",
+          "userName": "CtrlCenter",
+          "photos": 1,
+          "videos": 0,
+          "usage": 70,
+          "usagePhotos": 70,
+          "usageVideos": 0,
+          "quotaSizeInBytes": null
+        }
+      ]
+    }
+  }
+}

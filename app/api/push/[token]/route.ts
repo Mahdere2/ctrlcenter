@@ -3,13 +3,16 @@ import { timingSafeEqual } from "node:crypto";
 import { readConfigInternal } from "@/lib/config";
 import { isSealed } from "@/lib/config-crypto";
 import { recordPush } from "@/lib/push";
+import { savePushes } from "@/lib/status-history";
 import { rateLimit, pruneRateLimit, clientKey } from "@/lib/rate-limit";
 
 // Push / heartbeat checks (#294): a cron job or backup script calls an app's
 // secret URL when it runs, and the app counts as up while those calls keep
 // arriving. Public by design — whatever runs the job has no session — and
 // gated by the per-app token, the same posture as the inbound webhooks (#204).
-// GET and POST both work, so `curl -fsS <url>` is all a job needs.
+// GET and POST both work, so `curl -fsS <url>` is all a job needs. One that
+// failed can say so with ?status=down, as jobs written for Uptime Kuma do
+// (#775): it's down at once, rather than up for having called.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -43,7 +46,8 @@ async function ping(request: NextRequest, { params }: { params: Promise<{ token:
   // One answer for every miss: the endpoint never says whether a token was
   // once valid or which apps exist.
   if (!app) return NextResponse.json({ error: "Unknown push URL" }, { status: 404 });
-  recordPush(app.id);
+  recordPush(app.id, Date.now(), request.nextUrl.searchParams.get("status")?.toLowerCase() === "down");
+  await savePushes([app.id]);
   return NextResponse.json({ ok: true });
 }
 

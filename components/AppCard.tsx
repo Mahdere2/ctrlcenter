@@ -1,9 +1,11 @@
 "use client";
 
-import Icon from "./Icon";
-import { StatusDot } from "./StatusProvider";
+import IconTile from "./IconTile";
+import { TileMark, useAppMark } from "./StatusProvider";
+import { stateCard } from "@/lib/status-style";
 import { useFavorites, useMyDashboard } from "./PrefsProvider";
 import { useCustomize } from "./Customize";
+import { nameLines } from "@/lib/name-lines";
 import type { AppItem } from "@/lib/schema";
 
 // `top` marks the search's top match — the card Enter opens — with the same
@@ -16,6 +18,10 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
   const favorited = favorites.includes(app.id);
   // Only Customize shows a hidden app (#643), faded, to show it again.
   const hidden = hideable && hiddenApps.has(app.id);
+  // How the site shows its status (#833). While customizing there's none: the
+  // pin takes the dot's corner (#642), and a dashed line is a hidden app's.
+  const status = useAppMark(app.id);
+  const mark = customizing ? null : status;
 
   return (
     // The whole card is clickable via a "stretched link" (the name's <a> with an
@@ -24,10 +30,13 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
     <div
       // A compact tile on a phone, two across (#642): the icon, the name,
       // what it's for and the status dot.
-      className={`glass-card group relative flex items-center gap-4 px-5 py-4 max-md:min-h-14 max-md:gap-2.5 max-md:px-3 max-md:py-2 ${
+      className={`glass-card group relative flex [--app-icon:calc(var(--tile)*var(--icon-scale,1))] [--app-text:calc(var(--app-icon)+var(--spacing)*4)] on-phone:[--app-text:calc(var(--app-icon)+var(--spacing)*2.5)] [--tile:2.75rem] on-phone:[--tile:2rem] on-phone:[--state-bar-at:0.25rem] on-phone:[--state-bar-width:0.1875rem] items-center gap-4 px-5 py-4 on-phone:min-h-14 on-phone:gap-2.5 on-phone:px-3 on-phone:py-2 ${
         top ? "outline-2 outline-offset-2 outline-[color:var(--scene-from)]" : ""
-      } ${hidden ? "border-dashed" : ""}`}
+      } ${hidden ? "border-dashed" : ""} ${mark ? stateCard(mark.style, mark.state) : ""}`}
       data-hidden={hidden || undefined}
+      // What the dot says under a pointer, from anywhere on the tile where
+      // there's no dot to point at.
+      title={mark && mark.style !== "dot" ? mark.title : undefined}
     >
       {/* Customize's corner badge for a member (#643): − hides the app from
           their dashboard, + on a hidden one shows it again. Small on the
@@ -46,12 +55,13 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
           </svg>
         </button>
       )}
-      {/* While customizing, the pin takes the status dot's corner (#642). */}
-      {!customizing && <StatusDot id={app.id} />}
-      <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10 max-md:h-8 max-md:w-8 max-md:rounded-lg ${hidden ? "opacity-40" : ""}`}>
-        <Icon icon={app.icon} name={app.name} size={26} />
-      </div>
-      <div className={`min-w-0 flex-1 ${hidden ? "opacity-50" : ""}`}>
+      {mark && <TileMark mark={mark} />}
+      <IconTile
+        icon={app.icon}
+        name={app.name}
+        className={`[--glyph:26px] [--tile-radius:0.75rem] on-phone:[--tile-radius:0.5rem] ${mark?.style === "ring" ? `state-ring state-is-${mark.state}` : ""} ${hidden ? "opacity-40" : ""}`}
+      />
+      <div className={`app-name min-w-0 flex-1 ${hidden ? "opacity-50" : ""}`}>
         {/* Two lines before ellipsizing: the column ladder keeps tiles wide
             enough for most names, and wrapping absorbs the rest, so a name
             like "Password Manager" never shows as "Passw…" (#145). */}
@@ -70,17 +80,23 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
               toggleFavorite(app.id);
             }
           }}
-          className="line-clamp-2 break-words font-semibold text-ink-90 outline-none max-md:text-sm after:absolute after:inset-0 after:rounded-[var(--surface-radius)] group-hover:text-fg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[color:var(--scene-from)]"
+          className={`${nameLines(app.name)} font-semibold text-ink-90 outline-none on-phone:text-sm after:absolute after:inset-0 after:rounded-[var(--surface-radius)] group-hover:text-fg focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[color:var(--scene-from)]`}
         >
           {app.name}
         </a>
         {/* On a phone too, smaller and on one line (#819: "Photos" was
             left off a phone's tile, and Immich was found only by searching). */}
         {app.subtitle && (
-          <p className="truncate text-sm text-ink-55 max-md:text-xs">{app.subtitle}</p>
+          <p className="truncate text-sm text-ink-55 type-wrap on-phone:text-xs">{app.subtitle}</p>
         )}
       </div>
-      {/* Nothing to pin in a read-only View as (#786). */}
+      {/* Nothing to pin in a read-only View as (#786), but its room is kept,
+          so a name wraps there where it does for them (#1206). */}
+      {!hidden && locked && (
+        <span aria-hidden className="shrink-0 p-1 on-phone:hidden">
+          <span className="block w-[18px]" />
+        </span>
+      )}
       {!hidden && !locked && (
         <button
           type="button"
@@ -100,8 +116,8 @@ export default function AppCard({ app, top = false, hideable = false }: { app: A
             customizing
               ? `-my-2 -mr-2 inline-flex h-11 w-11 items-center justify-center opacity-100 ${favorited ? "" : "text-ink-60"}`
               : favorited
-                ? "p-1 opacity-100 max-md:hidden"
-                : "p-1 text-ink-35 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-ink-70 max-md:hidden"
+                ? "p-1 opacity-100 on-phone:hidden"
+                : "p-1 text-ink-35 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:text-ink-70 on-phone:hidden"
           }`}
         >
           <svg

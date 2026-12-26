@@ -10,7 +10,7 @@ import {
 } from "./webhooks";
 
 const AT = Date.parse("2026-10-10T20:41:00Z");
-const ctx: NotificationContext = { at: AT, timeZone: "Europe/Amsterdam", siteTitle: "Home" };
+const ctx: NotificationContext = { at: AT, timeZone: "Europe/Amsterdam", timeFormat: "12h", siteTitle: "Home" };
 
 // A notification carrying a report with the given fields on top of a plain
 // Sonarr grab.

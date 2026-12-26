@@ -87,6 +87,21 @@ describe("/api/account/prefs", () => {
     expect((await (await call("PUT", sam, { values: { "ctrlcenter:theme": "light" } })).json()).changed["ctrlcenter:theme"]).toBeGreaterThan(0);
   });
 
+  // #1110: a change just made is merged too, and a choice made with it stays.
+  it("merges a change just made with one the page hadn't heard of, keeping what it chose", async () => {
+    const DASH = "ctrlcenter:dashboard";
+    const board = (d: Record<string, unknown>) => JSON.stringify({ hiddenApps: [], hiddenGroups: [], ...d });
+    const { changed } = await (await call("PUT", sam, { values: { [DASH]: board({ start: "home" }) } })).json();
+    // By the clock it stamps with, in ms: the phone's is later.
+    await new Promise((r) => setTimeout(r, 5));
+    await call("PATCH", sam, { values: { [DASH]: board({ start: "kitchen", hiddenApps: ["nas"] }) } });
+    const change = { values: { [DASH]: board({ start: "media" }) }, base: { [DASH]: board({ start: "home" }) }, at: { [DASH]: changed[DASH] } };
+    const res = await (await call("PATCH", sam, { ...change, fresh: [DASH] })).json();
+    expect(res).toMatchObject({ ok: true, conflicts: {}, replaced: [] });
+    expect(JSON.parse(res.merged[DASH])).toEqual({ hiddenApps: ["nas"], hiddenGroups: [], start: "media" });
+    expect((await call("PATCH", sam, { ...change, fresh: ["ctrlcenter:signin-name"] })).status).toBe(400);
+  });
+
   // #1056: favorites pinned on two devices weren't merged.
   it("merges a waiting change to favorites with a newer one, and says what the account holds now", async () => {
     await call("PUT", sam, { values: { "ctrlcenter:favorites": '["plex"]', "ctrlcenter:theme": "light" } });

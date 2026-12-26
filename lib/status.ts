@@ -2,7 +2,8 @@
 // pings each app URL and returns a StatusResponse; the dashboard dots, the
 // dashboard health pill, and the /status page all consume it.
 
-import { daysBetween, formatInZone, formatRangeInZone, isValidTimeZone, withZone } from "./datetime";
+import { daysBetween, formatInZone, formatRangeInZone, isValidTimeZone, timeOpts, withZone, type TimeFormat } from "./datetime";
+import { addressPort, checkPort } from "./check-port";
 import type { AppItem } from "./schema";
 
 // One app's reachability: `up` is false only on a network error or timeout (a
@@ -56,6 +57,38 @@ export function checkSignature(
     ...(app.dnsName?.trim() ? [app.dnsName.trim()] : []),
     app.certWarnDays,
   ]);
+}
+
+// What a check asks, as a string: another one means its results from before
+// answer another question, which the history marks (#1196). Only what its
+// kind of check uses, so a new certificate warning, or a keyword kept from a
+// check since switched, changes nothing. It's stored (hashed) between runs,
+// so a new part goes in only when it's set: otherwise an upgrade would mark
+// every app.
+export function checkQuestion(
+  app: Pick<AppItem, "url"> & Partial<Pick<AppItem, "expectStatus" | "checkType" | "port" | "keyword" | "jsonQuery" | "dnsName">>
+): string {
+  const type = app.checkType ?? "http";
+  // As the check reads them: a slash or a space more asks the same thing.
+  if (type === "push") return JSON.stringify([type]);
+  if (type === "http" || type === "keyword" || type === "json") {
+    const looksFor = type === "keyword" ? app.keyword?.trim().toLowerCase() : type === "json" ? app.jsonQuery?.trim() : "";
+    let url = app.url.trim();
+    try {
+      url = new URL(url).href;
+    } catch {
+      // Not an address: as it's written.
+    }
+    return JSON.stringify([type, url, (app.expectStatus ?? "").trim(), looksFor ?? ""]);
+  }
+  let host = app.url.trim();
+  try {
+    host = new URL(host).hostname;
+  } catch {
+    // Not an address: as it's written.
+  }
+  const name = type === "dns" ? (app.dnsName ?? "").trim() : "";
+  return JSON.stringify([type, host, checkPort(type, app.port, addressPort(app.url)), ...(name ? [name] : [])]);
 }
 
 // A real outage: down and not under maintenance.
@@ -246,6 +279,18 @@ export const STATUS_RANGE_MS: Record<StatusRangeKey, number> = {
   d90: 90 * 24 * 60 * 60 * 1000, // 90 days
 };
 
+// The windows a board's status card gives uptime over (#1227), each with its
+// strip of bars: an hour each over a day, 7 over a week, 30 over a month.
+export const CARD_RANGES = [
+  { key: "d1", label: "24 hours", ms: STATUS_RANGE_MS.d1 },
+  { key: "d7", label: "7 days", ms: 7 * STATUS_RANGE_MS.d1 },
+  { key: "d30", label: "30 days", ms: STATUS_RANGE_MS.d30 },
+] as const;
+export type CardRangeKey = (typeof CARD_RANGES)[number]["key"];
+export const CARD_RANGE_KEYS = CARD_RANGES.map((r) => r.key) as [CardRangeKey, ...CardRangeKey[]];
+export const cardRange = (key: CardRangeKey) => CARD_RANGES.find((r) => r.key === key)!;
+export const CARD_BARS = 24;
+
 // Every timeline renders this many bars, whatever the range: the server buckets
 // each range's window into the same fixed count so all four views draw an
 // identically-sized heartbeat strip instead of a different length (and pill
@@ -271,7 +316,7 @@ export const DETAIL_BARS = 90;
 // status-history/aggregate.ts.
 // `maint` marks a bar that holds maintenance downtime (#293) and no real
 // downtime: it's drawn in a neutral colour rather than by its uptime.
-export type BarPoint = { at: string; uptime: number | null; ms: number | null; maint?: boolean };
+export type BarPoint = { at: string; uptime: number | null; ms: number | null; maint?: boolean; changed?: number; before?: Pick<BarPoint, "uptime" | "ms" | "maint"> };
 
 // Format a BarPoint's `at` for the timeline tooltip in the visitor's time zone,
 // so the status page reads in the same zone as the rest of the app instead of
@@ -298,12 +343,13 @@ export function formatBarLabel(
   timeZone: string,
   spanMs?: number,
   tag = "",
-  within?: { from?: number | null; to?: number }
+  within?: { from?: number | null; to?: number },
+  format: TimeFormat = "12h"
 ): string {
   // Single poll: `YYYY-MM-DDThh:mm` → local date + time.
   if (at.length >= 16) {
     const opts: Intl.DateTimeFormatOptions = {
-      month: "short", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true,
+      month: "short", day: "numeric", ...timeOpts(format),
     };
     const start = new Date(`${at}:00Z`);
     // With a bucket width, show the range it covers instead of an instant.
@@ -320,7 +366,7 @@ export function formatBarLabel(
   if (at.includes("T")) {
     return withZone(
       formatInZone(new Date(`${at}:00:00Z`), timeZone, {
-        month: "short", day: "numeric", hour: "numeric", hour12: true,
+        month: "short", day: "numeric", ...(format === "24h" ? timeOpts(format) : { hour: "numeric", hour12: true }),
       }),
       tag
     );
@@ -352,6 +398,17 @@ function calendarDay(ms: number, timeZone: string): number {
   return Date.UTC(Number(y), Number(m) - 1, Number(d));
 }
 
+// How long each bar of a strip lasts: its range's window shared out. A 24h
+// strip starts on the hour its figure counts from (#1258), up to an hour less
+// than a day ago, so its bars go by their own starts.
+export function barSpan(points: readonly Pick<BarPoint, "at">[], range: StatusRangeKey): number {
+  const even = STATUS_RANGE_MS[range] / points.length;
+  if (range !== "d1" || points.length < 2) return even;
+  const start = (p: Pick<BarPoint, "at">) => Date.parse(`${p.at}:00Z`);
+  const own = (start(points[points.length - 1]) - start(points[0])) / (points.length - 1);
+  return own > 0 ? own : even;
+}
+
 // Build the timeline strip's screen-reader summary from its bars, so the whole
 // heartbeat carries one spoken text alternative (an `aria-label` on the
 // `role="img"` strip) instead of thirty silent, mouse-only tooltips — see the
@@ -374,24 +431,40 @@ export function timelineSummary(
   windowPct?: number | null,
   tag = "",
   // The first check and now (#769), to keep the worst window within them.
-  within?: { from?: number | null; to?: number }
+  within?: { from?: number | null; to?: number },
+  format: TimeFormat = "12h"
 ): string {
   const rangeLabel = STATUS_RANGES.find((r) => r.key === range)?.label ?? "";
+  const last = points.findLastIndex((p) => p.changed !== undefined);
+  const change = last >= 0 ? `, check changed ${withZone(formatInZone(new Date(points[last].changed!), timeZone, { month: "short", day: "numeric", ...timeOpts(format) }), tag)}` : "";
   const withData = points.filter(
     (p): p is BarPoint & { uptime: number } => p.uptime != null
   );
   if (withData.length === 0) {
-    return `${rangeLabel} uptime timeline: no data yet`;
+    return `${rangeLabel} uptime timeline: ${last >= 0 ? "no uptime yet" : "no data yet"}${change}`;
   }
-  const avg = withData.reduce((sum, p) => sum + p.uptime, 0) / withData.length;
+  // Since its check last changed (#1196), as the figure is.
+  const after = withData.filter((p) => points.indexOf(p) >= last);
+  const read = last >= 0 ? after : withData;
+  if (read.length === 0) return `${rangeLabel} uptime timeline: no uptime yet${change}`;
+  const avg = read.reduce((sum, p) => sum + p.uptime, 0) / read.length;
   const pct = windowPct ?? avg;
-  const worst = withData.reduce((w, p) => (p.uptime < w.uptime ? p : w));
+  const worst = read.reduce((w, p) => (p.uptime < w.uptime ? p : w));
   // Bucket width from the strip actually given: the row strips are
   // TIMELINE_BARS long but the detail page's large graph is DETAIL_BARS, and
   // the worst-bucket callout must span what its bar really covers.
-  const bucketMs = STATUS_RANGE_MS[range] / points.length;
-  const worstLabel = formatBarLabel(worst.at, timeZone, bucketMs, tag, within);
-  return `${rangeLabel} uptime timeline: ${pct.toFixed(1)}% up, worst ${worstLabel} at ${worst.uptime.toFixed(1)}% up`;
+  const bucketMs = barSpan(points, range);
+  // Never missed since: no bar is the worst.
+  if (last >= 0 && worst.uptime === 100) return `${rangeLabel} uptime timeline: ${uptimeWords(pct)} up${change}`;
+  const worstLabel = formatBarLabel(worst.at, timeZone, bucketMs, tag, within, format);
+  return `${rangeLabel} uptime timeline: ${uptimeWords(pct)} up, worst ${worstLabel} at ${uptimeWords(worst.uptime)} up${change}`;
+}
+
+// An uptime as it's written, to a tenth: "99.2%". 100% is only for an app
+// that never missed a check: 99.97% was rounded up to it.
+export function uptimeWords(uptime: number | null): string {
+  if (uptime === null) return "—";
+  return `${(uptime < 100 ? Math.min(uptime, 99.9) : uptime).toFixed(1)}%`;
 }
 
 // Format the instant an app's recorded history actually begins, for the
@@ -407,11 +480,30 @@ export function formatSince(
   sinceMs: number,
   timeZone: string,
   range: StatusRangeKey,
-  tag = ""
+  tag = "",
+  format: TimeFormat = "12h"
 ): string {
-  if (range === "h1")
-    return withZone(formatInZone(new Date(sinceMs), timeZone, { hour: "numeric", minute: "2-digit", hour12: true }), tag);
+  if (range === "h1") return withZone(formatInZone(new Date(sinceMs), timeZone, timeOpts(format)), tag);
   return formatInZone(new Date(sinceMs), timeZone, { month: "short", day: "numeric" });
+}
+
+// What an app's figures for a range count from, when that's later than the
+// range begins: "check changed Dec 24", where what its check asks changed in
+// it (#1196), or "since Dec 24", where its history is more than a twentieth
+// short of it (#112). Null when they cover the range.
+export function countsFrom(
+  h: Pick<AppHistory, "since" | "changed">,
+  range: StatusRangeKey,
+  now: number,
+  timeZone: string,
+  tag = "",
+  format: TimeFormat = "12h"
+): string | null {
+  const start = now - STATUS_RANGE_MS[range];
+  // The time and its AM kept together, as a phone's tile is narrow.
+  const say = (at: number) => formatSince(at, timeZone, range, tag, format).replace(/ (?=[AP]M\b)/, "\u00a0");
+  if (h.changed != null && h.changed > start) return `check changed ${say(h.changed)}`;
+  return h.since != null && h.since - start > STATUS_RANGE_MS[range] * 0.05 ? `since ${say(h.since)}` : null;
 }
 
 export type AppHistory = {
@@ -433,6 +525,10 @@ export type AppHistory = {
   // days behind it, claiming a window it doesn't cover. See oldestSampleMs in
   // status-history/aggregate.ts.
   since: number | null;
+  // When what its check asks last changed (#1196), or null when it hasn't in
+  // the history kept: the uptime and latency count from then, while `series`
+  // has every result.
+  changed: number | null;
   // Epoch ms of the poller-observed start of the app's *current* outage, or null
   // when the app was up at the last poll. The row's live dot and detail come
   // from the on-demand /api/status check while the strip and uptime % come from
@@ -446,6 +542,18 @@ export type AppHistory = {
 
 // The /api/status/history payload.
 export type StatusHistory = { generatedAt: number; apps: AppHistory[] };
+
+// The /api/status/uptime payload (#1227): what a board's status card draws,
+// one window's uptime and strip per app. A board asks every minute, and the
+// history above is every window of every app, so this is only the window
+// asked for, a bar a number: its uptime, null with nothing recorded, or
+// "maint" for maintenance and no real downtime. The bars run from `from`,
+// `barMs` each, the last one the hour it is now.
+export type UptimeBar = number | null | "maint";
+// `changed`: the bars its check changed in (#1196), each with what it read
+// before that; `uptime` and `since` count from the last change.
+export type AppUptime = { id: string; uptime: number | null; since: number | null; bars: UptimeBar[]; changed?: { bar: number; before: UptimeBar }[] };
+export type StatusUptime = { range: CardRangeKey; from: number; barMs: number; apps: AppUptime[] };
 
 // One entry in the detail page's outage log: a period the recorded history
 // shows the app down. `startMs`/`endMs` bound the period (endMs null while the
@@ -467,7 +575,8 @@ export type OutageEntry = {
   // The admin's incident note for a recorded outage ("planned maintenance",
   // "ISP fault", …), shown to every visitor who can see the app.
   note?: string;
-  // Why its check got no answer (#666), from its first failed check that said.
+  // Why its check failed (#666), from its first failed check that said; an
+  // HTTP code (#1343) for admins alone.
   reason?: string;
 };
 
@@ -531,21 +640,34 @@ export function namedWords(
   return forms.filter((w, i) => wordsText(w).length <= most || i === forms.length - 1);
 }
 
+const incidentWords = (incidents: readonly string[]) => (incidents.length === 1 ? incidents[0] || "Incident in progress" : "Incidents in progress");
+
+// With no app there at all for whoever is looking, nothing is being checked:
+// it's an incident, or that.
+export const NO_APPS = "No apps to show here";
+export const emptySummary = (incidents: readonly string[]): { tone: StatusTone; text: string } =>
+  incidents.length > 0 ? { tone: "incident", text: incidentWords(incidents) } : { tone: "checking", text: NO_APPS };
+
 // The summary's tone, which its mark takes (a dot, the ring's count), and
 // its words. "checking" before anything is known.
 export type StatusTone = "checking" | "down" | "incident" | "maintenance" | "warning" | "up";
 export function statusSummary(
   apps: readonly { name: string; status: AppStatus }[],
   incidents: readonly string[] = [],
-  most = Infinity
+  most = Infinity,
+  // These are some of the apps the viewer could see (a status card's filter,
+  // #1227): what they are is said of them alone, never of everything. An
+  // incident the admin posted is still for every line, as in the header.
+  some = false
 ): { tone: StatusTone; forms: StatusWords[] } {
   const total = apps.length;
+  const all = total === 2 ? "Both apps" : `All ${total}\u00a0apps`;
   const said = (text: string): StatusWords[] => [{ names: text, verb: "" }];
   if (total === 0) return { tone: "checking", forms: said("Checking services…") };
   const named = (pick: (s: AppStatus) => boolean) => apps.filter((a) => pick(a.status)).map((a) => a.name);
   const down = named(isOutage);
-  if (down.length > 0) return { tone: "down", forms: namedWords(down, total, { one: "is down", many: "are down", every: "Everything is down" }, most) };
-  if (incidents.length > 0) return { tone: "incident", forms: said(incidents.length === 1 ? incidents[0] || "Incident in progress" : "Incidents in progress") };
+  if (down.length > 0) return { tone: "down", forms: namedWords(down, total, { one: "is down", many: "are down", every: some ? `${all} are down` : "Everything is down" }, most) };
+  if (incidents.length > 0) return { tone: "incident", forms: said(incidentWords(incidents)) };
   // What isn't down is said smaller on the wall (0.8em), so more of it fits.
   const smaller = Math.floor(most / 0.8);
   const maintenance = named((s) => Boolean(s.maintenance));
@@ -556,7 +678,20 @@ export function statusSummary(
   // page: #935 kept an integration's health off public tiles, not this.
   const warned = named((s) => s.up && Boolean(s.warning));
   if (warned.length > 0) return { tone: "warning", forms: namedWords(warned, total, { one: "needs a look", many: "need a look" }, smaller) };
+  if (some) return { tone: "up", forms: total === 1 ? namedWords([apps[0].name], total, { one: "is up", many: "are up" }, smaller) : said(`${all} are up`) };
   return { tone: "up", forms: said("All systems operational") };
+}
+
+// A status card's list (#1227): what's down first, then what's under
+// maintenance, then what needs a look, as the summary above puts them; each
+// lot, and the rest, in the site's order.
+export function outagesFirst<T extends { id: string }>(apps: readonly T[], statuses: ReadonlyMap<string, AppStatus>): T[] {
+  const rank = ({ id }: T) => {
+    const s = statuses.get(id);
+    if (!s || s.pending) return 3;
+    return isOutage(s) ? 0 : s.maintenance ? 1 : s.up && s.warning ? 2 : 3;
+  };
+  return [...apps].sort((a, b) => rank(a) - rank(b));
 }
 
 // Since when what's down has been, from the poller's marks (#819), said of
@@ -582,37 +717,65 @@ export function downSince(down: readonly { name: string; downSince?: number }[])
 // clock put back made "Thursday" a week ago), else the date. A time and
 // its AM or PM are kept on one line. `short`: the day as "Wed", for the
 // wall's ring, whose line holds "since Wednesday 11:59 PM" only just.
-export function sinceWhen(from: number, now: number, zone: string, { short = false }: { short?: boolean } = {}): string {
+export function sinceWhen(from: number, now: number, zone: string, { short = false }: { short?: boolean } = {}, format: TimeFormat = "12h"): string {
   const timeZone = isValidTimeZone(zone) ? zone : "UTC";
-  const time = formatInZone(new Date(from), timeZone, { hour: "numeric", minute: "2-digit" }).replace(/\s/g, "\u00a0");
+  const time = formatInZone(new Date(from), timeZone, timeOpts(format)).replace(/\s/g, "\u00a0");
   const days = -daysBetween(now, from, timeZone);
   if (days === 0) return time;
   if (days > 0 && days < 7) return `${formatInZone(new Date(from), timeZone, { weekday: short ? "short" : "long" })} ${time}`;
   return formatInZone(new Date(from), timeZone, { month: "short", day: "numeric" }).replace(/\s/g, "\u00a0");
 }
 
+// When something's due, the other way: the time today, the day and the time
+// in the week ahead, else the date and the time.
+function dueWhen(at: number, now: number, zone: string, format: TimeFormat): string {
+  const timeZone = isValidTimeZone(zone) ? zone : "UTC";
+  const time = formatInZone(new Date(at), timeZone, timeOpts(format)).replace(/\s/g, "\u00a0");
+  const days = daysBetween(now, at, timeZone);
+  if (days === 0) return time;
+  const day = days > 0 && days < 7 ? formatInZone(new Date(at), timeZone, { weekday: "long" }) : formatInZone(new Date(at), timeZone, { month: "short", day: "numeric" }).replace(/\s/g, "\u00a0");
+  return `${day}, ${time}`;
+}
+
+// A push check's last ping and the next, for an admin (#1192): "Last ping
+// 2:00 AM" and "Next due Thursday, 2:00 AM", or once it's overdue, "Was due".
+export function pushWords(
+  { last, due }: { last: number; due: number },
+  now: number,
+  zone: string,
+  format: TimeFormat = "12h"
+): { last: string; next: string; late: boolean } {
+  const late = due < now;
+  return { last: `Last ping ${dueWhen(last, now, zone, format)}`, next: `${late ? "Was due" : "Next due"} ${dueWhen(due, now, zone, format)}`, late };
+}
+
 // The wall's line under the ring's words (#819): "since 6:17 AM", "since
 // Wed 11:59 PM".
-export function downSinceWords(from: number, now: number, timeZone: string): string {
-  return `since ${sinceWhen(from, now, timeZone, { short: true })}`;
+export function downSinceWords(from: number, now: number, timeZone: string, format: TimeFormat = "12h"): string {
+  return `since ${sinceWhen(from, now, timeZone, { short: true }, format)}`;
 }
 
 // The wall's line in place of since when, once what the ring shows is old
 // news (#819's second try-out): when it was last checked, the time alone
 // that day, else the day alone, in the line's room (the review of #819:
 // "Not checked since Wednesday 11:59 PM" was cut mid-word).
-export function lastCheckedWords(at: number, now: number, zone: string): string {
+export function lastCheckedWords(at: number, now: number, zone: string, format: TimeFormat = "12h"): string {
   const timeZone = isValidTimeZone(zone) ? zone : "UTC";
   const days = -daysBetween(now, at, timeZone);
-  if (days === 0) return `Last checked ${sinceWhen(at, now, timeZone)}`;
+  if (days === 0) return `Last checked ${sinceWhen(at, now, timeZone, {}, format)}`;
   if (days > 0 && days < 7) return `Last checked ${formatInZone(new Date(at), timeZone, { weekday: "short" })}`;
-  return `Last checked ${sinceWhen(at, now, timeZone)}`;
+  return `Last checked ${sinceWhen(at, now, timeZone, {}, format)}`;
 }
 
 // The one name for an app with no reading yet (#873, #917): a push app
 // waiting for its first ping, which /api/status answers nothing for, and a
 // check that hasn't run. Every page says it the same way.
 export const WAITING_WORDS = "Waiting for its first check";
+// And of what's about several, none with one yet (#1227).
+export const waitingWords = (apps: number): string => (apps === 1 ? WAITING_WORDS : "Waiting for their first check");
+
+// And when /api/status itself has given no answer: nothing is known of any app.
+export const CANT_CHECK_WORDS = "Can’t check the apps right now";
 
 // A sign-in page's answer: the service is there, behind its login.
 const SIGN_IN_CODES: ReadonlySet<number> = new Set([401, 403]);

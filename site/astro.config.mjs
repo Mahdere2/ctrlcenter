@@ -47,7 +47,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: "CtrlCenter",
-      description: "Documentation for CtrlCenter, a self-hosted home lab dashboard and status page in one container.",
+      description: "Documentation for CtrlCenter, your home lab's control room: a self-hosted dashboard and status page in one container.",
       logo: { src: "./src/assets/icon.svg" },
       favicon: "/favicon.svg",
       social: [{ icon: "github", label: "CtrlCenter on GitHub", href: REPO }],

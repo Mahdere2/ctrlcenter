@@ -13,19 +13,15 @@
 // loop in view mode, so a renderer only decides content-existence. Search is
 // the site bar's (#640), not the board's: no widget filters itself as you
 // type any more.
-import {
-  cloneElement,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 import AppCard from "../AppCard";
 import BookmarkGroup from "../BookmarkGroup";
 import Greeting from "../Greeting";
-import SectionTitle from "../SectionTitle";
+import SectionTitle, { HeadingShown } from "../SectionTitle";
 import HeaderCardWidget from "./HeaderCardWidget";
 import ClockWidget from "./ClockWidget";
 import WeatherWidget from "./WeatherWidget";
+import SkyWidget from "./SkyWidget";
 import StatusWidget from "./StatusWidget";
 import NotesWidget from "./NotesWidget";
 import CountdownWidget, { isValidCountdownDate } from "./CountdownWidget";
@@ -34,7 +30,9 @@ import WorldClocksWidget from "./WorldClocksWidget";
 import { isValidTimeZone } from "@/lib/datetime";
 import { appMatches, groupBookmarks } from "@/lib/groups";
 import type { LayoutWidget, WidgetType } from "@/lib/layout";
+import { monitoredApps } from "@/lib/schema";
 import type { AppItem } from "@/lib/schema";
+import { skyShown } from "@/lib/sky";
 import type { HomeData } from "@/lib/widgets/data";
 import type { PublicInstanceOf } from "@/lib/widgets/public";
 import Complication from "@/components/monitor/Complication";
@@ -48,6 +46,9 @@ import { GroupHide, PhoneFold } from "../Customize";
 export type WidgetRenderContext = {
   data: HomeData;
   editing: boolean;
+  // Editing a phone's view of the board (#828): its groups fold as they do on
+  // one, and Favorites is there with none pinned.
+  phoneView?: boolean;
   favoriteApps: AppItem[];
   // Whether there are apps on this board to pin: without them, Favorites
   // with none pinned has nothing to offer (#726), not even how to pin
@@ -84,16 +85,13 @@ function instanceOf<T extends WidgetType>(
   return i?.type === type ? (i as PublicInstanceOf<T>) : undefined;
 }
 
-// Apply the per-widget label toggle to a widget passed in as a pre-rendered
-// node (the calendar and feed are built server-side). Cloning lets the toggle
-// preview live in the editor without re-fetching their server data.
-function withTitle(node: ReactNode, hideLabel?: boolean): ReactNode {
-  return isValidElement(node)
-    ? cloneElement(node as ReactElement<{ showTitle?: boolean }>, {
-        showTitle: !hideLabel,
-      })
-    : node;
-}
+// A card the server drew whole (lib/widgets/load.tsx): the calendar, a feed
+// and the Media page's. Its heading goes by the layout's label toggle here,
+// so the editor shows it on and off without drawing the card again.
+const serverCard: Renderer = (widget, { data }) => {
+  const node = data.nodes[widget.id];
+  return node ? <HeadingShown shown={!widget.hideLabel}>{node}</HeadingShown> : null;
+};
 
 // How the inner card/bookmark grids reflow. An explicit `cards` override wins;
 // otherwise the count derives from the widget's span (a wide widget, ≥18 of 24
@@ -126,45 +124,65 @@ const cardGridClass = (widget: LayoutWidget, gap: string): string =>
   `grid ${gap} ${CARD_COLS[cardsFor(widget)] ?? CARD_COLS[1]}`;
 // Apps on a phone: two across as compact tiles (#642), whatever the widget's
 // width says on a larger screen.
-const appGridClass = (widget: LayoutWidget): string => `${cardGridClass(widget, "gap-4")} max-md:grid-cols-2 max-md:gap-2`;
+const appGridClass = (widget: LayoutWidget): string => `${cardGridClass(widget, "gap-4")} on-phone:grid-cols-2 on-phone:gap-2`;
 export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
   greeting: (_, { data, boardTitle }) =>
     boardTitle ? (
-      <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">{boardTitle}</h1>
+      <h1 className="on-page-plain text-4xl font-bold tracking-tight off-small:text-5xl">{boardTitle}</h1>
     ) : (
       <Greeting initialGreeting={data.initialGreeting} />
     ),
 
   headerCard: (widget, { data }) => {
-    const showClock = instanceOf("headerCard", widget, data)?.showClock ?? true;
+    const { showClock = true, seconds = true } = instanceOf("headerCard", widget, data) ?? {};
     return showClock || data.weatherEnabled || data.statusEnabled ? (
       <HeaderCardWidget
         initialDate={data.initialDate}
         initialWeather={data.initialWeather}
         weatherEnabled={data.weatherEnabled}
         showClock={showClock}
+        seconds={seconds}
         statusEnabled={data.statusEnabled}
         apps={data.apps}
       />
     ) : null;
   },
 
-  clock: (_, { data }) => <ClockWidget initialDate={data.initialDate} showClock />,
+  clock: (widget, { data }) => <ClockWidget initialDate={data.initialDate} seconds={instanceOf("clock", widget, data)?.seconds ?? true} />,
 
-  weather: (_, { data }) =>
-    data.weatherEnabled ? (
-      <WeatherWidget initialWeather={data.initialWeather} weatherEnabled={data.weatherEnabled} />
-    ) : null,
-
-  status: (_, { data }) =>
-    data.statusEnabled ? (
-      <StatusWidget statusEnabled={data.statusEnabled} apps={data.apps} />
-    ) : null,
-
-  calendar: (widget, { data }) => {
-    const node = data.nodes[widget.id];
-    return node ? withTitle(node, widget.hideLabel) : null;
+  weather: (widget, { data }) => {
+    const { show = "now", hours = 6, days = 5 } = instanceOf("weather", widget, data) ?? {};
+    return data.weatherEnabled ? <WeatherWidget initial={data.initialForecast} initialNow={data.initialNow} show={show} hours={hours} days={days} /> : null;
   },
+
+  // The sky and the days (#1229), worked out on the server.
+  sky: (widget, { data }) => {
+    const w = instanceOf("sky", widget, data);
+    return w && data.sky && skyShown(data.sky, w.parts).length > 0 ? (
+      <SkyWidget sky={data.sky} parts={w.parts} title={w.title} initialNow={data.initialNow} showTitle={!widget.hideLabel} />
+    ) : null;
+  },
+
+  // About the apps its filter takes (#1227), which the server says: a line,
+  // or a list of them.
+  status: (widget, { data }) => {
+    const w = instanceOf("status", widget, data);
+    const mine = new Set(data.statusApps[widget.id]);
+    const apps = data.apps.filter((a) => mine.has(a.id));
+    if (!w || !data.statusEnabled || apps.length === 0) return null;
+    return (
+      <StatusWidget
+        apps={apps}
+        some={apps.length < monitoredApps(data.apps).length}
+        title={w.title}
+        view={w.view}
+        range={w.range}
+        showTitle={!widget.hideLabel}
+      />
+    );
+  },
+
+  calendar: serverCard,
 
   notes: (widget, { data }) => {
     const notes = instanceOf("notes", widget, data);
@@ -173,10 +191,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
     ) : null;
   },
 
-  feed: (widget, { data }) => {
-    const node = data.nodes[widget.id];
-    return node ? withTitle(node, widget.hideLabel) : null;
-  },
+  feed: serverCard,
 
   countdown: (widget, { data }) => {
     const c = instanceOf("countdown", widget, data);
@@ -191,6 +206,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
       <WorldClocksWidget
         title={w.title}
         items={w.items}
+        seconds={w.seconds}
         initialNow={data.initialNow}
         showTitle={!widget.hideLabel}
       />
@@ -228,9 +244,14 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
     ) : null;
   },
 
+  // The Media page's rows (#1202), built on the server.
+  mediaAdded: serverCard,
+  mediaEpisodes: serverCard,
+  mediaFilms: serverCard,
+
   // On a larger screen the pinned apps as cards; on a phone four across as
   // icons, first, with Customize to pin more (#642), even before any are.
-  favorites: (widget, { favoriteApps, hasApps, viewAs }) => {
+  favorites: (widget, { favoriteApps, hasApps, viewAs, editing, phoneView }) => {
     // With no apps on the board there's nothing to pin here (#726, #819).
     if (favoriteApps.length === 0 && !hasApps) return null;
     // View as (#786): the card keeps its place, and says whose pins aren't
@@ -242,19 +263,22 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
           <p className="glass-card px-5 py-4 text-sm text-ink-70">Their favorites go here. What they pinned is theirs, so View as leaves it out.</p>
         </section>
       );
+    // In the editor, none pinned waits under "Not on the live page", saying
+    // why, rather than sit on the grid as an unseen 0×0 Tab stop (#1205).
+    if (editing && !phoneView && favoriteApps.length === 0) return null;
     // With none pinned, a larger screen shows nothing, so the region goes
     // with it rather than stay, empty and named, for a screen reader (#911).
     return (
-      <section className={favoriteApps.length > 0 ? "@container" : "@container md:hidden"} aria-label="Favorites">
+      <section className={favoriteApps.length > 0 ? "@container" : "@container off-phone:hidden"} aria-label="Favorites">
         <PhoneFavorites apps={favoriteApps} showTitle={!widget.hideLabel} />
         {favoriteApps.length > 0 && (
           <>
             {!widget.hideLabel && (
-              <SectionTitle className="max-md:hidden" action={<CustomizeToggle />}>
+              <SectionTitle className="on-phone:hidden" action={<CustomizeToggle />}>
                 Favorites
               </SectionTitle>
             )}
-            <TilesBox className="max-md:hidden">
+            <TilesBox className="on-phone:hidden">
               <div className={cardGridClass(widget, "gap-4")}>
                 {favoriteApps.map((app) => (
                   <AppCard key={app.id} app={app} />
@@ -271,7 +295,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
   // the private apps alone or without them. Its title, else "Applications".
   // On a phone an apps widget folds, showing its count, the first one
   // open (#642); a widget without its label stays open.
-  apps: (widget, { data, editing, firstAppsId, customizing, hiddenApps, hiddenGroups }) => {
+  apps: (widget, { data, editing, phoneView, firstAppsId, customizing, hiddenApps, hiddenGroups }) => {
     const w = instanceOf("apps", widget, data);
     if (!w) return null;
     const groupHidden = !editing && hiddenGroups.has(widget.id);
@@ -294,7 +318,7 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
     );
     return (
       <section className="@container" aria-label={widget.hideLabel ? undefined : title}>
-        {widget.hideLabel || editing ? (
+        {widget.hideLabel || (editing && !phoneView) ? (
           <>
             {!widget.hideLabel && <SectionTitle>{title}</SectionTitle>}
             {/* No title to sit beside: the Hide sits over the group alone. */}
@@ -303,12 +327,15 @@ export const WIDGET_RENDERERS: Record<WidgetType, Renderer> = {
           </>
         ) : (
           <PhoneFold
+            // Folded or not again as another becomes the first.
+            key={String(phoneView && widget.id === firstAppsId)}
             title={title}
             count={list.length === 1 ? "1 app" : `${list.length} apps`}
+            apps={list.map((a) => a.id)}
             initiallyOpen={widget.id === firstAppsId}
             action={hide}
             desktopTitle={
-              <SectionTitle className="max-md:hidden" action={hide}>
+              <SectionTitle className="on-phone:hidden" action={hide}>
                 {title}
               </SectionTitle>
             }

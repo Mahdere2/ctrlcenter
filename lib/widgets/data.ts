@@ -5,7 +5,8 @@
 import type { ReactNode } from "react";
 import type { AppItem, BookmarkItem, Group } from "../schema";
 import type { SearchConfig } from "../search";
-import type { CurrentWeather } from "../weather";
+import type { CardForecast, CurrentWeather } from "../weather";
+import type { SkyData } from "../sky";
 import type { SystemStats } from "../system-stats";
 import type { IntegrationTile } from "./integration-tiles";
 import type { ApiResult } from "../api-widget";
@@ -23,11 +24,19 @@ export type HomeData = {
   initialDate: string;
   initialGreeting: string;
   initialWeather: CurrentWeather | null;
+  // What the weather cards show (#1226): null with none on the board.
+  initialForecast: CardForecast | null;
+  // What the cards for the sky and the days show (#1229): null with none on
+  // the board.
+  sky: SkyData | null;
   // The server's request instant (ISO), seeding the World Clocks widget so its
   // clocks render with the right time before the client tick takes over.
   initialNow: string;
   weatherEnabled: boolean;
   statusEnabled: boolean;
+  // The checked apps each status card is about, by instance id (#1227): the
+  // viewer's own, never one its filter names that they can't see.
+  statusApps: Record<string, string[]>;
   // Every widget instance on show by id: each renderer reads its own content
   // here. A visitor gets each cut down to what its renderer reads
   // (lib/widgets/public.ts, #380), never the settings behind it; the admin's
@@ -35,7 +44,10 @@ export type HomeData = {
   instances: Record<string, PublicInstance>;
   // What the editor calls each instance (lib/widgets/labels.ts).
   labels: Record<string, string>;
-  // Widgets rendered server-side (calendar, feed), by instance id. A missing
+  // What each is called for the people looking at it, in Customize: as it's
+  // headed ("Upcoming", where the editor says "Calendar"; #1220).
+  names: Record<string, string>;
+  // Widgets rendered server-side (calendar, feed, the Media page's cards), by instance id. A missing
   // entry means off or empty, and its layout cell renders nothing.
   nodes: Record<string, ReactNode>;
   // System Stats snapshots by instance id; null when collection was skipped

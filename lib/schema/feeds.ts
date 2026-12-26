@@ -16,6 +16,10 @@ export const MAX_FEED_URLS = 10;
 // stored list isn't cut on read.
 export const MAX_FEED_CARDS = 8;
 
+// How a feed card is shown on the Reading page (#1147).
+export const FEED_READING = ["shown", "noPictures", "hidden"] as const;
+export type FeedReading = (typeof FEED_READING)[number];
+
 // One feed card (RSS/Atom/JSON Feed) fed by one or more public feed URLs,
 // merged newest-first. Stored leniently; URLs are validated on the admin path.
 // No `enabled` flag since 3.0 (#297): the card shows while its layout row does.
@@ -30,6 +34,16 @@ export const feedSchema = z.object({
   // Show a short snippet of each entry under its headline; off keeps the
   // compact headline-only list.
   summaries: z.boolean().default(false),
+  // Show a small picture beside each story that has one, where the card is
+  // wide enough (#1228); its pictures are then fetched whatever `reading`
+  // says, which is about the page alone. Optional, as `reading` is.
+  pictures: z.boolean().optional().default(false),
+  // On the Reading page (#1147): its stories with their pictures, without
+  // them (whose addresses the server then never fetches for it), or not at
+  // all.
+  // The card on its board is the same either way.
+  // Optional, so a feed saved without it (by 3.8 or a script) still saves.
+  reading: z.enum(FEED_READING).optional().default("shown"),
 });
 export type FeedConfig = z.infer<typeof feedSchema>;
 

@@ -10,8 +10,11 @@ import { eventMeta, recordSecurityEvent } from "./security-events";
 import { notifySecurityEvent } from "./security-alerts";
 import type { SessionRecord } from "./sessions";
 import { allowedBeforeTwoFactor } from "./two-factor-gate";
-import { visibleTo } from "./visibility";
-import { mediaForViewer } from "./media-access";
+import { adminsOnly, visibleTo } from "./visibility";
+import { boardsWithCards } from "./nav";
+import { VISITOR_ID } from "./what-they-see";
+import { mediaCardAudiences, mediaForViewer, type MediaCardAudiences } from "./media-access";
+import { emptiedFor } from "./board-rows";
 import { boardApps } from "./schema/apps-bookmarks";
 import { watchSessionAddress } from "./session-watch";
 import { readConfigInternal, stripAuth, stripSecrets } from "./config";
@@ -221,8 +224,10 @@ export async function anyoneSignedIn(): Promise<boolean> {
 
 // `visitor` reads it as a signed-out visitor would, whoever is signed in:
 // for a kiosk (#548), which shows a board as a visitor sees it.
-export async function readPublicConfig(request?: NextRequest, opts: { held?: boolean; visitor?: boolean } = {}): Promise<{
-  config: Omit<Config, "auth">;
+// `emptyBoards` keeps the ones with nothing on them (#1193): a wall tablet
+// whose board is being rebuilt has to stay on it, to show it once it's back.
+export async function readPublicConfig(request?: NextRequest, opts: { held?: boolean; visitor?: boolean; emptyBoards?: boolean } = {}): Promise<{
+  config: Omit<Config, "auth"> & { mediaCards: MediaCardAudiences };
   isAdmin: boolean;
   // Who is looking (#423): null for a signed-out visitor. Private apps and
   // bookmarks are kept for an admin and for the member they name.
@@ -230,10 +235,14 @@ export async function readPublicConfig(request?: NextRequest, opts: { held?: boo
   // How many apps (those on boards) and bookmarks were left out for this
   // viewer (#758): an empty board says "sign in", not "nothing here".
   hidden: number;
+  // The cards those would have been on that have nothing left for this
+  // viewer (#1330), for a board of nothing else to say so. One of admins'
+  // alone isn't named: it's as empty to everyone else as it looks.
+  emptied: string[];
 }> {
   const config = await readConfigInternal();
   const viewer = opts.visitor ? null : request ? await viewerOf(request, config.auth) : await viewerFromCookies(config.auth, opts);
-  return publicConfigFor(config, viewer);
+  return publicConfigFor(config, viewer, opts.emptyBoards);
 }
 
 export type PublicConfig = Awaited<ReturnType<typeof readPublicConfig>>;
@@ -244,11 +253,14 @@ export type PublicConfig = Awaited<ReturnType<typeof readPublicConfig>>;
 // admin sees everything already). The viewer it hands back stands in for
 // the member with no session of theirs: nothing reads it but the page's
 // visibility rules, and nothing of theirs (their preferences, their
-// notifications) is read for it.
+// notifications) is read for it. For VISITOR_ID (#1206), what someone who
+// isn't signed in is sent, with no viewer, as they have none.
 export async function readConfigAs(accountId: string): Promise<PublicConfig | null> {
   const config = await readConfigInternal();
   const admin = await viewerFromCookies(config.auth);
   if (!admin?.isAdmin) return null;
+  // Nobody signed in (#1206): what a visitor is sent.
+  if (accountId === VISITOR_ID) return publicConfigFor(config, null);
   const account = findAccount(config.auth, accountId);
   if (!account || account.role === "admin") return null;
   const session: SessionRecord = {
@@ -265,7 +277,7 @@ export async function readConfigAs(accountId: string): Promise<PublicConfig | nu
   return publicConfigFor(config, { session, account, isAdmin: false });
 }
 
-function publicConfigFor(config: Config, viewer: Viewer | null) {
+function publicConfigFor(config: Config, viewer: Viewer | null, emptyBoards = false) {
   const isAdmin = viewer?.isAdmin === true;
   const safe = stripSecrets(stripAuth(config));
   const apps = visibleTo(safe.apps, viewer);
@@ -279,6 +291,11 @@ function publicConfigFor(config: Config, viewer: Viewer | null) {
       // The Media page (#840): whether it's this viewer's to open, and
       // never what feeds it.
       settings: { ...safe.settings, media: mediaForViewer(safe.settings.media, viewer, config.integrations) },
+      // Who its cards on a board are for (#1202), for the server to say
+      // which rows a viewer gets; never sent to a page.
+      mediaCards: mediaCardAudiences(config.settings.media, config.integrations),
+      // One with nothing on it yet is only its editors' (#1193).
+      boards: isAdmin || emptyBoards ? safe.boards : boardsWithCards(safe.boards, safe.widgets, viewer),
       apps,
       bookmarks,
       groups: isAdmin ? safe.groups : safe.groups.filter((g) => used.has(g.id)),
@@ -286,5 +303,8 @@ function publicConfigFor(config: Config, viewer: Viewer | null) {
     isAdmin,
     viewer,
     hidden: boardApps(safe.apps).length - boardApps(apps).length + safe.bookmarks.length - bookmarks.length,
+    emptied: isAdmin
+      ? []
+      : emptiedFor(safe.widgets, { apps: safe.apps.filter((a) => !adminsOnly(a)), bookmarks: safe.bookmarks.filter((b) => !adminsOnly(b)) }, { apps, bookmarks }),
   };
 }

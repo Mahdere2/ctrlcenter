@@ -7,19 +7,20 @@ import { useEffect } from "react";
 // the services are asked no more often for it.
 export const LIVE_TILE_MS = 30_000;
 // How often a board whose cards read something on the server (the
-// weather, a calendar, a feed, the server's own figures) is drawn again:
+// weather, the sky, a calendar, a feed, the server's own figures) is drawn again:
 // each is cached there for longer, so this only shows what it already has
 // (#822: a wall tablet's board stayed as it was when it was opened).
 export const LIVE_CARD_MS = 60_000;
 
 const TILE_TYPES = new Set(["integration", "api"]);
-const CARD_TYPES = new Set(["weather", "headerCard", "calendar", "feed", "systemStats"]);
+const CARD_TYPES = new Set(["weather", "sky", "headerCard", "calendar", "feed", "systemStats", "mediaAdded", "mediaEpisodes", "mediaFilms"]);
 
 // How often a board with these cards on it is drawn again, or null when
-// nothing on it changes on the server.
+// nothing on it changes on the server. One with none yet is, for what's put
+// on it: a wall screen can be waiting there for its board to be filled (#1193).
 export function livePace(types: readonly string[]): number | null {
   if (types.some((t) => TILE_TYPES.has(t))) return LIVE_TILE_MS;
-  if (types.some((t) => CARD_TYPES.has(t))) return LIVE_CARD_MS;
+  if (types.length === 0 || types.some((t) => CARD_TYPES.has(t))) return LIVE_CARD_MS;
   return null;
 }
 

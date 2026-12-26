@@ -24,7 +24,8 @@ function isEntry(v: unknown): v is DeliveryEntry {
     typeof e.what === "string" &&
     typeof e.detail === "string" &&
     OUTCOMES.has(e.outcome) &&
-    (e.ref === undefined || typeof e.ref === "string")
+    (e.ref === undefined || typeof e.ref === "string") &&
+    (e.until === undefined || typeof e.until === "number")
   );
 }
 
@@ -53,21 +54,25 @@ export async function deliveryRecordsWritten(): Promise<void> {
 // Add a line to a channel's log, newest first, or update the one with the
 // same `ref`. Loads the state first: the whole file is rewritten, so a write
 // before it was read would lose the other books. Never throws.
-export function recordDelivery(channel: string, entry: DeliveryEntry): Promise<void> {
-  const line = record(channel, entry);
+// `inPlace`: only the line it updates, where and when that is, as it's no
+// news; one that's gone from the log stays gone.
+export function recordDelivery(channel: string, entry: DeliveryEntry, { inPlace = false } = {}): Promise<void> {
+  const line = record(channel, entry, inPlace);
   writing.add(line);
   const done = () => void writing.delete(line);
   line.then(done, done);
   return line;
 }
 
-async function record(channel: string, entry: DeliveryEntry): Promise<void> {
+async function record(channel: string, entry: DeliveryEntry, inPlace: boolean): Promise<void> {
   await loadAlertState();
   const book = readBook("sent", isLog);
   const log = clean(book.get(channel) ?? { recent: [], skipped: [] });
   const line = { ...entry, what: entry.what.slice(0, TEXT_MAX), detail: entry.detail.slice(0, TEXT_MAX) };
   if (line.outcome === "skipped") {
     log.skipped = [line, ...log.skipped].slice(0, SKIPPED_PER_CHANNEL);
+  } else if (inPlace) {
+    log.recent = log.recent.map((e) => (e.ref === line.ref ? { ...line, at: e.at } : e));
   } else {
     // An updated line moves to the top, as its newest news (#655): the
     // row's "last delivery" reads the first line, and a retry that was then
@@ -79,12 +84,20 @@ async function record(channel: string, entry: DeliveryEntry): Promise<void> {
   writeBook("sent", book, { soon: true });
 }
 
+const isKept = (v: unknown): v is { kept: true } => (v as { kept?: unknown } | null)?.kept === true;
+
 // Every channel's log, for the Alerts page. Only the channels still
-// configured are asked for, so a removed one's log is never shown.
+// configured are asked for, so a removed one's log is never shown. A line
+// says when what it's about is still kept to go out (#875).
 export async function deliveryLogs(channels: readonly string[]): Promise<Record<string, ChannelLog>> {
   await loadAlertState();
   const book = readBook("sent", isLog);
-  return Object.fromEntries(channels.flatMap((id) => (book.has(id) ? [[id, clean(book.get(id)!)]] : [])));
+  const kept = readBook("deliveries", isKept);
+  const read = ({ recent, skipped }: ChannelLog): ChannelLog => ({
+    recent: recent.map((e) => (e.ref !== undefined && kept.has(e.ref) ? { ...e, kept: true } : e)),
+    skipped,
+  });
+  return Object.fromEntries(channels.flatMap((id) => (book.has(id) ? [[id, read(clean(book.get(id)!))]] : [])));
 }
 
 // Forget the logs of channels no longer configured, so they don't ride

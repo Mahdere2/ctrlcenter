@@ -5,14 +5,16 @@ import { useFavorites, useLocalePrefs, useMyDashboard } from "./PrefsProvider";
 import { pinsScript } from "@/lib/prefs";
 import { POLL_MS, useActiveIncidents, useStatuses, useStatusHealth } from "./StatusProvider";
 import { useLiveForecast } from "./useLiveWeather";
+import { useMinute } from "./useMinute";
 import Foot, { offeredApps } from "./ambient/Favorites";
 import Week from "./ambient/Week";
 import { Stage, Turning, useAtTurn, useHeldAs, useReady, whenFontsIn, type StagePanel } from "./ambient/turns";
-import { ComingUpPanel, NewsPanel, NotePanel, NumbersPanel } from "./ambient/panels";
+import { ComingUpPanel, MediaPanel, NewsPanel, NotePanel, NumbersPanel, SkyPanel } from "./ambient/panels";
 import {
   WEEK_NAME,
   ambientComingUp,
   ambientWeek,
+  isRead,
   panelName,
   ringArcs,
   ringCounts,
@@ -23,8 +25,8 @@ import {
   type AmbientPanel,
 } from "@/lib/ambient";
 import { dayKeyAt } from "@/lib/calendar";
-import { formatInZone, isValidTimeZone } from "@/lib/datetime";
-import { STATUS_WORDS_MOST, downSince, downSinceWords, isOutage, lastCheckedWords, statusSummary, type StatusWords } from "@/lib/status";
+import { formatInZone, isValidTimeZone, timeOpts, type TimeFormat } from "@/lib/datetime";
+import { CANT_CHECK_WORDS, STATUS_WORDS_MOST, downSince, downSinceWords, isOutage, lastCheckedWords, statusSummary, waitingWords, type StatusWords } from "@/lib/status";
 import { placeName, unitSymbol, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import type { AppItem } from "@/lib/schema";
 
@@ -41,28 +43,11 @@ import type { AppItem } from "@/lib/schema";
 // Kiosk wraps it: the pointer hides, the screen stays on, it drifts and
 // dims at night.
 
-// The clock's minute: the server's at first, so the first render matches
-// it; then the tablet's own, on the minute.
-function useMinute(initial: number): number {
-  const [now, setNow] = useState(initial);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      setNow(Date.now());
-      timer = setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
-    };
-    tick();
-    return () => clearTimeout(timer);
-  }, []);
-  return now;
-}
-
-// "10:42" and "AM", apart, so the hour can be large and the period small.
-function clockParts(now: number, tz: string): { time: string; period: string } {
+// "10:42" and "AM", apart, so the hour can be large and the period small;
+// "22:42" has none.
+function clockParts(now: number, tz: string, format: TimeFormat = "12h"): { time: string; period: string } {
   const parts = new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
+    ...timeOpts(format),
     timeZone: isValidTimeZone(tz) ? tz : "UTC",
   }).formatToParts(new Date(now));
   return {
@@ -88,14 +73,14 @@ const PLACE = {
 
 // What the view makes of what it's given: the week, the panels, and how
 // the screen is laid out for them.
-function read(data: AmbientData, forecast: AmbientForecast | null, now: number, timezone: string, seenRead: ReadonlySet<string>) {
+function read(data: AmbientData, forecast: AmbientForecast | null, now: number, timezone: string, timeFormat: TimeFormat, seenRead: ReadonlySet<string>) {
   // The week: its events where the board has a calendar that can be read,
   // its forecast where it shows the weather. With neither, there's no week
   // to draw, and a quiet one says so under the date instead of in a box.
   // One whose calendar hasn't answered yet is drawn, saying so, in the room
   // its events will take (#892: it looked quiet, and everything under it
   // moved when they came).
-  const days = ambientWeek(data.events ?? [], now, timezone);
+  const days = ambientWeek(data.events ?? [], now, timezone, timeFormat);
   const daily = new Map((forecast?.daily ?? NO_DAYS).map((d) => [d.date, d]));
   const busy = days.some((d) => d.events.length > 0);
   const reading = data.eventsPending === true;
@@ -109,7 +94,7 @@ function read(data: AmbientData, forecast: AmbientForecast | null, now: number, 
   // #904), so the panels beside it don't move the moment the calendar
   // answers. So is a feed with nothing to show, where it stood while it
   // was being read on this screen (#903); elsewhere it has no panel.
-  const empty = (p: AmbientPanel) => p.kind === "news" && p.items.length === 0 && p.pending !== true;
+  const empty = (p: AmbientPanel) => isRead(p) && p.items.length === 0 && p.pending !== true;
   const filled = data.panels.filter((p) => (p.kind !== "numbers" || p.items.length > 0) && !(empty(p) && !seenRead.has(p.id)));
   const leaving = (p: AmbientPanel) => (p.kind === "comingUp" && coming.length === 0 && !reading) || empty(p);
   const staying = filled.filter((p) => !leaving(p)).length;
@@ -138,12 +123,12 @@ export default function Ambient(props: { data: AmbientData; apps: AppItem[]; non
 }
 
 function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[]; nonce?: string }) {
-  const { timezone } = useLocalePrefs();
+  const { timezone, timeFormat } = useLocalePrefs();
   // What this person hid is no favorite to offer, and takes no room (#1056).
   const { hiddenApps } = useMyDashboard();
   const { favorites, loaded } = useFavorites();
   const minute = useMinute(latest.now);
-  const { time, period } = clockParts(minute, timezone);
+  const { time, period } = clockParts(minute, timezone, timeFormat);
   const date = formatInZone(new Date(minute), timezone, { weekday: "long", month: "long", day: "numeric" });
   const live = useLiveForecast(latest.initialForecast, latest.weather);
   const { location, units } = live;
@@ -162,14 +147,14 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
   const shown = useHeldAs({ data: latest, forecast: live.forecast, minute });
   // The feeds seen being read on this screen (#903).
   const [seenRead, setSeenRead] = useState<ReadonlySet<string>>(() => new Set());
-  const reads = latest.panels.filter((p) => p.kind === "news" && p.pending === true && !seenRead.has(p.id)).map((p) => p.id);
+  const reads = latest.panels.filter((p) => isRead(p) && p.pending === true && !seenRead.has(p.id)).map((p) => p.id);
   if (reads.length > 0) setSeenRead(new Set([...seenRead, ...reads]));
   const given = { data: shown.data, forecast: shown.forecast, now: minute };
-  const fresh = read(shown.data, shown.forecast, minute, timezone, seenRead);
+  const fresh = read(shown.data, shown.forecast, minute, timezone, timeFormat, seenRead);
   const from = useAtTurn(fresh.layout, given);
   const { data, forecast, now } = from;
   const { days, daily, busy, reading, hasWeek, quiet, coming, filled, leaving, staying, stage, bare, layout } =
-    from === given ? fresh : read(data, forecast, now, timezone, seenRead);
+    from === given ? fresh : read(data, forecast, now, timezone, timeFormat, seenRead);
 
   // Which calendar is still being read, for the week and Coming up to say.
   const readingWhat = data.eventsReading ?? "the calendar";
@@ -187,8 +172,16 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
           leaving: leaving(p),
           node: <NewsPanel id={p.id} label={label} title={p.title} items={p.items} now={shown.minute} pending={p.pending} unread={p.unread} />,
         };
+      case "media":
+        return {
+          id: p.id,
+          leaving: leaving(p),
+          node: <MediaPanel id={p.id} label={label} title={p.title} type={p.type} items={p.items} now={shown.minute} timezone={timezone} timeFormat={timeFormat} pending={p.pending} unread={p.unread} />,
+        };
       case "comingUp":
         return { id: p.id, leaving: leaving(p), node: <ComingUpPanel id={p.id} label={label} items={coming} pending={reading} reading={readingWhat} /> };
+      case "sky":
+        return { id: p.id, node: <SkyPanel id={p.id} label={label} title={p.title} parts={p.parts} sky={p.sky} now={shown.minute} timezone={timezone} timeFormat={timeFormat} /> };
       case "note":
         return { id: p.id, node: <NotePanel id={p.id} label={label} title={p.title} content={p.content} /> };
       case "numbers":
@@ -208,9 +201,9 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
   // row of their own. On a board with little on it the clock has the first
   // row to itself upright, as wide as the screen, and they all go under it.
   const parts = [
-    data.status ? <StatusRing key="ring" apps={apps} now={minute} timezone={timezone} /> : null,
+    data.status ? <StatusRing key="ring" apps={apps} only={data.statusApps} now={minute} timezone={timezone} timeFormat={timeFormat} /> : null,
     data.weather ? <Weather key="weather" current={forecast?.current ?? null} place={placeName(location)} units={units} /> : null,
-    data.clocks.length > 0 ? <WorldClocks key="zones" clocks={data.clocks} now={minute} home={timezone} /> : null,
+    data.clocks.length > 0 ? <WorldClocks key="zones" clocks={data.clocks} now={minute} home={timezone} timeFormat={timeFormat} /> : null,
   ].filter((part) => part !== null);
   const [beside, ...under] = bare ? [null, ...parts] : parts;
   // With nothing beside it over a stage, the clock's row was the clock in
@@ -285,7 +278,9 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
             >
               <p className={`flex shrink-0 items-baseline gap-[calc(1.5*var(--amb-cu))] leading-none font-semibold tracking-tight ${stage ? "" : "justify-center"}`}>
                 <span className="text-[length:clamp(4.5rem,calc(13*var(--amb-cu)),calc(10rem*var(--amb-most)))] tabular-nums">{time}</span>
-                <span className="text-[length:clamp(1.25rem,calc(4.5*var(--amb-cu)),calc(2.75rem*var(--amb-most)))] font-medium text-ink-60">{period}</span>
+                {/* Part of the time, so in the font for numbers with it,
+                    as the world clocks' is (#824). */}
+                {period && <span className="numbers text-[length:clamp(1.25rem,calc(4.5*var(--amb-cu)),calc(2.75rem*var(--amb-most)))] font-medium text-ink-60">{period}</span>}
               </p>
               <div className={lone ? "wall:min-w-0 wall:text-right" : ""}>
                 <p
@@ -346,7 +341,7 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
           weekBusiest={Math.max(0, ...days.map((d) => d.events.length))}
           quiet={!busy && !reading}
           reserve={reading}
-          keep={data.panels.some((p) => p.kind === "news" && p.pending === true)}
+          keep={data.panels.some((p) => isRead(p) && p.pending === true)}
           fill={bare}
           panels={panels}
         />
@@ -362,7 +357,7 @@ function View({ data: latest, apps, nonce }: { data: AmbientData; apps: AppItem[
         // page, and a source that's slow every time would have the foot
         // wait for ever (#904).
         mayTurn={staying > 0}
-        reading={reading || data.panels.some((p) => p.kind === "news" && p.pending === true)}
+        reading={reading || data.panels.some((p) => isRead(p) && p.pending === true)}
       />
     </div>
   );
@@ -385,7 +380,7 @@ const ZONE_ROWS = [
 // The board's world clocks, beside the large one: each place's time, and
 // its day where that isn't the day here. In the clock's row on a tablet on
 // its side, a long name gives way before the row runs out.
-function WorldClocks({ clocks, now, home }: { clocks: AmbientData["clocks"]; now: number; home: string }) {
+function WorldClocks({ clocks, now, home, timeFormat }: { clocks: AmbientData["clocks"]; now: number; home: string; timeFormat: TimeFormat }) {
   const today = dayKeyAt(now, home);
   return (
     <ul
@@ -396,13 +391,23 @@ function WorldClocks({ clocks, now, home }: { clocks: AmbientData["clocks"]; now
       }`}
     >
       {clocks.map((clock, i) => {
-        const { time, period } = clockParts(now, clock.timeZone);
+        const { time, period } = clockParts(now, clock.timeZone, timeFormat);
         const elsewhere = dayKeyAt(now, clock.timeZone) !== today;
         return (
           <li key={i} className="flex min-w-0 items-baseline justify-between gap-[calc(2.5*var(--amb-u))]">
             <span className="max-w-[9em] min-w-0 truncate text-ink-70">{clock.label}</span>
-            <span className="shrink-0 font-semibold tabular-nums">
-              {time} <span className="text-[0.8em] font-medium text-ink-60">{period}</span>
+            <span className="shrink-0 font-semibold">
+              {/* The time is a number, in the theme's font for them (#824);
+                  the day after it is a word, in the text's. */}
+              <span className="tabular-nums">
+                {time}
+                {period && (
+                  <>
+                    {" "}
+                    <span className="text-[0.8em] font-medium text-ink-60">{period}</span>
+                  </>
+                )}
+              </span>
               {/* A space before the day, which its margin drew and a screen
                   reader didn't have (#819's second try-out: "3:44 AMFri"). */}
               {elsewhere && (
@@ -502,10 +507,12 @@ function useFitted(forms: StatusWords[], ref: RefObject<HTMLElement | null>): St
 // with one of seventeen down the ring was nearly all green, and its words
 // plain, smaller than a panel's): how many are down in the middle, in the
 // colour of down, and the words in it, larger, with since when.
-function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; timezone: string }) {
+// `only`: the apps it's about, where the board's status cards are about some
+// (#1227).
+function StatusRing({ apps, only, now, timezone, timeFormat }: { apps: AppItem[]; only?: string[]; now: number; timezone: string; timeFormat: TimeFormat }) {
   const statuses = useStatuses();
   const incidents = useActiveIncidents();
-  const monitored = statuses ? apps.filter((a) => statuses.has(a.id)) : [];
+  const monitored = statuses ? apps.filter((a) => statuses.has(a.id) && (!only || only.includes(a.id))) : [];
   const known = monitored.length > 0;
   const counts = ringCounts(monitored.map((a) => statuses!.get(a.id)!));
   const downApps = monitored.filter((a) => isOutage(statuses!.get(a.id)!));
@@ -519,7 +526,8 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
     incidents,
     // What two lines under the ring hold; a board's line and the Status
     // page have the room for the whole list.
-    STATUS_WORDS_MOST
+    STATUS_WORDS_MOST,
+    !!only
   );
   // Since when, where the poller marked it: of one app down alone, which
   // the words name, or of several that went in the same check (the review
@@ -533,11 +541,14 @@ function StatusRing({ apps, now, timezone }: { apps: AppItem[]; now: number; tim
   const health = useStatusHealth();
   const stale = known && health.at !== null && now - health.at > STALE_MS;
   const since = stale
-    ? lastCheckedWords(health.at!, now, timezone)
+    ? lastCheckedWords(health.at!, now, timezone, timeFormat)
     : down.length > 0 && went?.all
-      ? downSinceWords(went.since, now, timezone)
+      ? downSinceWords(went.since, now, timezone, timeFormat)
       : null;
-  const forms: StatusWords[] = known ? summary.forms : [{ names: health.failing ? "Can't check the apps right now" : "Checking the apps…", verb: "" }];
+  // Answered, with nothing of the apps it's about: they've not been checked
+  // yet (#1227).
+  const unknown = health.failing ? CANT_CHECK_WORDS : health.at === null ? "Checking the apps…" : waitingWords(only?.length ?? 2);
+  const forms: StatusWords[] = known ? summary.forms : [{ names: unknown, verb: "" }];
   const wordsBox = useRef<HTMLSpanElement>(null);
   const words = useFitted(forms, wordsBox);
   const shown = counts.down > 0 ? counts.down : counts.up + counts.warning;

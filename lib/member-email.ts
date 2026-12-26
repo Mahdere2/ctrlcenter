@@ -7,10 +7,10 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { readConfigInternal } from "./config";
 import { emailMember, emailOnce, memberChannel, type MemberChannel } from "./alerts";
 import { readAccountPrefs } from "./account-prefs";
-import { PREFS_KEY, sanitizePrefs } from "./prefs";
+import { PREFS_KEY, sanitizePrefs, type VisitorPrefs } from "./prefs";
 import { accountsOf } from "./accounts";
 import { visibleTo, type Viewing } from "./visibility";
-import { formatInZone, normalizeIntlSpaces } from "./datetime";
+import { formatInZone, normalizeIntlSpaces, timeOpts, type TimeFormat } from "./datetime";
 import {
   EMAIL_PATTERN,
   NO_QUIET,
@@ -32,7 +32,7 @@ export const CODE_TRIES = 5;
 export const CODE_GAP_MS = 60_000;
 export const CODES_PER_DAY = 5;
 
-export type MemberSite = Pick<Settings, "alerts" | "timezone" | "title" | "siteUrl">;
+export type MemberSite = Pick<Settings, "alerts" | "timezone" | "timeFormat" | "title" | "siteUrl">;
 type Site = MemberSite;
 
 // The email channel members' email goes through: the one the admin picked,
@@ -62,23 +62,18 @@ export async function memberContext(viewer: Viewing): Promise<{ enabled: boolean
   };
 }
 
-// The time zone they chose, as their preferences keep it. A browser's own
-// zone is only shown, never kept, so it isn't one.
-export async function chosenZone(account: string): Promise<string | undefined> {
+// The time zone and the clock (#1225) they chose, as their preferences keep
+// them. A browser's own zone is only shown, never kept, so it isn't one.
+async function chosenTimes(account: string): Promise<Pick<VisitorPrefs, "timezone" | "timeFormat">> {
   const raw = (await readAccountPrefs(account).catch(() => null))?.[PREFS_KEY];
-  if (!raw) return undefined;
+  if (!raw) return {};
   try {
-    return sanitizePrefs(JSON.parse(raw)).timezone;
+    return sanitizePrefs(JSON.parse(raw));
   } catch {
-    return undefined;
+    return {};
   }
 }
-
-// Theirs, else the site's: what their quiet hours and their email's times
-// are told in.
-async function memberZone(account: string, fallback: string): Promise<string> {
-  return (await chosenZone(account)) ?? fallback;
-}
+export const chosenZone = async (account: string): Promise<string | undefined> => (await chosenTimes(account)).timezone;
 
 // An account's email as a channel, while it's on and confirmed.
 export async function memberEmailChannel(site: Site, account: string, n?: MemberNotifications): Promise<MemberChannel | null> {
@@ -86,7 +81,10 @@ export async function memberEmailChannel(site: Site, account: string, n?: Member
   if (!mailer) return null;
   const mine = n ?? (await readMemberNotifications(account));
   if (!mine.email.on || !mine.email.confirmed) return null;
-  return memberChannel(mailer, account, mine.email.address, mine.quiet, await memberZone(account, site.timezone || "UTC"));
+  // Theirs, else the site's: what their quiet hours and their email's times
+  // are told in.
+  const { timezone, timeFormat } = await chosenTimes(account);
+  return memberChannel(mailer, account, mine.email.address, mine.quiet, timezone ?? (site.timezone || "UTC"), timeFormat ?? site.timeFormat);
 }
 
 // Every account's, for the deliveries waiting to be tried again.
@@ -105,10 +103,10 @@ const siteLink = (siteUrl: string) => (/^https?:\/\//i.test(siteUrl) ? `${siteUr
 
 // One of the feed's entries as an email: its title, its line, when it ends,
 // and the way to the feed when the site knows its own address.
-export function entryEmail(e: FeedEntry, siteUrl: string, timeZone: string): WebhookNotification {
+export function entryEmail(e: FeedEntry, siteUrl: string, timeZone: string, format: TimeFormat = "12h"): WebhookNotification {
   const until =
     e.until !== undefined
-      ? `Until ${normalizeIntlSpaces(formatInZone(new Date(e.until), timeZone, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }))}`
+      ? `Until ${normalizeIntlSpaces(formatInZone(new Date(e.until), timeZone, { weekday: "short", month: "short", day: "numeric", ...timeOpts(format) }))}`
       : "";
   const body = [e.detail ?? "", until].filter(Boolean).join("\n\n");
   const url = siteLink(siteUrl);
@@ -125,7 +123,8 @@ export async function tellMembers(feeds: ReadonlyMap<string, FeedEntry[]>, site:
       const ch = await memberEmailChannel(site, account);
       if (!ch) continue;
       const timeZone = ch.timeZone || site.timezone || "UTC";
-      for (const e of entries) await emailMember(ch, entryEmail(e, site.siteUrl, timeZone), { at, timeZone, siteTitle: site.title });
+      const timeFormat = ch.timeFormat ?? site.timeFormat;
+      for (const e of entries) await emailMember(ch, entryEmail(e, site.siteUrl, timeZone, timeFormat), { at, timeZone, timeFormat, siteTitle: site.title });
     } catch (e) {
       log.warn("a member's email failed", { reason: errorReason(e) });
     }
@@ -176,7 +175,7 @@ export async function startMemberEmail(account: string, address: string, now = D
       title: `Your code for ${settings.title}: ${code}`,
       body: `Enter ${code} under My account → Notifications to get your notifications from ${settings.title} by email. It works for 30 minutes.\n\nIf you didn't ask for it, you can ignore this email: nothing is sent to this address until the code is entered.`,
     },
-    { at: now, timeZone: settings.timezone || "UTC", siteTitle: settings.title }
+    { at: now, timeZone: settings.timezone || "UTC", timeFormat: settings.timeFormat, siteTitle: settings.title }
   );
   if (!result.ok) {
     log.warn("a member's email code couldn't be sent", { reason: result.detail });

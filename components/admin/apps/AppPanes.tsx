@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type Group } from "@/lib/schema";
-import { CHECK_TYPES, DNS_PROBE_NAME, dnsNameProblem, isDnsName, passingOnGateway, type AppStatus, type BarPoint, type CheckType } from "@/lib/status";
+import { alertDelay, delayWords, failuresNeeded } from "@/lib/alert-delay";
+import { countsFrom, CHECK_TYPES, DNS_PROBE_NAME, dnsNameProblem, isDnsName, passingOnGateway, type AppStatus, type BarPoint, type CheckType } from "@/lib/status";
 import { DOCS_PLACES } from "@/lib/docs-site";
 import { DNS_REASONS, PING_REASONS, PORT_REFUSED } from "@/lib/check-failure";
 import { ChipGroup } from "@/components/ChipGroup";
@@ -12,16 +13,71 @@ import { useLocalePrefs } from "@/components/PrefsProvider";
 import { usePolling } from "@/components/usePolling";
 import { guessCheckType, withHttpScheme } from "@/lib/urls";
 import { parseJsonQuery } from "@/lib/json-query";
-import { Hint, SelectField, TextField, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
+import { Hint, NumberField, SelectField, TextField, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
 import IconField from "../IconField";
 import { CopyUrlField, useOrigin } from "../CopyUrlField";
 import { AddressField, GroupField } from "../editor/fields";
-import { expectForMode, isHttps, stateDetail, stateWord, watchesCert, type AppDraft } from "./appDraft";
+import { useNow } from "@/components/useNow";
+import { PushTimes } from "./PushTimes";
+import { usePushReadings } from "./usePushReadings";
+import { JOB_RUNS, expectForMode, isBare, isHttps, stateDetail, stateWord, watchesCert, withMethod, type AppDraft, type Loaded } from "./appDraft";
 
 // The sections of an app's in-place editor (#585). Each edits the draft it
 // is handed; the editor decides when that is stored.
 
 type PaneProps = { d: AppDraft; set: (next: AppDraft) => void };
+
+// The draft holds a check's numbers as typed, "" for the default.
+const numberOf = (v: string) => (v.trim() ? Number(v) : undefined);
+
+// One of them. Out of its range it says so under itself, and isn't taken
+// (#1144): that was only at the editor's foot, as Not saved.
+function DraftNumber({
+  d,
+  set,
+  field,
+  ...props
+}: PaneProps & {
+  field: "port" | "certWarnDays" | "interval" | "timeout" | "retries";
+  label: string;
+  hint?: string;
+  placeholder: string;
+  min: number;
+  max: number;
+}) {
+  return (
+    <NumberField
+      {...props}
+      optional
+      value={numberOf(d[field]) ?? null}
+      onChange={(n: number | null) => set({ ...d, [field]: n === null ? "" : String(n) })}
+    />
+  );
+}
+
+// How long the app can be down before anyone hears, for the settings as they
+// stand (#1144).
+function HeardAfter({ d, defaultInterval, confirmations }: { d: AppDraft; defaultInterval: number; confirmations: number }) {
+  const check = {
+    checkType: d.checkType,
+    interval: numberOf(d.interval),
+    timeout: numberOf(d.timeout),
+    retries: numberOf(d.retries),
+  };
+  const delay = delayWords(alertDelay(check, { interval: defaultInterval, confirmations }));
+  return (
+    <Hint>
+      {d.checkType === "push"
+        ? `As set, an alert goes out ${delay} after a missed run was due: `
+        : `As set, it can be down for ${delay} before an alert goes out: `}
+      {failuresNeeded(check, confirmations)}. Confirmations before down, on{" "}
+      <Link href="/admin/alerts" className="underline underline-offset-2 hover:text-ink-80">
+        Alerts
+      </Link>
+      , sets how many.
+    </Hint>
+  );
+}
 
 export function AppDetails({ d, set, groups, tags }: PaneProps & { groups: Group[]; tags: string[] }) {
   return (
@@ -32,6 +88,10 @@ export function AppDetails({ d, set, groups, tags }: PaneProps & { groups: Group
       </div>
       <AddressField
         value={d.url}
+        // A push check waits for its job to call (#775): a backup has no
+        // page to open.
+        required={d.checkType !== "push"}
+        hint={d.checkType === "push" ? "Optional for a push check. Without one there's nothing to open, so no Applications card shows it." : undefined}
         onChange={(url) => set({ ...d, url })}
         // The check method is guessed from what was typed, before the scheme
         // is added.
@@ -124,10 +184,48 @@ function checkTypeHint(t: CheckType): string {
   }
 }
 
+// How often a push check's job runs (#775): what makes a missed run one. It
+// was the interval, under Advanced, at the site's five minutes: a nightly
+// backup went red before its first night.
+function JobRuns({ d, set, defaultInterval, children }: PaneProps & { defaultInterval: number; children?: ReactNode }) {
+  const named = JOB_RUNS.find((r) => r.value === d.interval)?.value;
+  // Custom stays open on a number that has a name of its own.
+  const [own, setOwn] = useState(!named);
+  const custom = own || !named;
+  return (
+    <div className="flex flex-col gap-2">
+      <span className={fieldLabelClasses}>How often its job runs</span>
+      <ChipGroup
+        label="How often its job runs"
+        equal
+        options={[...JOB_RUNS, { value: "custom", label: "Custom" }] as { value: string; label: string }[]}
+        value={custom ? "custom" : named}
+        onChange={(v) => {
+          setOwn(v === "custom");
+          if (v !== "custom") set({ ...d, interval: v });
+        }}
+      />
+      {custom && (
+        <DraftNumber
+          d={d}
+          set={set}
+          field="interval"
+          label="Minutes between runs"
+          min={1}
+          max={PUSH_MAX_MINUTES}
+          placeholder={`${defaultInterval} (the site's interval)`}
+          hint="Up to a week, 10080."
+        />
+      )}
+      <Hint>It counts as down when a run is missed by more than a minute.</Hint>
+      {children}
+    </div>
+  );
+}
+
 // A push-checked app's secret URL (#294), once the app is stored (the server
-// mints the token). How to set its interval shows before then too (#873),
-// while the app is being added.
-function PushUrl({ token }: { token: string }) {
+// mints the token).
+function PushUrl({ token, stored }: { token: string; stored: boolean }) {
   const origin = useOrigin();
   const url = origin && token ? `${origin}/api/push/${token}` : "";
   return (
@@ -136,16 +234,14 @@ function PushUrl({ token }: { token: string }) {
       <Hint>
         {token ? (
           <>
-            Have your job call it each time it runs — e.g. <code>curl -fsS &lt;url&gt;</code> at the end of a backup script —
-            and set
+            Have your job call it each time it runs, such as with <code>curl -fsS &lt;url&gt;</code> at the end of a backup
+            script. A job that failed can say so: add <code>?status=down</code>.
           </>
+        ) : stored ? (
+          "Its push URL is here once this is saved, for your job to call each time it runs."
         ) : (
-          <>
-            Add the app to get its push URL, for your job to call each time it runs. Set
-          </>
-        )}{" "}
-        the interval under Advanced to how often it runs, in minutes, up to a week (1440 for once a day). Missing a run plus
-        a minute counts as down.
+          "Add the app to get its push URL, for your job to call each time it runs."
+        )}
       </Hint>
     </div>
   );
@@ -168,9 +264,11 @@ function pingNextStep(reason: string | undefined): string | null {
 
 // How the app stands now and how it has held up: the live state, and the
 // last 30 days as the status page draws them.
-function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStatus | undefined; loaded: boolean; checkType: CheckType }) {
-  const { timezone, zoneTag } = useLocalePrefs();
-  const [history, setHistory] = useState<{ points: BarPoint[]; uptime: number | null; since: number | null } | null>(null);
+function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStatus | undefined; loaded: Loaded; checkType: CheckType }) {
+  const { timezone, zoneTag, timeFormat } = useLocalePrefs();
+  const ping = usePushReadings(checkType === "push")[id];
+  const now = useNow(15_000);
+  const [history, setHistory] = useState<{ points: BarPoint[]; uptime: number | null; since: number | null; changed: number | null } | null>(null);
   const load = useCallback(
     async (signal: AbortSignal) => {
       try {
@@ -186,6 +284,7 @@ function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStat
           points: Array.isArray(points) ? points : [],
           uptime: body?.app?.uptime?.d30 ?? null,
           since: typeof body?.app?.since === "number" ? body.app.since : null,
+          changed: typeof body?.app?.changed === "number" ? body.app.changed : null,
         });
       } catch {
         // The state line still reads; the strip waits for the next try.
@@ -204,8 +303,11 @@ function Uptime({ id, status, loaded, checkType }: { id: string; status: AppStat
         </span>
         <span className="text-xs text-ink-50">
           {history?.uptime != null ? `${history.uptime.toFixed(history.uptime === 100 ? 0 : 2)}% up over 30 days` : "Last 30 days"}
+          {/* It counts from there (#1196). */}
+          {history?.changed != null && countsFrom(history, "d30", now, timezone, zoneTag, timeFormat) && ` · ${countsFrom(history, "d30", now, timezone, zoneTag, timeFormat)}`}
         </span>
       </div>
+      {ping && <PushTimes reading={ping} now={now} className="flex-wrap gap-x-4" />}
       {/* A name CtrlCenter's server can't resolve, though a browser may
           (#666). A DNS check's own failure is about the server it tests. */}
       {status && !status.up && status.reason && DNS_REASONS.has(status.reason) && checkType !== "dns" && (
@@ -255,6 +357,7 @@ export function AppMonitoring({
   pushToken,
   checksOn,
   defaultInterval,
+  confirmations,
   advancedOpen,
   onAdvancedOpen,
 }: PaneProps & {
@@ -263,11 +366,13 @@ export function AppMonitoring({
   status: AppStatus | undefined;
   // Whether the statuses have come (#1074): until then, no state is
   // "Checking", not waiting for a first check.
-  statusLoaded: boolean;
+  statusLoaded: Loaded;
   pushToken: string;
   // Whether status checks are on at all, and their interval (minutes).
   checksOn: boolean;
   defaultInterval: number;
+  // How many failed checks in a row send an alert, or null with alerts off.
+  confirmations: number | null;
   // Held by the editor, so clearing a field doesn't snap the panel shut
   // (#495).
   advancedOpen: boolean;
@@ -277,7 +382,8 @@ export function AppMonitoring({
     <>
       <ToggleRow
         label="Monitor this app"
-        hint="Check it with the status checks: a status dot, a row on the status page, and alerts. Off for things that don't need watching."
+        // One with no tile has nowhere on the boards to say it (#775).
+        hint={`Check it with the status checks: ${isBare(d) ? "" : "whether it's up on the boards, "}a row on the status page, and alerts. Off for things that don't need watching.`}
         checked={d.monitor}
         onChange={(monitor) => set({ ...d, monitor })}
       />
@@ -300,7 +406,7 @@ export function AppMonitoring({
             label="Check method"
             hint={checkTypeHint(d.checkType)}
             value={d.checkType}
-            onChange={(e) => set({ ...d, methodChosen: true, checkType: e.target.value as CheckType })}
+            onChange={(e) => set(withMethod(d, e.target.value as CheckType))}
           >
             {CHECK_TYPES.map((c) => (
               <option key={c.key} value={c.key}>
@@ -310,14 +416,14 @@ export function AppMonitoring({
           </SelectField>
 
           {(d.checkType === "tcp" || d.checkType === "dns") && (
-            <TextField
+            <DraftNumber
+              d={d}
+              set={set}
+              field="port"
               label="Port"
-              type="number"
               min={1}
               max={65535}
               placeholder={d.checkType === "dns" ? "53" : "Defaults to the URL's port (or 443/80)"}
-              value={d.port}
-              onChange={(e) => set({ ...d, port: e.target.value })}
             />
           )}
 
@@ -345,19 +451,30 @@ export function AppMonitoring({
           )}
 
           {d.checkType === "tls" && (
-            <TextField
+            <DraftNumber
+              d={d}
+              set={set}
+              field="certWarnDays"
               label="Warn before expiry (days)"
-              type="number"
               min={1}
               max={365}
               placeholder="14 (default)"
-              value={d.certWarnDays}
-              onChange={(e) => set({ ...d, certWarnDays: e.target.value })}
               hint="The app shows a warning this many days before its certificate expires. Uses the URL's port, or 443."
             />
           )}
 
-          {d.checkType === "push" && <PushUrl token={pushToken} />}
+          {/* Where a push app just added, or one opened from an import's
+              note, shows from: its address is what's wanted. */}
+          {d.checkType === "push" && (
+            <div data-editor-start className="flex flex-col gap-4">
+              <PushUrl token={pushToken} stored={id !== null} />
+              <JobRuns d={d} set={set} defaultInterval={defaultInterval}>
+                {checksOn && confirmations !== null && (
+                  <HeardAfter d={d} defaultInterval={defaultInterval} confirmations={confirmations} />
+                )}
+              </JobRuns>
+            </div>
+          )}
 
           {d.checkType === "json" && (
             <TextField
@@ -424,68 +541,64 @@ export function AppMonitoring({
             </div>
           )}
           {/* Per-app overrides of the global check settings (#292), tucked
-              away: the defaults suit almost every app. */}
-          <details
+              away: the defaults suit almost every app. A push check sends
+              nothing, so it has nothing to time or retry (#873). */}
+          {d.checkType !== "push" && <details
             className="rounded-lg border border-fg/10 px-3 py-2"
             open={advancedOpen}
             onToggle={(e) => onAdvancedOpen(e.currentTarget.open)}
           >
             <summary className="cursor-pointer text-sm text-ink-70 select-none">Advanced check settings</summary>
-            <div className="mt-3 grid gap-3 @[520px]:grid-cols-3">
-              <TextField
-                label="Interval (min)"
-                type="number"
-                min={1}
-                max={d.checkType === "push" ? PUSH_MAX_MINUTES : CHECK_MAX_MINUTES}
-                placeholder={`${defaultInterval} (default)`}
-                value={d.interval}
-                onChange={(e) => set({ ...d, interval: e.target.value })}
-              />
-              {/* A push check sends nothing, so it has nothing to time or
-                  retry (#873). */}
-              {d.checkType !== "push" && (
-                <>
-                  <TextField
+            <div className="mt-3 mb-1 flex flex-col gap-3">
+                <div className="grid gap-3 @[520px]:grid-cols-3">
+                  <DraftNumber
+                    d={d}
+                    set={set}
+                    field="interval"
+                    label="Interval (min)"
+                    min={1}
+                    max={CHECK_MAX_MINUTES}
+                    placeholder={`${defaultInterval} (default)`}
+                    hint="How often it's checked."
+                  />
+                  <DraftNumber
+                    d={d}
+                    set={set}
+                    field="timeout"
                     label="Timeout (s)"
-                    type="number"
                     min={1}
                     max={60}
                     placeholder="5 (default)"
-                    value={d.timeout}
-                    onChange={(e) => set({ ...d, timeout: e.target.value })}
+                    hint="How long a try waits for an answer."
                   />
-                  <TextField
+                  <DraftNumber
+                    d={d}
+                    set={set}
+                    field="retries"
                     label="Retries"
-                    type="number"
                     min={0}
                     max={5}
                     placeholder="0 (default)"
-                    value={d.retries}
-                    onChange={(e) => set({ ...d, retries: e.target.value })}
+                    hint="Quick extra tries before a check fails."
                   />
-                </>
+                </div>
+              {checksOn && confirmations !== null && (
+                <HeardAfter d={d} defaultInterval={defaultInterval} confirmations={confirmations} />
               )}
-            </div>
-            <Hint>
-              {d.checkType === "push"
-                ? "How often your job runs, in minutes, up to a week (1440 for once a day): a run missed by more than a minute counts as down. Leave blank to use the site's interval."
-                : "How often this app is checked, how long a check may take, and how many quick retries a failed check gets. A check makes one try plus its Retries, and Confirmations before down, under Admin → Alerts, counts whole checks, so they multiply: Retries 2 with Confirmations 2 is six failed tries before the alert. Leave blank to use the defaults."}
-            </Hint>
-            {watchesCert(d.checkType) && isHttps(d.url) && (
-              <div className="mt-3">
-                <TextField
+              {watchesCert(d.checkType) && isHttps(d.url) && (
+                <DraftNumber
+                  d={d}
+                  set={set}
+                  field="certWarnDays"
                   label="Certificate warning (days)"
-                  type="number"
                   min={1}
                   max={365}
                   placeholder="Off"
-                  value={d.certWarnDays}
-                  onChange={(e) => set({ ...d, certWarnDays: e.target.value })}
                   hint="Also watch this site's TLS certificate, and show a warning this many days before it expires."
                 />
-              </div>
-            )}
-          </details>
+              )}
+            </div>
+          </details>}
         </>
       )}
     </>

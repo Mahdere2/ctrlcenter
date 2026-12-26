@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { instanceLabels } from "./labels";
+import { cardNames, instanceLabels } from "./labels";
 import { newInstance } from "../schema";
 
 describe("instanceLabels (#297)", () => {
@@ -27,6 +27,11 @@ describe("instanceLabels (#297)", () => {
       { ...newInstance("countdown", "c"), title: "Todo" },
     ]);
     expect(labels).toEqual({ a: "Todo", b: "Todo 2", c: "Todo 3" });
+  });
+
+  it("calls a calendar by its name, which its card is headed with (#1224)", () => {
+    const labels = instanceLabels([{ ...newInstance("calendar", "a"), name: "Family" }, { ...newInstance("calendar", "b"), name: "" }, newInstance("calendar", "c")]);
+    expect(labels).toEqual({ a: "Family", b: "Calendar", c: "Calendar 2" });
   });
 
   // #484: numbering repeats of "Notes" gave the second one "Notes 2", the
@@ -67,5 +72,55 @@ describe("instanceLabels (#297)", () => {
       t4: "Integration 2",
     });
     expect(instanceLabels(tiles).t1).toBe("Integration");
+  });
+});
+
+// #1220: members read "Header card" and "Calendar" over cards headed
+// otherwise, and "Integration 2" for Plex.
+describe("cardNames", () => {
+  const none = { weather: true, holidays: true, tile: () => undefined, feed: () => undefined };
+
+  it("calls a card what it's headed", () => {
+    const names = cardNames(
+      [
+        newInstance("headerCard", "head"),
+        newInstance("calendar", "next"),
+        { ...newInstance("calendar", "month"), homeView: "month" },
+        { ...newInstance("calendar", "family"), name: "Family" },
+        newInstance("feed", "wire"),
+        { ...newInstance("feed", "local"), title: "Local news" },
+        newInstance("feed", "unread"),
+        { ...newInstance("integration", "tile"), integration: "plex" },
+        newInstance("notes", "notes"),
+        newInstance("mediaFilms", "films"),
+      ],
+      { ...none, tile: (w) => (w.integration === "plex" ? "Plex" : undefined), feed: (w) => (w.id === "wire" ? " The Wire " : "") }
+    );
+    expect(names).toEqual({
+      head: "Weather and clock",
+      next: "Upcoming",
+      month: "Calendar",
+      family: "Family",
+      wire: "The Wire",
+      local: "Local news",
+      unread: "Feed",
+      tile: "Plex",
+      notes: "Notes",
+      films: "Films coming",
+    });
+  });
+
+  it("calls the header card what's on it", () => {
+    const head = (showClock: boolean, weather: boolean) => cardNames([{ ...newInstance("headerCard", "h"), showClock }], { ...none, weather }).h;
+    expect([head(true, true), head(true, false), head(false, true), head(false, false)]).toEqual(["Weather and clock", "Clock", "Weather", "Status"]);
+  });
+
+  it("calls a card for the sky what's on it (#1229)", () => {
+    const sky = (parts: ("sun" | "moon" | "holidays")[], holidays: boolean) => cardNames([{ ...newInstance("sky", "s"), parts }], { ...none, holidays }).s;
+    expect([sky(["sun", "moon", "holidays"], true), sky(["sun", "moon", "holidays"], false), sky(["moon"], true)]).toEqual(["Sun, moon & holidays", "Sun & moon", "Moon"]);
+  });
+
+  it("tells apart two headed the same", () => {
+    expect(cardNames([newInstance("calendar", "a"), newInstance("calendar", "b"), newInstance("integration", "c")], none)).toEqual({ a: "Upcoming", b: "Upcoming 2", c: "Integration" });
   });
 });

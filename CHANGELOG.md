@@ -12,14 +12,202 @@ here.
 
 ## [Unreleased]
 
+### Added
+
+- **A site theme can take a palette** (#937): *Palette*, in a theme's Look in Admin → Themes, sets its dark and light colors at once, to change from there. The accent there can be one color or two, as in the theme builder (#1347).
+- **With the Media page on, its rows go on any board as cards** (#1202): Added lately, This week's episodes and Films coming. A wide card is a row of posters, a narrow one a list. Only those who may open the page see them, a kiosk while that's everyone.
+- **View a board as a visitor** (#1206): the layout editor's Board menu opens it as someone who isn't signed in gets it, read-only. Your favorites there are now marked as your own: others have theirs, or no row at all, and what's below moves.
+- **A card for the sun, the moon and the next holidays** (#1229): sunrise, sunset and the day's length, the moon's phase, and the next three public holidays of the country chosen on General. It needs no calendar, which suits a wall tablet.
+- **Text size, heading style and a font for numbers** (#824): a theme can set its text small or large, its headings' weight, spacing and case, and the clock and stats in their own font. A text size of your own, in My account, holds whatever the theme.
+- **Times can read 21:00 rather than 9:00 PM** (#1225): choose a 24-hour clock for the site on General, and anyone can choose their own in Preferences. Every page, a kiosk and what's sent follow it. The clock cards can leave the seconds out. Nothing changes until you do.
+- **Fifteen more color palettes** (#835): quiet ones for an office, such as Steel and Navy, earthy ones such as Olive and Rust, and two in high contrast, Ink and Beacon. The builder's Colors tab sorts all 36 by kind. Small text is stronger in any pure black-and-white look.
+- **Four still backgrounds** in the theme builder's Scene tab: Vellum, a sheet of paper lit from one corner; Wash, a soft wash of the accent; Graph paper; and Noise, a fine grain. Nothing in them moves, and each is quiet enough to read over (#836).
+- **Three looks for an office** (#826): Ledger, Letterhead and Envelope join the themes, in setup, in Look and on the admin's Themes page. Each is light first with a dark side: quiet colors, solid cards, easy-to-read type, a compact page and a still paper background.
+- **A theme can set its density** (#1297): compact, comfortable or spacious, under Fine-tune in the admin's theme editor. Choose a theme that doesn't set one, and your own density is back.
+- **Start a board from a template** (#827): Media, Lab, Family or Office, with cards made and laid out from your own integrations, apps and bookmarks, ready to change in the layout editor. Your other boards stay as they are.
+- **Duplicate a card, and select several at once** (#830): in the layout editor, More has Duplicate, which puts a copy with the same settings right after a card. Shift-click others, or Select more on a touch screen, to move, resize or hide them together, undone in one go.
+- **Phones can have their own arrangement of a board** (#828): while editing a dashboard, press Phone to see it as a phone shows it, and move or hide cards there. Most upright tablets follow it too. Wide screens stay as they were.
+- **Group a board's cards into sections** (#829): while editing a dashboard, select cards and choose New section, under More. A section has a title, and its cards move, hide and fold away together. It can start closed, and each device remembers what was opened on it.
+- **Give one card its own look** (#831, #1324): its fill, border, accent and heading size, under Look in its settings, which show it as you choose. A clock can float on the backdrop with no card around it, still easy to read. What you leave alone follows the theme.
+- **A theme can restyle your icons** (#832): in their own colors, in one color or in the theme's accent, with a circle, a rounded square or nothing behind them, small or large. It covers apps, bookmarks, search and the Status page.
+- **Choose how it shows that an app is up or down** (#833): the dot as now, or the card's border, a ring, a pill with the word, a bar or a glow, in Site look. The Status page has its own choice. The theme builder has color-blind safe status colors.
+- **Eight more card designs** (#834): Poster, Press, Frame, Corners, Bevel, Stack, Leaf and Metal. The theme builder's Design tab sorts all 26 into glass, solid, lines, raised and materials.
+- **Upload a font of your own** (#825): a .woff2 file, on Site look, by a name you give it. It joins the built-in fonts for the text, the headings and the numbers, in the theme builder and the admin's themes. Backups carry it.
+
 ### Changed
 
-- **The calendar page fits the screen it's on** (#1150): a phone's agenda no longer lists today twice and folds the calendar chips under one button, a wide screen's agenda runs two days across, and a tablet's month shows titles on two lines.
+- **A calendar card shows more of what's coming** (#1224): public holidays, announcements and maintenance, and countdowns, episodes and films if you choose, on a kiosk's week too. A wide card is the next seven days, and a named calendar heads its card.
+- **The calendar page fits the screen it's on** (#1150): a phone no longer lists today twice and its week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.
+- **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's stories, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
+- **A status card can list your apps** (#1227): what's down first, each with its uptime over a day, a week or a month, its last response and, where there's room, its history. The card can keep to a group, a tag or the apps you pick.
+- **Feed cards know what you've read** (#1228): a story opened on this device, from a card or the Reading page, is set back on both. A card can also show a small picture beside each story, where it's at least half the board on a large screen.
+- **A weather card can show what's ahead** (#1226): the next 6 or 12 hours, or 3, 5 or 7 days, under the weather now, and both where it's wide. It also has today's high and low, and what it feels like. The header card is as it was.
+- **The board editor sizes a card in one press** (#1211): a quarter, a third, a half, two thirds or the full width, from the card's toolbar. Heights stop level with the card beside it, so a greeting can match the header card.
+- **A theme picks from 36 fonts, each shown in its own face** (#823): 24 more, sorted as sans, serif, rounded, mono and display, with a search. Pick one for the text and one for the headings, in the theme builder or the admin's Site look and Themes.
+- **A theme picked in the welcome is for light and dark alike** (#980): it went on only one of them, so switching later brought the other look back.
+- **A push check needs no URL** (#775): leave it empty for a job with no page to open, such as a nightly backup. You say how often it runs, the job can say it failed, and an Uptime Kuma backup's push monitors come in too, each with a new address.
+- **A push check says when it was last pinged and when the next is due** (#1192), on Monitors and in the app's editor. Only admins see it.
+- **Four card designs look more like their names** (#834): Paper is a finely lined sheet, Clay is chunkier, Emboss stands out on a dark page, and Minimal is only a hairline in light mode too. A theme that uses one changes with it.
+- **Addresses and error codes are shown only to those who can use them**: on the Status page's list, only admins see the address checked (#1190), and a tile's status dot gives a signed-out visitor plain words, such as "Not working" (#1191).
+- **An app's history marks where its check changed** (#1196): change what a check asks, such as its address or its kind, and the app's charts draw a line there. The uptime and average count from it, so an old mistake no longer drags them down. The old results are kept.
+- **A board with nothing on it yet is only the admins' to see** (#1193): it joins everyone else's menu, and opens for them, once it has a card on show.
+- **A theme's tile has a few letters in its fonts** (#1268), at its own text size, in Admin → Themes, the theme builder and the welcome. Themes that differed only by a font looked the same.
+- **Admin → Themes says which themes are worn by day and by night** (#1347), and which is on now. *Duplicate* in a theme's editor opens the copy (#1268), where it stayed on the original.
+- **Three themes wear the new card designs and icons** (#1381): Halftone's cards are printed posters, Bloom's are cut like petals, Observatory's have an eyepiece's marks. A site's default, and a look you chose, stay until you ask for the new one, and can go back. Boards and schedules change.
+- **A theme's scene in Admin → Themes is picked from pictures** (#1287), by kind, each saying what it is and whether it stays still, as in the theme builder. It was a list of names.
+- **Your themes keep their whole names** (#1094), up to 120 characters where it was 40, and show them in full, so two that begin alike can be told apart. *Add to site themes* says what the site's copy will be called before it's added.
+- **A tablet held upright shows a board in two columns** (#1173), where every card was as wide as the screen and much of it empty. Cards wider than half the board still have the whole row, as does one on its own between them.
+- **The security checklist shows what signed-out visitors see** (#1101): apps, bookmarks, boards and the Media page, on lines that lead to them. The filter on Apps and Bookmarks finds who sees one, too: type *everyone*, *members* or *admins*.
 
 ### Fixed
 
 - **The calendar lists a show's episodes on the same day together** (#1200), with the count and episode range at the first airing.
+- **What you change in a theme can be undone however much later** (#1270, #1347, #1353): *Undo the changes*, and *Save* in a theme of yours, were gone once you left the editor or reloaded. Until it's saved, your look goes by its theme, as in "Mariana with changes".
+- **A theme you save stays as you saved it** (#1270, #1353): what it took from the site, its fonts among them, went on changing with the site's. Putting on another, or the site's, no longer warns that you'd lose a look you've saved, or whose theme you've just deleted.
+- **Your own themes aren't written over by mistake** (#1353, #1371): *Save* put the other look's theme over that half of yours, and one saved or changed in another tab since was lost. The color pickers start from the site's own colors, where changing the background reset the text's.
+- **A theme from a code, a link or a file says what's missing** (#1270, #1353, #1371): a design, font or other part this version doesn't have, or a name. A pasted code names the site its wallpaper comes from first; an import names those too, and themes it can't read.
+- **A link with a theme in it opens Look** (#1353, #1371), where it's asked about, or said to be damaged or not allowed here. It opened Profile, or a phone's list of settings, and one pasted into My account's own address did nothing.
+- **A theme you've changed keeps its tick in the theme builder** (#1371, #1287, #1308), as the one your look came from. The Scene tab names the other look's scene, *Use the site's theme* says when your own density goes, and *Undo* takes a built palette's status colors off both looks.
+- **The theme builder says when a font couldn't be downloaded** (#1270), where the page was left in your device's own font without a word.
+- **With more than a dozen themes of your own, a search finds one by name** (#1353).
+- **A search field's clear button is in the theme's colors** (#1270), where it was the browser's own blue.
+- **An alert a channel couldn't take isn't lost** (#875): with a wrong address or token, it was never sent, even once that was put right. Now the last 20 it missed, up to a day old, go out once *Send test* or another alert gets through.
+- **Alerts remember what was down through a long stop** (#1366): once CtrlCenter had been off for over 90 minutes, an app that had come back was never said to, and one still down was said to be down again.
+- **Two-factor's screens look right** (#1101): recovery codes are in the page's own font, and a button tapped on a phone no longer keeps a colored ring.
+- **Searching for a page by its name puts it first** (#1146): with bookmarks in a group called Reading, "Reading" opened one of those.
+- **The admin's search opens what you looked for** (#875): "Sonarr API key" lands on the key, not the top of Sonarr's settings, and choosing an integration or a channel opens it when you're already on its page. On a phone, what it lands on stays clear of the bottom bar.
+- **The Status page says when it has no apps to show** (#1101), as to a visitor when they're all for members: it said *Checking services…* for good.
+- **The Status page says when apps were checked** (#1343): "Updated 2m ago" stayed put when you pressed Refresh, which reads the last check rather than making one.
+- **A board's long name no longer widens Boards & widgets on a phone** (#1101).
+- **Settings stay in step between your devices** (#1102, #1108, #1110): a page left open shows another device's change within a minute, without loading again, pins from two devices are all kept, and a change not saved yet, or not kept, is marked on your avatar and named in My account.
+- **Long app names fit among a phone's favorites** (#1102), and My board no longer offers a group you've hidden.
+- **A push check keeps its job's last call through a restart** (#766, #1360): one that was down read as up, as it did once given a longer interval, and on a server restarted every day a daily job could stop unnoticed.
+- **On a phone, Monitors marks which apps follow the site's interval** (#1098), as its note said, and the note leaves out what isn't in the table.
+- **A letter icon keeps its shape on a phone** in the admin's Apps and Bookmarks lists, where long labels squeezed it.
+- **Small gray text reads wherever the background glows** (#1273): dates and notes on a card, such as "62% humidity", keep a contrast of 4.5:1 over every scene in every theme. In Frostbite and Daybreak, whose scenes are the brightest, less of them shows through a card.
+- **Words read over any wallpaper** (#1318, #1323, #1367): headings, chips and buttons on every page have the page's color behind them, and cards let less of a bright picture through where their text needs it. Headings read over Horizon's sun and Nebula's clouds too.
+- **"Saved", "Up" and other colored words are easier to read** (#1305, #1351): green and blue were too pale on a light card, red in a few dark themes, and all of them where the background glows. Dots and bars keep their colors.
+- **What you've just added in Admin stays** (#1336): if the page saved an earlier change at that same moment, it could take the new integration, board or setting away again.
+- **The site keeps up with the theme it wears** (#937): an edit reaches your pages without a reload, light accent colors and one you leave the page straight after included. A *Light mode look* of its own keeps up too, and so does a new install when you change Default.
+- **A change to the site bar on Site look shows once it's saved** (#1269): the bar over that page kept its old backdrop, and its search field its old place, until a reload.
+- **Two tabs on Admin → Themes no longer undo each other** (#1346): an edit in one put back every other theme as that tab had loaded it, and the site's look with it. Now only the themes you change are saved.
+- **Two layout editors open on one board no longer undo each other** (#1314): the second to save put the board back as it had loaded it. Both changes are kept now, or you're asked which one to keep.
+- **Back shows an admin page first opened by a link to add something** (#1349): the address changed, and the page before it stayed on the screen.
+- **Going Back into Admin and straight on to a setting lands on it** (#1350): its page opened at the top. A page picked in the sidebar as quickly has the keyboard on its heading, too.
+- **Text typed very fast into a card's settings keeps every letter** (#1262): a barcode scanner or a text expander could lose one in fifty. The admin's other settings that save as you type had the same.
+- **A calendar set to hide when empty no longer hides from admins when it can't be read** (#1322): they see the card saying so. With an address and nothing coming up, the layout editor no longer says it has no address.
+- **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.
+- **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.
+- **A backup over 10 MB can be restored** (#1338): one with a few wallpapers or fonts in it was refused as not a valid file. When a reverse proxy refuses it as too large, or the disk is full, the Backup page says so.
+- **A backup with more than 300 uploaded icons can be restored** (#1344): its export carried them all, and the import said they were invalid.
+- **An icon, a font, a badge or a poster opened at its own address keeps its own, stricter security policy** (#1339), which the pages' was sent in place of. An uploaded SVG's script didn't run before either.
+- **Changing your password asks for the current one once** (#1194), with no "Confirm it's you" straight after. With a second factor on, it can still ask for that.
+- **config.yaml keeps its comments after an integration is removed by hand** (#1148): its id, left under the Media page's feeds, could make a later save rewrite the file without them.
+- **An integration's page says what's so**: its charts no longer give an old figure as now once a service stops sending it, or label a scale 1, 1, 0, and the way to its settings is called what the button is (#1138).
+- **Site look asks before a theme replaces a look of the site's own** (#1299), which it dropped without a word.
+- **Dragging a tall card down a long board no longer jumps back up** (#1320), and the dashed box always shows where a card will land, however fast it got there.
+- **Arranging a board, the card you pick stays in sight** (#1312, #1324): on a phone its controls opened over it when it was low on the screen, and on any screen its settings could cover it. After Done, a short board no longer stays scrolled past its name (#1313).
+- **The calendar fits a phone and a small tablet**: a long place name no longer widens its top cards past the screen, and in the month a word isn't broken a letter short of its end and the forecast stays inside its day (#1301).
+- **Edit is there whatever the site's look** (#1285): with a look the admin made themselves, My account's Look tab had no Edit button until you picked another theme.
+- **Escape closes only "Confirm it's you"** and leaves your password form open with its fields intact (#865). Thanks, @kekubhai.
 - **A board left open keeps its cards current**: the weather, the calendar, a feed, the server's figures and API cards are drawn again every minute or so, not only when an integration tile is on it (#1203).
+- **Undoing a spacing or scale change in the board editor sticks**: undoing it, or Revert, used to come back after a reload (#1204).
+- **An empty Favorites no longer hides in the board editor**: with nothing pinned it's listed under Not on the live page, saying why, rather than sitting on the grid as an unseen Tab stop (#1205).
+- **My account and Customize call a card what it's headed**: "Plex", "Upcoming" and "Weather and clock", not "Integration 2", "Calendar" and "Header card" (#1220).
+- **A Sonarr or Radarr with the wrong address says so** on the Media and calendar pages, in place of "No films on the way." (#1202).
+- **Hide heading works on calendar and feed cards**: it was saved, but the heading stayed (#1202).
+- **My account names only cards you can see**: one you hid that has since been set for others is no longer listed under Hidden, and an integration's card goes by the integration's name there too (#1202).
+- **Undo and Redo in the board editor say what they did** ("Undid: Media is at position 6 of 13 again"), and the focus stays on the bar when one runs out (#1209).
+- **The board editor says more to a screen reader**: what Undo, Reset and Revert did, and Hide heading no longer reads as pressed while the heading is on show.
+- **The board editor's bar is one key away**: its first Tab stop skips to Add widget, past every card (#1213), and a selected card's first skips its controls (#1295).
+- **Customize says where cards are moved**: signed in, its bar points to My board for moving and resizing cards, and the welcome and the Help say favorites are put in order on My account (#1218).
+- **The board editor says where a new empty card waits**: Add widget says a card with nothing in it yet waits under Not on the live page, and its line there points to the settings beside it (#1210).
+- **The board editor keeps a card in sight**: a card moved with the keys stops clear of the window's top and the editor's bar, and the key hint hangs under it rather than over what it shows (#1207).
+- **A feed cut short before its first story says it can't be read**, not that it's empty, on its card and the Reading page (#1145).
+- **Add widget says when a site has all the RSS feed or API cards it can**, instead of offering one and then refusing it (#1241).
+- **Filter chips are easier to press on a tablet**: they're as tall under a finger there as on a phone (#1241).
+- **A calendar's month on a board marks today** when something's on, and keeps its rows close on a wide card (#1224).
+- **The site's weather no longer stands under your own place's name** while yours loads or can't be read, a slow answer still counts, and past midnight the weather page's Today is today. A long place name leaves the header card's clock on screen (#1226).
+- **The Status page says 100.0% only of an app that never missed a check**: 99.97% was rounded up to it (#1227).
+- **An uptime over 24 hours counts 24 of them** (#1258): it counted 25, so an app could read 96.6% beside a history that was all green.
+- **A right click on the Reading page no longer marks a story read**: opening it still does, with the middle button too (#1228).
+- **A calendar event that ends at midnight says its day once** in its details: 9:00 PM – 12:00 AM, not both dates in full (#1225).
+- **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
+- **Fonts show where they're set**: a theme's preview uses its text font, a phone's app group titles the heading font, and Site look has light mode's heading font. My account names a look by its fonts too (#823).
+- **Polish, Czech, Turkish and other Central European letters are in the font chosen** (#1266), where they came from another one in the middle of a word. Only a page that uses one downloads them. Fredoka and Orbitron don't have them.
+- **A scrolling group of apps keeps its distance from the next heading** (#1319): in Glass, Aero, Frost and Gradient, a row cut off at the end ran right up against it.
+- **A wide font or a 320px phone cuts less** (#1267): the status page's 90d, the calendar's day number, a palette's name, an integration's figure and an app's name stay whole or end in an ellipsis, the weather page's bars line up, and Reading's date keeps clear of its story count.
+- **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
+- **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
+- **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
+- **A folded group of apps on a phone says when one of them is down** (#1221), "7 apps · 1 down", or in maintenance, and so does a closed section of a board. Folded away, nothing showed it.
+- **On a phone, the Status page says why an app is amber**: "Certificate expires in 5 days", say, where its row read "Working" (#833).
+- **A theme's small picture is closer to the page**: Default's and Mariana's took on the card of the theme you were using (#1299), scenes were far stronger than behind a page, and Halftone's had dots that its page doesn't show (#1308, #1335).
+- **Choosing a default theme leaves the site's density alone**: it went back to comfortable each time (#1297).
+- **Site look says what *Themes only* does to a visitor's density** (#1308): one they chose waits, and is back once visitors can change everything again.
+- **A compact page no longer shrinks the buttons made for a finger on a phone**: on boards, in the menus and in Look they went from 44px to about 37px (#1297).
+- **Themes show their whole names in Admin → Themes** (#1268, #1347): on a phone "Site default" stood where a name should, and the editor cut long ones, so two that begin alike couldn't be told apart.
+- **Two of the site's themes can't share a name** (#1353, #1302): one could be renamed to another's, and they couldn't be told apart. The API refuses a built-in theme's name too.
+- **A change Admin couldn't save says so in sight** (#1347), at the foot of the screen, not only at the end of a long form.
+- **Admin's editors work better on a phone** (#1268, #1347): a theme's preview stays in sight as you scroll, tabs and colors are easier to tap, and opening one to look at it no longer brings the keyboard up.
+- **The setup keeps the theme you picked** (#1308) when you go Back and on again, and its preview stays in sight above the themes on a computer or a tablet. A screen reader no longer comes to the preview's sample words among them.
+- **Admin → Themes says more of what it does** (#1371): deleting the theme worn by day or night says what the site goes back to, and *Reset to original* that a hidden one stays hidden. On a small phone its menus and tiles are no longer cut or cramped.
+- **A theme that couldn't be added or copied isn't left in Admin's list** (#1268, #1371), where each further try left one more, all stored with the next save.
+- **A theme's changes stay its own in Admin** (#1268): a reset that finished after you'd opened another theme filled that one's editor, and after a failed save the site's old look could come back.
+- **On a phone with a keyboard, Tab doesn't stop under the bottom bar** (#1268).
+- **Admin's menu fades where it goes on** (#1268): on a short screen its last pages were out of sight, with nothing to say so.
+- **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
+- **An app's status looks and reads the same everywhere** (#1332): the Status page and Admin draw down and maintenance as rings too, and Admin says what needs a look, not "Warning". An app waiting for its first check isn't red. When nothing answers, each page says so.
+- **A phone's app tiles have room for what's on them** (#1332, #1335): the status dot covered a long name's last letter, and a tall icon such as Pi-hole's ran out of its square.
+- **The header card shows its whole focus ring** when you reach its weather or its status line with the keyboard: the card's edge cut it off.
+- **Editing the default theme's light look leaves light mode alone when that's another theme's**: its status colors, wallpaper and fonts could be written over.
+- **Trying a default theme that brings its own fonts no longer loses the site's**, and a long count in the admin's menu no longer covers a page's name (#823).
+- **The board editor says which board a widget is on**: those on your other boards are folded away and named by board, and two tiles of one service say who each is for. An empty board no longer tells an admin its cards are for others (#1182).
+- **A site can have 100 widgets, up from 64**, and Add widget says the limit is for all its boards together. On Boards & widgets, the arrow keys move between the boards' tabs (#1174).
+- **Switching an integration's tile onto a board no longer leaves nameless widgets**, however quickly the switches are pressed or the page is left (#1186).
+- **A tap on a wall screen's clock, weather or down line no longer strands the tablet**: the page it opens offers Back to the wall screen, and goes back by itself after ten minutes untouched, as its boards do (#1199).
+- **An integration's tile that leads nowhere no longer rises under the pointer** as if it could be pressed, as members and visitors see it (#1169).
+- **Disconnecting a service takes its tile off your boards**, where it stayed as a card with no name that showed nothing (#1138).
+- **Long names stay on a phone's screen**: a card's title in the board editor and a long board name on My account no longer make the page wider than the phone, and a long title wraps rather than run over the next card (#1110, #1295).
+- **A design, scene or font misspelled in `config.yaml` is said** (#1286): the site still shows the default in its place, and Overview and the log now name what is wrong and the names that work, in your default theme and the gallery's. Saving keeps them in the file. Thanks, @kekubhai.
+- **A theme's dark picture stays dark on a light page** (#834): in the theme gallery and the theme editor's preview, Atelier's had a light card behind pale words, and a few others had a light page's shading.
+- **Themes with the same look are told apart**: only the one you put on is marked as in use, and *Edit* opens it, where a site copy of your own theme opened instead. A theme added to the site's shows there at once (#1197).
+- **The theme builder says what it did**: what an import left out, that a code or file is damaged, that a name can't be blank. It asks before replacing a look of your own in either mode, *Escape* closes the editor, and the keyboard keeps its place (#1197).
+- **Cards on a board keep the order you gave them** (#1187): one a few pixels taller made the two under it swap sides, and the Tab key went to the right-hand one first. Cards that are nearly level now line up.
+- **An integration tile says what its parts are** (#1173, #1187): what a ring's arc counts, which day each bar is, and "out of reach" when CtrlCenter can't connect. A long name is shown whole, and Sonarr's and Radarr's tiles no longer give one number twice.
+- **An integration that fails says what to look at**, as a number card does (#1136, #1138, #1335): an error such as "HTTP 404" comes with what it means, one that's slow isn't called unreachable, and a page opened during an outage shows what it last had, and its age.
+- **A mistyped username or address no longer takes an integration down** (#1099, #1159): it's tried when you save, as a new key is, and one the service turns down or doesn't answer at isn't saved. The one before stays in use, and *Save it anyway* is there.
+- **The Integrations page puts what can't wait first** (#1136, #1138): a failing drive or a critical alert leads, alerts name their server when there are two, one that couldn't be read whole is worth a look, and DNS queries say what time they cover.
+- **Cards and wall screens say what's wrong beside the figures** (#1138, #1159): a problem no longer pushes a lighter integration's figures off its card, and a wall says it in red, where "5 problems" stood in gray.
+- **An integration is read when it's due** (#1138): its charts no longer skip a minute now and then, and one read once a minute, such as Prowlarr or Nginx Proxy Manager, was read every other minute, which held its alerts back.
+- **Long lists of containers are quick to get through** on Docker's, Portainer's and Unraid's pages (#1138): the first 20 show, with any in trouble, a filter, and the rest a press away. An action says when it's done, qBittorrent's too.
+- **Unraid's page raises a VM that crashed** at its top, and says about how long a running parity check has left (#1138).
+- **Open on a second Pi-hole no longer goes to the first** (#1136): an app at another integration's address, or named only for the kind where there are two, isn't taken for its own.
+- **Search says which server an action is on**, however long the container's name (#1138).
+- **An app's check settings say when you'd hear** (#1144): how long it can be down before an alert goes out, for the interval, retries and confirmations you've set. A number out of range is marked where you typed it, and you're told what it became.
+- **Alerts say more plainly what they mean** (#1144, #1159): a channel's failure reads "Name not found (smtp.example.com:587)", whole on a phone too, and the switch for a lighter integration's alert says what it watches for.
+- **An import leaves less unsaid** (#1136, #1138): an app sharing only its name with one of yours no longer counts as here already, a second widget at one address says the first covers it, and afterwards you're told which groups the home page doesn't show.
+- **A field in Admin is named for what it is** (#1144): a screen reader read out its whole explanation as its name. A link's outline no longer runs over the next word.
+- **A note such as "Gotify cam added" no longer covers the field or button you're at** on a larger screen (#1144): it shows at the top.
+- **Icons are drawn in the right one of their two files** (#1304): Portainer's was black on a dark page and white on a light one, and so were some 260 others, such as Apple's and Okta's.
+- **A dark icon shows on a dark card** (#1328): Radarr's and Paperless's have a thin edge there, as a pale one has on a light card. The rest are as they were, and so are icons a theme draws in one color.
+- **The search finds your fonts, text size and density** (#1302): only an admin's did, though everyone has them under Look.
+- **Set as site theme keeps light mode as you made it** (#1302), where only your dark look had been fine-tuned, set denser or given its own status colors: light took them too. So does *Add to site themes*, for the status colors.
+- **Headings, buttons and figures line up** (#1302, #1308): a phone's Favorites and folded groups are headed like the rest, the calendar's arrows match the buttons beside them, and the Status page's response times end where the line under them does. A wall screen's small capitals are larger.
+- **Labels are in the heading font everywhere** (#1302): those on the weather page's tiles were in the text's, the Status page's MAINTENANCE stayed in capitals whatever the theme says, and the calendar's big date didn't take the headings' weight.
+- **Fine-tune says when a slider does nothing** (#1335), such as corners in a design with square ones, and when a design hides your scene. Beside a pale accent, its sliders' tracks were nearly black on a light page (#1330).
+- **Turning a scene off in the theme builder keeps the keyboard's place** (#1287), which went to the top of the page.
+- **A board whose apps are all for members says so** to a visitor and on a wall screen (#1330), rather than that there's nothing on it yet.
+- **Tapping a field on an iPhone no longer zooms the page in** (#1300): a field's text is at least 16px on a touch screen, and pinching still zooms. On a phone, settings with two fields to a row, such as a world clock's, give each its own line.
+- **Fields and buttons are tall enough for a finger on a phone** (#1309): on sign-in, My account, Help and the admin's pages, and in the layout editor's bar, where some were half as tall as they should be. They stay so on a compact page.
+- **Small buttons are as tall on a tablet as on a phone** (#1340): the admin's Upload, Rename, Delete and others were 30px for a finger, and the choices in a row beside a setting no taller.
+- **A long word or address in a note stays in its card** (#1381). It ran out of it, and the page scrolled sideways.
+- **An outage says which HTTP error caused it** (#1343), as it did a timeout, to admins in an app's list of outages.
+- **Tdarr's Test connection notices a missing or wrong key** (#1368). With Tdarr's sign-in on it passed, and the card then couldn't be read.
+
+### Security
+
+- **Next.js and Nodemailer have their latest security fixes** (#1378), among them ones for requests that could slow or stop a server you host yourself, and for email addresses that two programs could read differently.
 
 ## [3.8.0] - 2026-12-20
 

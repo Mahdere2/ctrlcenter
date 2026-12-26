@@ -25,7 +25,7 @@ function reach(m: Source, replies: Record<string, unknown>): { found: boolean; t
   for (const source of m.path === undefined ? [] : [m.path].flat()) {
     const steps = parseLitePath(source);
     if (!Array.isArray(steps)) continue;
-    const star = steps.indexOf("*");
+    const star = steps.findIndex((s) => s === "*" || s === "[*]");
     const [at] = readPath(replies[m.from], star < 0 ? steps : steps.slice(0, star));
     if (at === undefined) continue;
     found = true;

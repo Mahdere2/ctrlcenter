@@ -1,7 +1,8 @@
 "use client";
 
+import { useViewerZone } from "@/components/PrefsProvider";
 import { RECENT_PER_CHANNEL, SKIPPED_PER_CHANNEL, type ChannelLog, type DeliveryEntry } from "@/lib/delivery-log-shape";
-import { OUTCOMES, deliveryTime } from "./channelView";
+import { OUTCOMES, deliveryDetail, deliveryTime } from "./channelView";
 
 // A channel's recent deliveries (#567), as its editor's last section shows
 // them: what it was sent lately and what became of each, then the alerts it
@@ -15,6 +16,7 @@ const TONE: Record<(typeof OUTCOMES)[keyof typeof OUTCOMES]["tone"], string> = {
 };
 
 function Line({ entry, timeZone, zoneTag }: { entry: DeliveryEntry; timeZone: string; zoneTag: string }) {
+  const { timeFormat } = useViewerZone();
   const outcome = OUTCOMES[entry.outcome];
   return (
     <li className="flex flex-col gap-0.5 py-2">
@@ -25,7 +27,7 @@ function Line({ entry, timeZone, zoneTag }: { entry: DeliveryEntry; timeZone: st
         <span className={`shrink-0 text-xs font-semibold ${TONE[outcome.tone]}`}>{outcome.label}</span>
       </span>
       <span className="text-xs text-ink-55">
-        {deliveryTime(entry, timeZone, zoneTag)} · {entry.detail}
+        {deliveryTime(entry, timeZone, zoneTag, timeFormat)} · {deliveryDetail(entry, timeZone, timeFormat)}
       </span>
     </li>
   );

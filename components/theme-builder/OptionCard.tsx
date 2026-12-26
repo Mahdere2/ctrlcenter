@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useRovingFocus } from "@/components/useRovingFocus";
 
 // A named grid of option tiles (#350), one Tab stop for the lot (#795): the
@@ -28,23 +28,27 @@ export function OptionGrid({
 }
 
 // The card box shared by every option tile and by its rename state, so a shell
-// restyle (padding, radius, gap) can't leave one behind (#144).
-const CARD_SHELL = "flex w-full flex-col gap-1.5 rounded-lg border p-2";
+// restyle (padding, radius, gap) can't leave one behind (#144). As tall as its
+// row: beside one whose name or tag took a line more, it was shorter (#1197).
+const CARD_SHELL = "flex h-full scroll-my-2 w-full flex-col gap-1.5 rounded-lg border p-2";
 
 // The shared shape of every option tile: swatch on top (children), name +
-// optional description below, an optional corner badge, and an accent check
+// optional description below, an optional tag after the name, and an accent check
 // when it's the active choice. Options that are one-shot actions rather than
 // state (packs, palettes) simply omit `selected`. Pass `editingField` to render
 // the same shell as a non-interactive card with an inline rename input where the
 // name would be — an input can't live inside the tile's <button> (#144).
+// `label` stands where the name is drawn, for a tile whose name is a picture
+// (a font's, in its own face, #823): the name is still the button's.
 export function OptionCard({
   onClick,
   name,
   selected,
+  madeInto,
   desc,
   title,
   badge,
-  nameStyle,
+  label,
   children,
   editingField,
   expanded,
@@ -53,6 +57,10 @@ export function OptionCard({
   onClick?: () => void;
   name: string;
   selected?: boolean;
+  // Not the choice as it is, but what's on was made from it, and how
+  // ("Changed"): marked as the one, with how under its name. Without the
+  // tick, none looked picked, nor sounded it (#1371).
+  madeInto?: string;
   // A theme tile whose editor opens under its row (#639): whether it's open,
   // and the editor it opens.
   expanded?: boolean;
@@ -60,10 +68,11 @@ export function OptionCard({
   desc?: string;
   title?: string;
   badge?: string;
-  nameStyle?: CSSProperties;
+  label?: ReactNode;
   children: ReactNode;
   editingField?: ReactNode;
 }) {
+  const picked = madeInto ? true : selected;
   if (editingField) {
     return (
       <div className={`${CARD_SHELL} border-fg/10`}>
@@ -77,38 +86,43 @@ export function OptionCard({
       type="button"
       data-rove-item
       onClick={onClick}
-      aria-pressed={selected}
+      aria-pressed={picked}
       aria-expanded={expanded}
       aria-controls={expanded ? controls : undefined}
-      title={title}
+      // Not what's under the name anyway, which it was read out after.
+      title={title === desc ? undefined : title}
       className={`group relative ${CARD_SHELL} text-left transition-colors ${
-        selected ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
+        picked ? "border-[color:var(--accent-from)]" : "border-fg/10 hover:border-fg/30"
       }`}
     >
       {children}
       <span className="min-w-0">
-        <span
-          className={`block truncate text-xs ${
-            selected ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
-          }`}
-          style={nameStyle}
-        >
-          {name}
-        </span>
+        {label ? (
+          <>
+            <span className="sr-only">{name}</span>
+            {label}
+          </>
+        ) : (
+          // Whole, on as many lines as it takes (#1094): cut, two alike
+          // couldn't be told apart, and a phone has no tooltip to say.
+          <span
+            className={`text-xs [overflow-wrap:anywhere] ${badge ? "mr-1.5" : "block"} ${
+              picked ? "text-ink-90" : "text-ink-60 group-hover:text-ink-90"
+            }`}
+          >
+            {name}
+          </span>
+        )}
+        {/* After the name, under it where there's no room: on the picture it
+            hid what the picture shows (#1347), a theme's accent and letters
+            whatever corner it was put in. */}
+        {badge && <span className="inline-block rounded bg-fg/10 px-1 py-px align-[1px] text-[9px] leading-3 font-medium tracking-wide whitespace-nowrap text-ink-70 uppercase">{badge}</span>}
+        {madeInto && <span className="block text-[11px] text-ink-60">{madeInto}</span>}
         {desc && (
-          <span className="block truncate text-[10px] text-ink-40">{desc}</span>
+          <span className="block text-[10px] text-ink-40">{desc}</span>
         )}
       </span>
-      {badge && (
-        // Clear of the tick when the card is chosen too: the site's own
-        // theme in use had its Default under it (#864).
-        <span
-          className={`absolute top-1 ${selected ? "right-3.5" : "right-1"} rounded bg-fg/15 px-1 text-[9px] font-medium tracking-wide text-ink-70 uppercase`}
-        >
-          {badge}
-        </span>
-      )}
-      {selected && (
+      {picked && (
         <span className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--accent-from)] text-[color:var(--accent-fg)] shadow-sm">
           <svg
             width="9"

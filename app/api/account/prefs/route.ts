@@ -23,13 +23,15 @@ const keyed = <T extends z.ZodType>(v: T) => z.partialRecord(z.enum(ACCOUNT_PREF
 // changed since isn't made, and comes back in `conflicts`, but for one to
 // favorites or the dashboard, merged with the newer one and in `merged`
 // (#1056), and in `replaced` where the merge kept the account's start board
-// or My board over one chosen with it. Each answer says when the account's
+// or My board over one chosen with it. `fresh`: those of them just made,
+// whose own choices stay (#1110). Each answer says when the account's
 // keys last changed (`changed`), for the account alone, as its values are.
 const replaceSchema = z.object({ values: keyed(value) });
 const patchSchema = z.object({
   values: keyed(value.nullable()),
   base: keyed(value.nullable()).optional(),
   at: keyed(z.number().int().min(0)).optional(),
+  fresh: z.array(z.enum(ACCOUNT_PREF_KEYS)).optional(),
 });
 
 // The account a request is from: a signed-in session's, never a token's.
@@ -67,7 +69,8 @@ async function write(request: NextRequest, id: string, replace: boolean) {
       id,
       parsed.data.values,
       base as Record<string, string | null>,
-      at as Record<string, number>
+      at as Record<string, number>,
+      "fresh" in parsed.data ? parsed.data.fresh : undefined
     );
     return NextResponse.json({ ok: true, size: JSON.stringify(values).length, conflicts, merged, replaced, changed });
   } catch (e) {

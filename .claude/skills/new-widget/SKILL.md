@@ -76,6 +76,11 @@ If it has content:
   - Mind the edit-mode contract in that file's header: in edit mode, search
     gates are suspended so every widget previews real content.
   - Titled widgets honour `widget.hideLabel`.
+  - A card's own look (#831) works by itself on a `.glass-card` and a
+    `SectionTitle`. If the type has no card, or a heading only with a title,
+    say so in `lookParts` (`components/widgets/look.ts`); if it has no
+    heading, give what its accent should color the class `card-lead`, and say
+    what that is in `accentHint` (`CardLookSettings.tsx`).
 - Say what a kiosk's ambient view makes of it, in `AMBIENT_FORMS`
   (`lib/ambient.ts`): how it draws the type from across a room, or why it
   leaves it out. The table is typed over every type, so typecheck fails
@@ -107,7 +112,7 @@ widget's in-place editor on the Boards & widgets page (`/admin/boards`,
 `components/admin/boards/BoardsManager.tsx`), under its Settings section, and
 the panel beside a board (`components/WidgetPanel.tsx`). Don't add a second
 way to save a widget. A type without content needs no editor: its row still
-has the Shown switch and Placement, and its Settings section says there is
+has the Shown switch, Look and Placement, and its Settings section says there is
 nothing to set up (add a line to `NOTHING` in `BoardsManager.tsx` and to
 `SITE_WIDE` in `WidgetPanel.tsx` if its behaviour is set somewhere else).
 

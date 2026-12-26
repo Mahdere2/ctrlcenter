@@ -1,0 +1,43 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+// How long after a button's last step what it did is said: one held down
+// steps some ten times a second (#1211).
+export const SAY_AFTER_MS = 400;
+
+// What the layout editor's live region says (#313). `n` changes with every
+// announcement, so a repeat of the same words is said again.
+export function useAnnouncer() {
+  const [said, setSaid] = useState({ text: "", n: 0 });
+  // Waiting to be said, and of what: a card's height, say.
+  const held = useRef<{ of: string; text: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const say = useCallback((text: string) => setSaid((a) => ({ text, n: a.n + 1 })), []);
+  // Nothing held is said after all: it's been undone.
+  const hush = useCallback(() => {
+    if (held.current) clearTimeout(held.current.timer);
+    held.current = null;
+  }, []);
+  // Now, after anything held; or, with what it's of, once that has stopped
+  // changing. What's held of something else is said first.
+  const announce = useCallback(
+    (text: string, of?: string) => {
+      const before = held.current;
+      hush();
+      if (of === undefined) return say(before ? `${before.text}. ${text}` : text);
+      if (before && before.of !== of) say(before.text);
+      held.current = {
+        of,
+        text,
+        timer: setTimeout(() => {
+          held.current = null;
+          say(text);
+        }, SAY_AFTER_MS),
+      };
+    },
+    [say, hush]
+  );
+  const clear = useCallback(() => setSaid((a) => ({ ...a, text: "" })), []);
+  useEffect(() => hush, [hush]);
+  return { said, say, announce, hush, clear };
+}

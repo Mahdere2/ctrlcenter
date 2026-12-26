@@ -11,7 +11,7 @@
 
 import { SERVICE_MAX_BYTES, SERVICE_TIMEOUT_MS, ServiceError } from "./http";
 import { payloadLimit } from "./jsonrpc-ws";
-import { CONNECTION_CLOSED, CONNECTION_LOST, SESSION_CLOSED, TIMED_OUT } from "../service-errors";
+import { CONNECTION_CLOSED, CONNECTION_LOST, NOT_JSON, SESSION_CLOSED, TIMED_OUT } from "../service-errors";
 
 // A command Home Assistant answered with an error: its code
 // ("unauthorized", "unknown_command") and its message.
@@ -125,7 +125,7 @@ export function openHaSession(url: string, token: string, o: { timeoutMs?: numbe
       try {
         m = JSON.parse(data) as Message;
       } catch {
-        return end(new ServiceError("Not a JSON response"));
+        return end(new ServiceError(NOT_JSON));
       }
       if (!m || typeof m !== "object") return;
       if (m.type === "auth_required") {

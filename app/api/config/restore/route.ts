@@ -1,0 +1,172 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isAdminRequest } from "@/lib/api-auth";
+import { readConfigInternal, replaceConfig, stripAuth } from "@/lib/config";
+import { requireRecentAuth } from "@/lib/reauth";
+import { migrateConfig, NewerConfigError } from "@/lib/config-migrate";
+import { bundledOutageNotesSchema, configSchema, importListError, type AuthConfig } from "@/lib/schema";
+import { flush, importOutageNotes, loadHistory } from "@/lib/status-history";
+import { bundledIconsProblem, sanitizeBundledFonts, sanitizeBundledIcons, writeBundledFiles } from "@/lib/uploads";
+import { accountsOf } from "@/lib/accounts";
+import { importAccountPrefs, parseBundledPrefs, pruneAccountPrefs } from "@/lib/account-prefs";
+import { importMemberNotifications, parseBundledNotifications, pruneMemberNotifications } from "@/lib/member-notifications";
+import { parseBundledIgnored, replaceIgnored } from "@/lib/discovery-server";
+import { errorReason, log } from "@/lib/log";
+import { noteUnreadable } from "@/lib/unreadable-config";
+
+// Puts a backup back: the file ../route.ts exports replaces the config, once
+// all of it has been checked.
+//
+// The one address the proxy leaves alone (proxy.ts, its matcher), and the
+// reason it's apart from the export (#1338): Next keeps a copy of a request's
+// body for the proxy, 10 MB of it at most, and hands the route no more than
+// that, so a backup with a few wallpapers arrived cut short. Nothing stands in
+// front of the checks here, then: an admin, from this site's own pages, who
+// confirmed it's them lately, before any of the file is looked at.
+export const dynamic = "force-dynamic";
+
+// A disk, or an account's share of one, with no room left.
+const FULL = new Set(["ENOSPC", "EDQUOT"]);
+
+// Lets an admin's upload finish, a piece at a time and none of it kept: a
+// browser may show no answer until the file has gone, and this one asks them
+// to confirm it's them.
+async function letFinish(request: NextRequest) {
+  const reader = request.body?.getReader();
+  try {
+    while (reader && !(await reader.read()).done);
+  } catch {
+    // They left.
+  }
+}
+
+export async function POST(request: NextRequest) {
+  let auth: AuthConfig;
+  try {
+    ({ auth } = await readConfigInternal());
+  } catch (e) {
+    // What the proxy would have said, and as seldom in the log (#264).
+    noteUnreadable(e);
+    return NextResponse.json({ error: "The configuration couldn't be read" }, { status: 503 });
+  }
+  if (!(await isAdminRequest(request, auth))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  // Step-up (#366): a restore replaces everything, credentials included.
+  const recent = await requireRecentAuth(request, auth);
+  if (!recent.ok) {
+    await letFinish(request);
+    return recent.response;
+  }
+  // Only now is any of the file looked at.
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { error: "That file didn't arrive whole, so nothing was changed. Try again, and if a reverse proxy is in front of CtrlCenter, check how large a request it lets through." },
+      { status: 400 }
+    );
+  }
+  // Upgrade a pre-2.0 backup BEFORE validating: zod strips keys it doesn't
+  // know, so parsing the raw body first would silently launder the legacy
+  // fields (single feed url, width/spaceBelow rows, 12-column spans) out of
+  // the file instead of migrating them.
+  let migrated: unknown;
+  try {
+    migrated = migrateConfig(body).value;
+  } catch (error) {
+    // A backup from a newer release (#288): say so rather than "invalid".
+    if (error instanceof NewerConfigError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    throw error;
+  }
+  const parsed = configSchema.safeParse(migrated);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "That doesn't look like a valid ctrlcenter config file." },
+      { status: 400 }
+    );
+  }
+  // The lists the schema reads leniently (#403): a row this file would lose,
+  // or a list past a cap, is refused with the reason rather than imported
+  // without it.
+  const listError = importListError(migrated);
+  if (listError) {
+    return NextResponse.json({ error: listError }, { status: 400 });
+  }
+  // Bundled icons ride beside the config fields (the schema ignores the extra
+  // key). Validate them before replacing anything so a bad file is rejected
+  // whole instead of half-applied.
+  const { uploads } = body as Record<string, unknown>;
+  const tooMany = bundledIconsProblem(uploads);
+  if (tooMany) return NextResponse.json({ error: tooMany }, { status: 400 });
+  const icons = sanitizeBundledIcons(uploads);
+  if (icons === null) {
+    return NextResponse.json(
+      { error: "The icons bundled in that file are invalid." },
+      { status: 400 }
+    );
+  }
+  const fontFiles = await sanitizeBundledFonts((body as Record<string, unknown>).fontFiles, parsed.data.fonts);
+  if ("error" in fontFiles) return NextResponse.json({ error: fontFiles.error }, { status: 400 });
+  const rawNotes = (body as Record<string, unknown>).outageNotes;
+  const notes = bundledOutageNotesSchema.safeParse(rawNotes ?? []);
+  if (!notes.success) {
+    return NextResponse.json(
+      { error: "The incident notes bundled in that file are invalid." },
+      { status: 400 }
+    );
+  }
+  const prefs = parseBundledPrefs((body as Record<string, unknown>).accountPrefs);
+  if (prefs === null) {
+    return NextResponse.json(
+      { error: "The account preferences bundled in that file are invalid." },
+      { status: 400 }
+    );
+  }
+  const memberNotifications = parseBundledNotifications((body as Record<string, unknown>).memberNotifications);
+  if (memberNotifications === null) {
+    return NextResponse.json(
+      { error: "The notification choices bundled in that file are invalid." },
+      { status: 400 }
+    );
+  }
+  const rawIgnored = (body as Record<string, unknown>).discoveryIgnored;
+  const ignored = rawIgnored === undefined ? undefined : parseBundledIgnored(rawIgnored);
+  if (ignored === null) {
+    return NextResponse.json(
+      { error: "The ignored services bundled in that file are invalid." },
+      { status: 400 }
+    );
+  }
+  // The files first: with no room for them on the disk, or for the config
+  // after them, nothing is replaced and nothing stays behind.
+  let config: Awaited<ReturnType<typeof replaceConfig>>;
+  try {
+    const undo = await writeBundledFiles(fontFiles.fonts, icons);
+    try {
+      config = await replaceConfig(parsed.data);
+    } catch (e) {
+      await undo();
+      throw e;
+    }
+  } catch (e) {
+    if (!FULL.has((e as NodeJS.ErrnoException).code ?? "")) throw e;
+    log.error(`A backup wasn't restored, as the disk is full: ${errorReason(e)}`);
+    return NextResponse.json({ error: "There's no room on the server's disk for that backup, so nothing was changed. Free some space, then import it again." }, { status: 507 });
+  }
+  const ids = accountsOf(config.auth).map((u) => u.id);
+  await importAccountPrefs(prefs, ids);
+  // An account the file doesn't have takes its preferences with it (#654).
+  await pruneAccountPrefs(ids);
+  await pruneMemberNotifications(ids);
+  await importMemberNotifications(memberNotifications, ids);
+  if (ignored) await replaceIgnored(ignored);
+  if (notes.data.length > 0) {
+    await loadHistory();
+    importOutageNotes(notes.data);
+    await flush();
+  }
+  return NextResponse.json(stripAuth(config));
+}

@@ -206,7 +206,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
       {
         id: "stalled",
         label: "A download stalls",
-        hint: "It gets no data for longer than the time below. Cleared when it moves again, finishes, or is paused or removed.",
+        hint: "It gets no data for longer than the time you set. Cleared when it moves again, finishes, or is paused or removed.",
         after: { label: "Stalled for (minutes)", minutes: 30, min: 5, max: 1440 },
       },
       {
@@ -569,7 +569,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
       {
         id: "running",
         label: "Home Assistant isn't running normally, or can't be read",
-        hint: "It's in recovery mode (its configuration didn't load) or safe mode, or it turns CtrlCenter's token down or answers in a way CtrlCenter can't read, for longer than the time below: while it is, nothing in the home is watched. The alert says which. Cleared when it's running and read normally again. One that can't be reached at all is for an uptime check on its app to say.",
+        hint: "It's in recovery mode (its configuration didn't load) or safe mode, or it turns CtrlCenter's token down or answers in a way CtrlCenter can't read, for longer than the time you set: while it is, nothing in the home is watched. The alert says which. Cleared when it's running and read normally again. One that can't be reached at all is for an uptime check on its app to say.",
         after: { label: "For (minutes)", minutes: 5, min: 1, max: 1440 },
       },
       {
@@ -585,13 +585,13 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
       {
         id: "integration",
         label: "An integration can't set up",
-        hint: "One on its Devices & services page that failed to set up, or keeps retrying, for longer than the time below. Cleared when it's set up, or removed.",
+        hint: "One on its Devices & services page that failed to set up, or keeps retrying, for longer than the time you set. Cleared when it's set up, or removed.",
         after: { label: "For (minutes)", minutes: 15, min: 1, max: 1440 },
       },
       {
         id: "unavailable",
         label: "An entity stays unavailable",
-        hint: "One that's unavailable for longer than the time below, such as a device that lost power or dropped off its network, those already unavailable when you turn this on included. Cleared when it reports again.",
+        hint: "One that's unavailable for longer than the time you set, such as a device that lost power or dropped off its network, those already unavailable when you turn this on included. Cleared when it reports again.",
         after: { label: "Unavailable for (minutes)", minutes: 30, min: 5, max: 1440 },
       },
     ],
@@ -647,7 +647,7 @@ const FULL_META: Record<FullServiceId, ServiceMeta> = {
       {
         id: "leak",
         label: "qBittorrent isn't going through the VPN",
-        hint: "The qBittorrent behind it moves data from an address that isn't the tunnel's, for longer than the time below. Needs qBittorrent 5.1 or later, which reports its own address. Cleared when the two match again.",
+        hint: "The qBittorrent behind it moves data from an address that isn't the tunnel's, for longer than the time you set. Needs qBittorrent 5.1 or later, which reports its own address. Cleared when the two match again.",
         after: { label: "For (minutes)", minutes: 5, min: 1, max: 120 },
       },
     ],
@@ -686,11 +686,16 @@ function liteMeta(id: LiteServiceId): ServiceMeta {
     liveMs: d.liveMs,
   };
   if (d.health.length > 0) {
+    // "Health warnings", where it only names them: "some health warnings" of
+    // a rule that says no more read oddly.
+    const watched = d.health.map((h) => lowerFirst(sayRule(h.says, null)).replace(/^some ((?:[a-z]+ )?(?:warnings|alerts))$/, "$1")).join("; ");
     meta.alertConditions = [
       {
         id: LITE_HEALTH_CONDITION,
         label: `${d.label} reports a problem`,
-        hint: `${d.health.map((h, i) => (i === 0 ? sayRule(h.says, null) : lowerFirst(sayRule(h.says, null)))).join("; ")}. Cleared when it no longer does.`,
+        // What it looks for, said as that: the rules' words alone read as
+        // what was so now, "Some upstreams are down." (#1159).
+        hint: `It watches for ${d.health.length === 1 ? "this" : "any of these"}: ${watched}. Cleared when it's well again.`,
       },
     ];
   }
@@ -799,3 +804,9 @@ export function keepNumberedNames<T extends { id: string; type: ServiceId; name:
   const pin = new Map(before.filter((i) => !renamed.has(i.id) && !i.name.trim() && now[i.id] !== was[i.id]).map((i) => [i.id, was[i.id]]));
   return after.map((i) => (pin.has(i.id) && !i.name.trim() ? { ...i, name: pin.get(i.id)! } : i));
 }
+
+// A Portainer environment's page lists its containers whole, so cap it: a big
+// host can run hundreds. As many as a Docker host's (#1138: at 100, one
+// failing its health check could be past the end). Here, as the page says
+// so when it's reached.
+export const PORTAINER_CONTAINER_CAP = 500;

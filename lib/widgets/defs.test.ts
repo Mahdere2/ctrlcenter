@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { isMediaCard } from "@/lib/media-access";
 import { WIDGET_DEFS, WIDGET_IDS, emptyReason } from "./defs";
 import { DEFAULT_INSTANCES, widgetInstanceSchema } from "../schema";
 import { GRID_COLUMNS } from "../layout";
@@ -20,10 +21,17 @@ describe("widget registry", () => {
     }
   });
 
+  // With an address, it still said it had none (#1322).
+  it("gives a calendar's own reason: no address, or nothing coming up", () => {
+    expect(emptyReason("calendar", { statusEnabled: false, address: false })).toBe("No calendar address yet: add it in its settings.");
+    expect(emptyReason("calendar", { statusEnabled: false, address: true })).toBe("Nothing’s coming up, and it’s set to hide then.");
+  });
+
   it("has an instance schema for every widget type, and no other (#297)", () => {
     // One stock instance per type, but the types a config has to set up
-    // first (an integration tile, #301; an API widget, #302).
-    expect(DEFAULT_INSTANCES.map((w) => w.type)).toEqual(WIDGET_IDS.filter((id) => id !== "integration" && id !== "api"));
+    // first (an integration tile, #301; an API widget, #302; the Media
+    // page's cards, #1202), and the sky's card, which is one to add (#1229).
+    expect(DEFAULT_INSTANCES.map((w) => w.type)).toEqual(WIDGET_IDS.filter((id) => id !== "integration" && id !== "api" && id !== "sky" && !isMediaCard(id)));
     for (const type of WIDGET_IDS) {
       expect(widgetInstanceSchema.safeParse({ id: "x", type }).success, type).toBe(true);
     }

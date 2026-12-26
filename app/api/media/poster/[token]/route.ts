@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { viewerOf } from "@/lib/api-auth";
 import { readConfigInternal } from "@/lib/config";
+import { FETCHED_POLICY } from "@/lib/csp";
 import { canSeeMedia, fetchPoster, posterRef } from "@/lib/media";
 import { ServiceError } from "@/lib/services/http";
 import { log, errorReason } from "@/lib/log";
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         // The browser's own copy only: what a member sees is theirs.
         "Cache-Control": "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Content-Security-Policy": FETCHED_POLICY,
       },
     });
   } catch (e) {

@@ -11,7 +11,7 @@ import { CURRENT, GROUP, GROUP_NAME, ITEM, ITEM_ICON } from "./styles";
 import type { MenuPlace, SiteBarProps } from "./SiteBarClient";
 import PlaceNote from "./PlaceNote";
 import { BellBadge, NotificationsItem, unreadWords } from "./Bell";
-import { UNSAVED_WORDS, UnsavedMark, useUnsaved } from "./Unsaved";
+import { UnsavedMark, WAITS_WORDS, useAccountMark, useWaitsForSignIn } from "./Unsaved";
 import { useFocusTrap } from "@/components/admin/useFocusTrap";
 import { searchFieldName } from "@/lib/site-search";
 import { signOut } from "@/lib/sign-out";
@@ -34,8 +34,11 @@ import { signOut } from "@/lib/sign-out";
 // What View as's bar sends to open the member's search (#953).
 export const VIEW_AS_SEARCH = "ctrlcenter:view-as-search";
 
+// The labels stay 11px at a theme's large text (#824), each on one line: a
+// tab is a fifth of the screen, or as wide as its label where that's more, as
+// "My account" is on a 320px phone (#1267).
 const TAB =
-  "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors focus-visible:bg-fg/[0.06]";
+  "flex min-h-14 flex-1 flex-col items-center justify-center gap-1 whitespace-nowrap text-[length:11px] font-semibold transition-colors focus-visible:bg-fg/[0.06]";
 
 // A shade along the sheet's foot while more of it is below (#940): cut at a
 // row's edge, nothing said that Help wasn't its end. The shade is fixed to
@@ -59,7 +62,7 @@ function Tab({
   dim = false,
   avatar,
   unread = null,
-  unsaved = false,
+  marked = null,
 }: {
   href: string;
   label: string;
@@ -71,8 +74,9 @@ function Tab({
   avatar?: string;
   // The bell's count, on the account tab (#635).
   unread?: number | null;
-  // A change that hasn't reached the account (#1043).
-  unsaved?: boolean;
+  // What it's marked with, in words after its label: a change that hasn't
+  // reached the account (#1043), wasn't kept, or waits for signing in.
+  marked?: string | null;
 }) {
   return (
     <Link href={href} aria-current={current ? "page" : undefined} className={`${TAB} ${current && !dim ? "text-fg" : "text-ink-60"}`}>
@@ -83,21 +87,24 @@ function Tab({
           className="relative inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--accent-from),var(--accent-to))] text-[10px] font-extrabold text-[var(--accent-fg,#0b0712)]"
         >
           {avatar}
+          <UnsavedMark on={marked !== null} />
           <BellBadge unread={unread} />
-          <UnsavedMark on={unsaved} />
         </span>
       ) : (
-        <Glyph name={glyph} size={22} />
+        <span className="relative inline-flex">
+          <Glyph name={glyph} size={22} />
+          {marked && <span aria-hidden data-unsaved className="absolute -top-1 -right-1.5 h-2 w-2 rounded-full bg-status-warning-mark" />}
+        </span>
       )}
       {/* What a screen reader hears beyond the label goes in one piece of
           text with it: a part of its own in this column of the tab is read
           with a space before its comma ("My account , a change not
           saved…"). */}
-      {unread || unsaved ? (
+      {unread || marked ? (
         <>
           <span aria-hidden="true">{label}</span>
           <span className="sr-only">
-            {`${label}${unread ? `, ${unreadWords(unread)} notifications` : ""}${unsaved ? UNSAVED_WORDS : ""}`}
+            {`${label}${unread ? `, ${unreadWords(unread)} notifications` : ""}${marked ?? ""}`}
           </span>
         </>
       ) : (
@@ -138,8 +145,10 @@ export default function BottomBar({
   viewAs?: string;
 }) {
   const { index, searchField, boards, pages, you, admin, onBoard, current, here } = props;
-  // A change that hasn't reached the account (#1043), on its tab.
-  const unsaved = useUnsaved();
+  // A change that hasn't reached the account (#1043), or wasn't kept, on
+  // its tab; or on Sign in's, one waiting for it.
+  const mark = useAccountMark();
+  const waits = useWaitsForSignIn(!you && !viewAs);
   const { setEditing, isAdmin: canEdit } = useEditMode();
   const customize = useCustomize();
   const [sheet, setSheet] = useState(false);
@@ -466,10 +475,10 @@ export default function BottomBar({
               dim={sheet}
               avatar={you.initials}
               unread={unread}
-              unsaved={unsaved}
+              marked={mark?.words}
             />
           ) : (
-            <Tab href={`/login?next=${encodeURIComponent(here)}`} label="Sign in" glyph="signIn" current={false} />
+            <Tab href={`/login?next=${encodeURIComponent(here)}`} label="Sign in" glyph="signIn" current={false} marked={waits ? WAITS_WORDS : null} />
           ))}
       </nav>
     </>

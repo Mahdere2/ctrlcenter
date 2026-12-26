@@ -60,7 +60,7 @@ const withChannels = (change: (list: Channels) => Channels) => (s: Settings): Se
 });
 
 export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
-  const { draft: d, monitored } = useAdmin();
+  const { draft: d, monitored, refreshOverview } = useAdmin();
   const { alerts, storeSettings, alertTypeLabel, alertUrlPlaceholder } = d;
   const channels = alerts.channels;
   const toast = useToast();
@@ -68,7 +68,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
   const { logs, reload: reloadLogs } = useDeliveryLogs();
   // When each delivery was, in the admin's own zone, named where it isn't
   // the site's (#747). Quiet hours keep the site's clock, as they say.
-  const { timezone: timeZone, zoneTag } = useLocalePrefs();
+  const { timezone: timeZone, zoneTag, timeFormat } = useLocalePrefs();
 
   // The API widgets (#539) and integrations (#540) that send alerts, for a
   // channel's filter.
@@ -87,7 +87,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
     save: (id, c, opts) => storeSettings(withChannels((list) => list.map((x) => (x.id === id ? c : x))), opts),
     add: async (c) => {
       await storeSettings(withChannels((list) => [...list, c]));
-      toast(`${c.name.trim() || channelKind(c)} added`);
+      // As the list names it: a second of one name is "Gotify cam 2".
+      toast(`${channelNamer([...channels.filter((x) => x.id !== c.id), c])(c)} added`);
       return { id: c.id };
     },
   });
@@ -135,8 +136,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
 
   function renderEditor(ch: AlertChannel) {
     const name = nameOf(ch);
-    const summaries = channelSummaries(ch);
-    const line = channelLine(ch, name);
+    const summaries = channelSummaries(ch, timeFormat);
+    const line = channelLine(ch, name, timeFormat);
     const set = (patch: Partial<AlertChannel>) => editor.update((prev) => ({ ...prev, ...patch }));
     return (
       <InPlaceEditor
@@ -147,7 +148,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
           </span>
         }
         title={isNew ? ch.name.trim() || `New ${channelKind(ch)} channel` : name}
-        statusLine={<span className={line.warn ? "text-status-warning" : undefined}>{line.text}</span>}
+        statusLine={line.text}
+        statusWarn={line.warn}
         listName="Alerts"
         noun="channel"
         deleteLabel="Remove channel"
@@ -176,7 +178,11 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
                 saving={state.dirty || state.save === "saving"}
                 formatLabel={alertTypeLabel}
                 urlPlaceholder={alertUrlPlaceholder}
-                onTested={reloadLogs}
+                onTested={() => {
+                  reloadLogs();
+                  // The sidebar counts the channels in trouble.
+                  refreshOverview();
+                }}
               />
             ),
           },
@@ -199,7 +205,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
                 {
                   id: "deliveries",
                   label: "Recent deliveries",
-                  summary: lastDelivery(logs?.[ch.id], timeZone, zoneTag)?.text ?? (logs ? "Nothing sent yet" : "Reading…"),
+                  summary: lastDelivery(logs?.[ch.id], timeZone, zoneTag, timeFormat)?.text ?? (logs ? "Nothing sent yet" : "Reading…"),
                   content: <DeliveryLog log={logs?.[ch.id]} timeZone={timeZone} zoneTag={zoneTag} loaded={logs !== null} />,
                 },
               ]),
@@ -234,8 +240,8 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
       {channels.map((ch, index) => {
         if (ch.id === openId) return <div key={ch.id}>{editorNode}</div>;
         const name = nameOf(ch);
-        const line = channelLine(ch, name);
-        const delivered = lastDelivery(logs?.[ch.id], timeZone, zoneTag);
+        const line = channelLine(ch, name, timeFormat);
+        const delivered = lastDelivery(logs?.[ch.id], timeZone, zoneTag, timeFormat);
         const last = index === channels.length - 1;
         return (
           <div
@@ -268,9 +274,13 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
                     </span>
                   )}
                 </span>
-                <span className={`block truncate text-xs ${line.warn ? "text-status-warning" : "text-ink-50"}`}>{line.text}</span>
+                {/* What's wrong is told whole, on as many lines as it takes:
+                    a phone cut it off before the reason (#1144). */}
+                <span className={`block text-xs ${line.warn ? "text-status-warning" : "truncate text-ink-50"}`}>{line.text}</span>
                 {delivered && (
-                  <span className={`block truncate text-xs ${delivered.warn ? "text-status-warning" : "text-ink-50"}`}>{delivered.text}</span>
+                  <span className={`block text-xs ${delivered.warn ? "[overflow-wrap:anywhere] text-status-warning" : "truncate text-ink-50"}`}>
+                    {delivered.text}
+                  </span>
                 )}
               </span>
             </div>

@@ -5,6 +5,7 @@ import { canSeeMedia, fetchPoster, forgetMedia, MEDIA_ROW_CAP, mediaFeeds, media
 import { forgetPlexReadings, mapPlexShelf } from "./services/plex";
 import { mapJellyfinShelf } from "./services/jellyfin";
 import { capComing, mapRadarrComing, mapSonarrComing, posterId, RADARR_COMING_CAP, SONARR_COMING_CAP } from "./services/arr";
+import { mediaCardAudiences } from "./media-access";
 import { keepIntegrationRefs } from "./config/integrations";
 
 // The household's Media page (#840): who sees it, what it shows, and which
@@ -53,6 +54,17 @@ const integration = (over: Partial<Integration> & Pick<Integration, "id" | "type
 // What each feed answered, as the page reads it.
 const answered = (feeds: Record<string, unknown[]>) =>
   Object.fromEntries(Object.entries(feeds).map(([id, items]) => [id, { ok: true, items, cut: 0, readAt: 0, error: null, posters: new Map() }])) as Parameters<typeof mediaRows>[1];
+
+describe("who its cards on a board are for (#1202)", () => {
+  const plex = integration({ id: "plex", type: "plex" });
+  const radarr = integration({ id: "radarr", type: "radarr" });
+  it("is the page's audience, row by row, by what feeds each", () => {
+    const on = { enabled: true, who: "everyone", integrations: ["plex", "radarr"] };
+    expect(mediaCardAudiences(media(on), [plex, radarr])).toEqual({ mediaAdded: "everyone", mediaEpisodes: "unfed", mediaFilms: "everyone" });
+    expect(mediaCardAudiences(media({ ...on, who: "members" }), [plex, { ...radarr, enabled: false }])).toEqual({ mediaAdded: "members", mediaEpisodes: "unfed", mediaFilms: "unfed" });
+    expect(mediaCardAudiences(media({ ...on, enabled: false }), [plex, radarr])).toEqual({ mediaAdded: "off", mediaEpisodes: "off", mediaFilms: "off" });
+  });
+});
 
 describe("what feeds it", () => {
   it("is what the admin chose, of the kinds that can, switched on and set up", () => {
@@ -305,7 +317,7 @@ describe("what a row says of a source it couldn't read", () => {
     const admin = page(r, labels);
     expect(admin.recent.trouble).toEqual([{ name: "Basement server", line: "Refused the sign-in: Invalid API key", href: "/admin/integrations?edit=jellyfin" }]);
     expect(admin.episodes.trouble).toEqual([
-      { name: "Sonarr HD", line: "Can't reach it: Timed out. The page shows what it said before", href: "/admin/integrations?edit=sonarr" },
+      { name: "Sonarr HD", line: "It took too long to answer. The page shows what it said before", href: "/admin/integrations?edit=sonarr" },
       expect.objectContaining({ name: "Sonarr 4K", href: "/admin/integrations?edit=sonarr-4k", line: expect.stringMatching(/^Slow to answer/) }),
     ]);
     // Anyone else: no names, no ids, no reasons.
@@ -526,6 +538,47 @@ describe("against the sample services", () => {
     }
   });
 
+  // #1202's try-out: a page drawn from one reading asks for its posters
+  // once the next is in, whose addresses may have changed, as Plex's do
+  // with new artwork. They showed letters until the page was reloaded.
+  it("still stands for its poster a while after a new reading lists another in its place", async () => {
+    const clock = vi.spyOn(Date, "now");
+    const start = performance.timeOrigin + performance.now();
+    clock.mockReturnValue(start);
+    // Plex's artwork addresses end in when they changed.
+    const passed = globalThis.fetch;
+    let version = 1;
+    vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => {
+      const res = await passed(...args);
+      if (!(res.headers.get("content-type") ?? "").includes("json")) return res;
+      return new Response((await res.text()).replace(/(\/library\/metadata\/\d+\/thumb\/)\d+/g, `$1${version}`), { status: res.status, headers: { "content-type": "application/json" } });
+    }) as typeof fetch);
+    const plex = media({ ...all, integrations: ["plex"] });
+    const tokens = async () => (await readMediaPage(plex, integrations)).recent.cards.map((c) => c.poster!.split("/").pop()!);
+    try {
+      forgetMedia();
+      forgetPlexReadings();
+      const first = await tokens();
+      version = 2;
+      forgetPlexReadings();
+      clock.mockReturnValue(start + 5 * 60_000);
+      // This visit is given the last reading while the next is read behind it.
+      expect(await tokens()).toEqual(first);
+      await vi.waitFor(async () => expect(await tokens()).not.toEqual(first));
+      expect(await posterRef(plex, integrations, first[0])).not.toBeNull();
+      // But not for ever.
+      version = 3;
+      forgetPlexReadings();
+      clock.mockReturnValue(start + 30 * 60_000);
+      const second = await tokens();
+      await vi.waitFor(async () => expect(await tokens()).not.toEqual(second));
+      expect(await posterRef(plex, integrations, first[0])).toBeNull();
+    } finally {
+      clock.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   // An integration pointed at another server: film 30 on the new box is
   // another film, so the old box's poster mustn't stand for it.
   it("gives a poster a new token when its integration is pointed at another server", async () => {
@@ -539,6 +592,20 @@ describe("against the sample services", () => {
     expect(now).not.toBe(token);
     expect(await posterRef(all, moved, token)).toBeNull();
     expect(await posterRef(all, moved, now)).not.toBeNull();
+  });
+
+  // #1202's try-out: it read as "No films on the way."
+  it("says a row couldn't be read when something else answers at its source's address", async () => {
+    const passed = globalThis.fetch;
+    vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => (String(args[0]).includes("/api/v3/calendar") ? Response.json({ MediaContainer: { size: 0 } }) : passed(...args))) as typeof fetch);
+    try {
+      forgetMedia();
+      const page = await readMediaPage(media({ ...all, integrations: ["radarr"] }), integrations, { admin: true });
+      expect(page.movies).toMatchObject({ cards: [], unread: true });
+      expect(page.movies.trouble?.[0].line).toBe("Not working: The address doesn't answer as a Radarr does");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("says a row couldn't be read when its only source can't be", async () => {

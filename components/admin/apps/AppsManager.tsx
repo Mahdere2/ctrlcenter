@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import type { AppItem, Group, WidgetInstance } from "@/lib/schema";
+import { onABoard, type AppItem, type Group, type WidgetInstance } from "@/lib/schema";
 import { checkSignature } from "@/lib/status";
 import Icon from "@/components/Icon";
 import { StateDot } from "@/components/StatusTimeline";
 import { buttonClasses } from "@/lib/buttons";
 import { allTags, groupName } from "@/lib/groups";
-import { DragGrip, OffBoardsChip, PrivateChip, ToggleRow, UnmonitoredChip, controlClasses } from "../ui";
+import { DragGrip, OffBoardsChip, RowChip, ToggleRow, UnmonitoredChip, controlClasses } from "../ui";
 import { useReorder, dropIndicatorClass, reorder } from "../useReorder";
 import { useToast } from "../Toast";
 import { fetchWithReauth } from "../reauth";
@@ -23,10 +23,10 @@ import { useItemEditor } from "../editor/useItemEditor";
 import { useLiveAppStatuses } from "./useAppStatuses";
 import { BulkBar, useBulkSelect } from "../bulk";
 import { VisibilityFields } from "../editor/fields";
-import { visibilityOf, visibilitySummary } from "../editor/visibility";
+import { finds, visibilityOf, visibilitySummary } from "../editor/visibility";
 import type { Target } from "../editor/editorMachine";
 import { AppDetails, AppMonitoring, AppWake } from "./AppPanes";
-import { BLANK_APP, appPayload, appSummaries, draftOfApp, draftOfFound, host, stateWord, validateApp, type AppDraft } from "./appDraft";
+import { BLANK_APP, appPayload, appSummaries, draftOfApp, draftOfFound, isBare, stateWord, validateApp, whereabouts, type AppDraft } from "./appDraft";
 import FoundCard from "./FoundCard";
 import { useRovingFocus } from "@/components/useRovingFocus";
 import { isAdded, type FoundService } from "@/lib/discovery";
@@ -42,18 +42,20 @@ const APP_NOUNS = { one: "app", many: "apps" };
 // Whether an app has per-check overrides, which is when its editor opens
 // with "Advanced check settings" showing (#495).
 const hasCheckOverrides = (d: AppDraft) =>
-  Boolean(d.interval || d.timeout || d.retries || (d.certWarnDays && d.checkType !== "tls"));
+  d.checkType !== "push" && Boolean(d.interval || d.timeout || d.retries || (d.certWarnDays && d.checkType !== "tls"));
 
 export default function AppsManager({
   items,
   groupsState,
   statusChecksEnabled,
   statusInterval,
+  confirmations,
   widgets = [],
   integrations = [],
   initialEdit,
   initialSection,
   initialAdd,
+  initialFilter = "",
 }: {
   // The shared app list (#317) and group list (#299).
   items: ItemsState;
@@ -62,6 +64,8 @@ export default function AppsManager({
   // an app's own interval overrides.
   statusChecksEnabled: boolean;
   statusInterval: number;
+  // How many failed checks in a row send an alert, or null with alerts off.
+  confirmations: number | null;
   // For the groups' usage counts under Manage groups (#398).
   widgets?: WidgetInstance[];
   // The integrations set up, so the services found aren't offered one twice
@@ -73,6 +77,8 @@ export default function AppsManager({
   initialSection?: string;
   // ?add= (#735): the editor of a new one opens.
   initialAdd?: string;
+  // ?filter= (#1101): what the filter starts at.
+  initialFilter?: string;
 }) {
   const { apps, setApps } = items;
   const { groups, setGroups, refresh: refreshGroups } = groupsState;
@@ -80,7 +86,7 @@ export default function AppsManager({
   const confirm = useConfirm();
 
   // Each app's live state, for its row and its editor.
-  const { statuses, loaded: statusesLoaded, recheck } = useLiveAppStatuses(statusChecksEnabled);
+  const { statuses, loaded: statusesLoaded, recheck } = useLiveAppStatuses(statusChecksEnabled, apps.some((a) => a.monitor && a.checkType === "push"));
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
   // The app last opened or added stays in the list whatever the filter says
@@ -144,7 +150,7 @@ export default function AppsManager({
       if (saved.checkType === "push") {
         // Its editor stays open on the app as stored, so the push URL the
         // server just minted is there to copy (#294).
-        toast("Application added — copy its push URL below");
+        toast("Application added. Copy its push URL for your job to call");
         return { id: saved.id, reopen: { section: "monitoring" } };
       }
       toast("Application added");
@@ -263,25 +269,25 @@ export default function AppsManager({
   });
   const { selecting } = bulk;
 
-  // The filter: text, and one group. The open app stays in the list whatever
+  // The filter: text, who sees one included, and one group. The open app stays in the list whatever
   // the filter says (rule 5).
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialFilter);
   const [groupFilter, setGroupFilter] = useState<string | null>(null);
   const filtering = query.trim() !== "" || groupFilter !== null;
+  const found = useMemo(() => finds(apps, query, (a) => [a.name, a.subtitle, a.url, ...a.tags]), [apps, query]);
   const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return apps.filter((a) => {
       if (a.id === openId || a.id === pinned) return true;
       if (groupFilter !== null && (groupFilter === NO_GROUP ? a.group : a.group !== groupFilter)) return false;
-      if (!q) return true;
-      return [a.name, a.subtitle, a.url, ...a.tags].some((v) => v.toLowerCase().includes(q));
+      return found(a);
     });
-  }, [apps, query, groupFilter, openId, pinned]);
+  }, [apps, found, groupFilter, openId, pinned]);
+  // How many of each group the words typed find: "All 17" stood over two.
   const groupCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const a of apps) counts.set(a.group || NO_GROUP, (counts.get(a.group || NO_GROUP) ?? 0) + 1);
+    for (const a of apps) counts.set(a.group || NO_GROUP, (counts.get(a.group || NO_GROUP) ?? 0) + (found(a) ? 1 : 0));
     return counts;
-  }, [apps]);
+  }, [apps, found]);
   const usedGroups = groups.filter((g) => groupCounts.has(g.id));
   // One Tab stop for the groups' row, on the one shown, and the arrows
   // within it (#1087), as ChipGroup's: each group was a stop of its own.
@@ -308,7 +314,7 @@ export default function AppsManager({
               {statusChecksEnabled && draft.monitor && <StateDot status={statuses.get(target.id)} />}
               <span className="truncate">
                 {statusChecksEnabled && draft.monitor ? `${stateWord(statuses.get(target.id), statusesLoaded)} · ` : ""}
-                {host(draft.url)}
+                {whereabouts(draft.url)}
               </span>
             </>
           )
@@ -335,7 +341,7 @@ export default function AppsManager({
           {
             id: "visibility",
             label: "Visibility",
-            summary: draft.onBoards ? visibilitySummary(draft) : `${visibilitySummary(draft)} · not on boards`,
+            summary: draft.onBoards && !isBare(draft) ? visibilitySummary(draft) : `${visibilitySummary(draft)} · not on boards`,
             content: (
               <>
                 <VisibilityFields
@@ -348,8 +354,11 @@ export default function AppsManager({
                 {/* A check alone (#662): a router's ping, a DNS server. */}
                 <ToggleRow
                   label="On boards"
-                  hint="Off, no Applications card shows it, nor a favorite or the search. It's still checked, alerted on, and listed on the status page and on Monitors."
-                  checked={draft.onBoards}
+                  hint={
+                    `${isBare(draft) ? "It has no URL to open, so" : "Off,"} no Applications card shows it, nor a favorite or the search. It's still checked, alerted on, and listed on the status page and on Monitors.`
+                  }
+                  checked={draft.onBoards && !isBare(draft)}
+                  disabled={isBare(draft)}
                   onChange={(onBoards) => set({ ...draft, onBoards })}
                 />
               </>
@@ -369,6 +378,7 @@ export default function AppsManager({
                 pushToken={openApp?.pushToken ?? ""}
                 checksOn={statusChecksEnabled}
                 defaultInterval={statusInterval}
+                confirmations={confirmations}
                 advancedOpen={advancedOpen}
                 onAdvancedOpen={setAdvancedOpen}
               />
@@ -397,8 +407,11 @@ export default function AppsManager({
         skipTo="your-apps"
       />
       {/* Keeps the heading outline h1 → h2 → h3 for screen readers (#274),
-          and where the found services' Skip to your apps lands (#794). */}
-      <h2 id="your-apps" tabIndex={-1} className="sr-only">
+          and where the found services' Skip to your apps lands (#794), and
+          the security checklist's signed-out visitors (#1101). It's hidden
+          in its place, a pixel high: `sr-only` puts it at the top of the
+          page, where neither scrolled to the list. */}
+      <h2 id="your-apps" tabIndex={-1} className="-mb-[17px] h-px scroll-mt-20 overflow-hidden outline-none">
         Your applications
       </h2>
       <div data-steps-aside className="flex flex-wrap items-center gap-2">
@@ -421,7 +434,7 @@ export default function AppsManager({
           aria-expanded={managingGroups}
           aria-controls="apps-groups"
           onClick={() => setManagingGroups((o) => !o)}
-          className={buttonClasses("ghost", "sm")}
+          className={buttonClasses("ghost", "sm", { onPage: true })}
         >
           Manage groups
         </button>
@@ -430,7 +443,7 @@ export default function AppsManager({
           aria-pressed={selecting}
           disabled={editing || apps.length === 0}
           onClick={() => bulk.setSelecting(!selecting)}
-          className={buttonClasses("ghost", "sm")}
+          className={buttonClasses("ghost", "sm", { onPage: true })}
         >
           Select
         </button>
@@ -445,7 +458,7 @@ export default function AppsManager({
             <div role="group" aria-label="Show one group" {...groupRove.props} className="flex flex-wrap gap-1">
               {groupRove.hint}
               {[
-                { id: null as string | null, label: "All", count: apps.length },
+                { id: null as string | null, label: "All", count: apps.filter(found).length },
                 ...usedGroups.map((g) => ({ id: g.id as string | null, label: g.name, count: groupCounts.get(g.id) ?? 0 })),
                 ...(groupCounts.has(NO_GROUP) ? [{ id: NO_GROUP as string | null, label: "No group", count: groupCounts.get(NO_GROUP) ?? 0 }] : []),
               ].map((f) => (
@@ -458,7 +471,7 @@ export default function AppsManager({
                     setGroupFilter(f.id);
                     setPinned(null);
                   }}
-                  className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${
+                  className={`page-control min-h-11 min-w-11 rounded-full border px-2.5 py-1 text-xs transition-colors md:not-pointer-coarse:min-h-0 md:not-pointer-coarse:min-w-0 ${
                     groupFilter === f.id
                       ? "border-fg/25 bg-fg/10 font-medium text-fg"
                       : "border-fg/10 text-ink-70 hover:bg-fg/5 hover:text-fg"
@@ -470,7 +483,7 @@ export default function AppsManager({
             </div>
           )}
           <span className="flex-1" />
-          <p className="flex items-center gap-2 text-xs text-ink-50">
+          <p className="on-page flex items-center gap-2 text-xs text-ink-50">
             {statusChecksEnabled ? (
               <>
                 <span aria-hidden className="h-2 w-2 rounded-full bg-status-up" />
@@ -501,14 +514,19 @@ export default function AppsManager({
           <div
             data-steps-aside
             aria-hidden
-            className="flex items-center gap-3 border-b border-fg/10 px-2 pt-1 pb-2 text-[11px] font-semibold tracking-wider text-ink-50 uppercase"
+            className="flex items-center gap-3 border-b border-fg/10 px-2 pt-1 pb-2 text-[11px] font-semibold tracking-wider text-ink-50 section-label"
           >
             {selecting && <span className="w-4 shrink-0 pointer-coarse:w-5" />}
             <span className="w-5 shrink-0" />
             <span className="min-w-0 flex-1">App</span>
             {usedGroups.length > 0 && <span className="hidden w-32 shrink-0 @[46rem]:block">Group</span>}
             <span className="hidden w-36 shrink-0 @[46rem]:block">Who sees it</span>
-            {statusChecksEnabled && <span className="w-6 shrink-0 @[30rem]:w-28">Status</span>}
+            {statusChecksEnabled && (
+              // A dot alone has no room for its heading (#1302).
+              <span className="w-6 shrink-0 @[30rem]:w-28">
+                <span className="hidden @[30rem]:inline">Status</span>
+              </span>
+            )}
             <span className="w-11 shrink-0" />
           </div>
         )}
@@ -551,7 +569,9 @@ export default function AppsManager({
                   so its accessible name ("Edit Plex") holds the text it
                   shows, and a press anywhere on the cell opens the app. */}
               <div className="relative flex min-w-0 flex-1 items-center gap-3 py-1">
-                <Icon icon={app.icon} name={app.name} size={24} />
+                {/* A letter in an icon's place shrank beside the chips on a
+                    phone, and its name began left of the others'. */}
+                <Icon icon={app.icon} name={app.name} size={24} className="shrink-0" />
                 <span className="min-w-0">
                   {/* Wraps, so on a phone the chips go under the name rather
                       than squeezing it out of sight. */}
@@ -572,7 +592,8 @@ export default function AppsManager({
                     </button>
                     {app.private && (
                       <span className="@[46rem]:hidden">
-                        <PrivateChip />
+                        {/* Who, as the column says it where there's one. */}
+                        <RowChip>{visibilitySummary(visibilityOf(app))}</RowChip>
                       </span>
                     )}
                     {/* Where the status column says "Not checked", the chip
@@ -582,7 +603,7 @@ export default function AppsManager({
                         <UnmonitoredChip />
                       </span>
                     )}
-                    {app.onBoards === false && <OffBoardsChip />}
+                    {!onABoard(app) && <OffBoardsChip />}
                     {editor.flashId === app.id && (
                       <span role="status" className="saved-tag shrink-0 text-xs font-semibold text-status-up">
                         Saved
@@ -590,7 +611,7 @@ export default function AppsManager({
                     )}
                   </span>
                   <span className="block truncate text-xs text-ink-50">
-                    {app.subtitle ? `${app.subtitle} · ${host(app.url)}` : host(app.url)}
+                    {[app.subtitle, whereabouts(app.url)].filter(Boolean).join(" · ")}
                     {app.tags.length > 0 && <span className="text-ink-45"> · {app.tags.map((t) => `#${t}`).join(" ")}</span>}
                   </span>
                 </span>

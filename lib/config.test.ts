@@ -1,3 +1,4 @@
+import { THEME_PACKS } from "./theme";
 import { inspect } from "util";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from "vitest";
 import fs from "fs/promises";
@@ -133,6 +134,18 @@ describe("readConfigInternal", () => {
     expect(onDisk).toBeTruthy();
   });
 
+  // #937: an admin page asked for as its last edit was being stored.
+  it("waits for the writes in line where it's asked to", async () => {
+    await config.readConfigInternal();
+    const saving = config.updateSettings(settingsInput({ title: "Just typed" }));
+    expect((await config.readConfigSettled()).settings.title).toBe("Just typed");
+    await saving;
+    // One that fails doesn't keep the page from being drawn.
+    const failing = config.updateSettings({ title: 4 } as never).catch(() => "failed");
+    expect((await config.readConfigSettled()).settings.title).toBe("Just typed");
+    expect(await failing).toBe("failed");
+  });
+
   it("creates it whole when several read it first at once, and leaves nothing beside it (#923)", async () => {
     const results = await Promise.all(Array.from({ length: 8 }, () => config.readConfigInternal()));
     expect(results.every((r) => r.settings.title === "Home")).toBe(true);
@@ -259,6 +272,19 @@ describe("what the read can't take (#885)", () => {
     expect(unread[2].why).toBe("name is missing");
   });
 
+  it("leaves out an app with no URL that isn't a push check, and says why (#775)", async () => {
+    await fs.writeFile(
+      configPath,
+      'schemaVersion: 3\napps:\n  - { id: job, name: Job, checkType: push }\n  - { id: bare, name: Bare, url: , checkType: push }\n  - { id: one, name: One }\n  - { id: two, name: Two, url: "", checkType: tcp }\n',
+      "utf8"
+    );
+    expect((await config.readConfigInternal()).apps.map((a) => [a.id, a.url])).toEqual([["job", ""], ["bare", ""]]);
+    expect((await config.unreadConfigEntries()).map((e) => [e.what, e.why])).toEqual([
+      ['app "one"', "It needs a URL: only a push check can go without one"],
+      ['app "two"', "It needs a URL: only a push check can go without one"],
+    ]);
+  });
+
   it("keeps them in the file, as written, through a save in the admin", async () => {
     await fs.writeFile(configPath, file, "utf8");
     await config.updateSettings(settingsInput({ title: "Renamed" }));
@@ -373,13 +399,14 @@ describe("what the read can't take (#885)", () => {
     await fs.writeFile(configPath, `${after}themes:\n  - { key: dusk, name: Dusk }\n`, "utf8");
     await config.updateSettings(settingsInput({ title: "Gallery" }));
     after = await fs.readFile(configPath, "utf8");
-    expect(after.trimEnd().endsWith("builtin: Terminal")).toBe(true);
+    const last = `builtin: ${THEME_PACKS.at(-1)!.name}`;
+    expect(after.trimEnd().endsWith(last)).toBe(true);
     await fs.writeFile(configPath, `${after}  - { key: mine, name: Mine, hidden: no }\n`, "utf8");
     expect((await config.unreadConfigEntries()).map((e) => e.what)).toContain('themes "mine"');
     await config.updateSettings(settingsInput({ title: "Again" }));
     after = await fs.readFile(configPath, "utf8");
     expect(after).toContain("title: Again");
-    expect(after).toContain("builtin: Terminal\n  - { key: mine, name: Mine, hidden: no }\n");
+    expect(after).toContain(`${last}\n  - { key: mine, name: Mine, hidden: no }\n`);
   });
 
   it("keeps rows alike sharing an id as they are, and a nested list's unread rows, through saves (#890)", async () => {
@@ -445,6 +472,132 @@ describe("what the read can't take (#885)", () => {
     await expect(config.readConfigInternal()).rejects.toThrow();
   });
 
+  it("says which uploaded font it can't take, and keeps the rest (#825)", async () => {
+    await fs.writeFile(
+      configPath,
+      ["schemaVersion: 3", "fonts:", "  - { id: upload0a1b2c3d, name: Grand Hotel }", "  - { id: ../../etc/passwd, name: No }", "  - { id: upload0a1b2c3d, name: Again }", ""].join("\n"),
+      "utf8"
+    );
+    expect((await config.readConfigInternal()).fonts).toEqual([{ id: "upload0a1b2c3d", name: "Grand Hotel", weight: 400 }]);
+    expect(await config.unreadConfigEntries()).toEqual([
+      { what: 'font "../../etc/passwd"', why: "id: Not an uploaded font's id" },
+      { what: 'font "upload0a1b2c3d"', why: "another row has the same id" },
+    ]);
+  });
+
+  it("says which part of a theme it doesn't know, with the names that work, and keeps it (#1286)", async () => {
+    await fs.writeFile(
+      configPath,
+      [
+        "schemaVersion: 3",
+        "settings:",
+        "  title: Home",
+        "  theme:",
+        "    design: Frosted",
+        "    scene: Star field # the typo",
+        "    font: inter",
+        "    density: roomy",
+        "    typography: { textSize: large, numberFont: Mono }",
+        "    wallpaper: { src: /backgrounds/linen.svg, blur: 400 }",
+        "themes:",
+        "  - { key: Tide, builtin: Tide, scene: wave }",
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    const { theme } = (await config.readConfigInternal()).settings;
+    // The site still has a look.
+    expect(theme).toMatchObject({ design: "glass", scene: "aurora", font: "inter" });
+    const unread = await config.unreadConfigEntries();
+    expect(unread.map((e) => e.what)).toEqual([
+      "settings.theme.design",
+      "settings.theme.scene",
+      "settings.theme.density",
+      "settings.theme.typography.numberFont",
+      "settings.theme.wallpaper",
+      'themes "Tide".scene',
+    ]);
+    expect(unread[1].why).toMatch(/^it isn't one of none, aurora, .*starfield, /);
+    expect(unread[1].why).not.toContain("Star field");
+    expect(unread[4].why).toMatch(/^blur: /);
+    await config.updateSettings(settingsInput({ title: "Renamed" }));
+    const after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: Renamed");
+    expect(after).toContain("scene: Star field # the typo");
+    // The parts with no default of their own as well, which the read goes
+    // without: a save once took them out, and the notice with them.
+    expect(after).toContain("density: roomy");
+    expect(after).toContain("numberFont: Mono");
+    expect(after).toContain("/backgrounds/linen.svg, blur: 400");
+    expect((await config.unreadConfigEntries()).map((e) => e.what)).toEqual(unread.map((e) => e.what));
+    // Set in the app, it's the app's.
+    const settings = (await config.readConfigInternal()).settings;
+    await config.updateSettings(settingsInput({ title: "Renamed", theme: { ...settings.theme, density: "compact" } }));
+    expect(await fs.readFile(configPath, "utf8")).toContain("density: compact");
+  });
+
+  it("says which part of a card's look it doesn't know, reads that part as the theme's, and keeps it (#831)", async () => {
+    await fs.writeFile(
+      configPath,
+      [
+        "schemaVersion: 3",
+        "widgets:",
+        "  - { id: greeting, type: greeting }",
+        "  - id: clock",
+        "    type: clock",
+        "    look: { fill: nome, accent: sky }",
+        "  - id: todo",
+        "    type: notes",
+        "    title: To do",
+        "    look:",
+        "      title: huge # the typo",
+        "  - { id: sky, type: sky, look: none }",
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    const read = async () => Object.fromEntries((await config.readConfigInternal()).widgets.map((w) => [w.id, w]));
+    const before = await read();
+    // Every card is still there, with the parts it can have.
+    expect(Object.keys(before)).toEqual(["greeting", "clock", "todo", "sky"]);
+    expect(before.clock.look).toEqual({ accent: "sky" });
+    const named = async () => (await config.unreadConfigEntries()).map((e) => e.what);
+    expect(await config.unreadConfigEntries()).toMatchObject([
+      { what: 'card "clock".look.fill', why: "it isn't one of solid, glass, none" },
+      { what: 'card "todo".look.title', why: "it isn't one of small, large" },
+      { what: 'card "sky".look' },
+    ]);
+    // A save of something else on the same card leaves them for whoever
+    // wrote them, and Overview goes on naming them.
+    await config.saveWidget({ ...before.todo, title: "Jobs" } as typeof before.todo);
+    let after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: Jobs");
+    expect(after).toContain("title: huge # the typo");
+    expect(after).toContain("fill: nome");
+    expect(after).toContain("look: none");
+    expect(await named()).toEqual(['card "clock".look.fill', 'card "todo".look.title', 'card "sky".look']);
+    // So does setting another part, and setting that one back.
+    for (const look of [{ border: "none" }, {}]) {
+      await config.saveWidget({ ...before.clock, look } as typeof before.clock);
+      after = await fs.readFile(configPath, "utf8");
+      expect(after).toContain("fill: nome");
+      expect(after).not.toContain("accent: sky");
+    }
+    // A copy is of what the card wears, not of the typo.
+    const copy = await config.duplicateWidget("todo");
+    expect(copy).not.toHaveProperty("look");
+    await config.removeWidget(copy!.id);
+    // Set in the app, it's the app's.
+    await config.saveWidget({ ...before.todo, look: { title: "large" } } as typeof before.todo);
+    after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: large");
+    expect(after).not.toContain("huge");
+    // And back to the theme, nothing is left of it.
+    await config.saveWidget({ ...before.todo, look: {} } as typeof before.todo);
+    expect((await read()).todo).not.toHaveProperty("look");
+    expect(await named()).toEqual(['card "clock".look.fill', 'card "sky".look']);
+  });
+
   it("says nothing of a file it reads whole", async () => {
     await fs.writeFile(configPath, "schemaVersion: 3\nsettings:\n  title: Fine\n", "utf8");
     await config.readConfigInternal();
@@ -488,6 +641,26 @@ describe("apps CRUD", () => {
     expect(back.pushToken).toBe(pushed.pushToken);
     // Never handed to a public surface.
     expect(config.stripSecrets(await config.readConfigInternal()).apps.find((a) => a.id === created.id)!.pushToken).toBe("");
+  });
+
+  // #775: a backup job has no address, and only a push check goes without.
+  it("keeps a push app without a URL, and won't take one away from any other check", async () => {
+    const job = await config.createApp(appInput({ name: "Nightly backup", checkType: "push" }));
+    expect(job).toMatchObject({ url: "", checkType: "push" });
+    expect(job.pushToken).toMatch(/^[\w-]{20,}$/);
+    // Read back from the file as it was saved.
+    expect((await config.readConfigInternal()).apps.find((a) => a.id === job.id)).toMatchObject({ url: "", checkType: "push" });
+    expect(await config.unreadConfigEntries()).toEqual([]);
+    await expect(config.updateApp(job.id, { checkType: "http" })).rejects.toThrow("It needs a URL");
+    expect((await config.listApps()).find((a) => a.id === job.id)!.checkType).toBe("push");
+    // A wrong one is refused in the same words as ever.
+    const refused = (url: string) => appInputSchema.safeParse({ name: "Job", checkType: "push", url }).error?.issues.map((i) => i.message);
+    expect(refused("nas")).toEqual(["Invalid URL"]);
+    expect(refused("ftp://nas.test")).toEqual(["URL must start with http:// or https://"]);
+    // With one, it can be checked another way, and then needs it.
+    await config.updateApp(job.id, { checkType: "http", url: "https://nas.test" });
+    await expect(config.updateApp(job.id, { url: "" })).rejects.toThrow("It needs a URL");
+    expect((await config.updateApp(job.id, { checkType: "push", url: "" })).url).toBe("");
   });
 
   it("stores per-app check overrides, and null clears one back to the default (#292)", async () => {
@@ -571,6 +744,21 @@ describe("apps CRUD", () => {
     await config.deleteApp(a.id);
     await config.restoreApp(a, 99);
     expect((await config.listApps()).map((x) => x.name)).toEqual(["b", "c", "a"]);
+  });
+});
+
+// #937: the page sent the site's copy of its theme after the theme, so leaving
+// it at once left the site behind, and out of step with that theme for good.
+describe("the site's copy of the theme it wears", () => {
+  it("is stored with an edit to that theme, in one write", async () => {
+    const base = (await config.getSettings()).theme;
+    await config.updateSettings(settingsInput({ theme: { ...base, preset: "Mariana", design: "glass" } }));
+    await config.setThemeOverrides([{ builtin: "Mariana", key: "Mariana", design: "flat" }]);
+    const design = (await config.getSettings()).theme.design;
+    expect([design, (await config.getThemeOverrides())[0].design]).toEqual(["flat", "flat"]);
+    // Another theme's edits aren't the site's.
+    await config.setThemeOverrides([{ builtin: "Mariana", key: "Mariana", design: "flat" }, { builtin: "Bloom", key: "Bloom", design: "sketch" }]);
+    expect((await config.getSettings()).theme.design).toBe("flat");
   });
 });
 
@@ -1391,7 +1579,8 @@ describe("spendTotpRecoveryCode", () => {
 
 // Structural guard for #147: private apps/bookmarks are pre-filtered by
 // readPublicConfig (lib/api-auth.ts), so the raw read must stay off public
-// surfaces. Every file under app/ that touches readConfigInternal has to be
+// surfaces. Every file under app/ that touches readConfigInternal, or
+// readConfigSettled, which is the same once the saves in line have landed, is
 // pinned here; a new public page or endpoint reaching for it fails this test
 // and gets pointed at the safe accessor instead.
 describe("readConfigInternal stays off public surfaces", () => {
@@ -1416,6 +1605,9 @@ describe("readConfigInternal stays off public surfaces", () => {
     // per poll for the check and the channel list alike.
     "app/api/alerts/deliveries/route.ts",
     "app/api/config/route.ts",
+    // Putting a backup back (#1338): admin-only, read once for the session
+    // and the step-up, before any of the file.
+    "app/api/config/restore/route.ts",
     // Admin-only integration snapshot: reads once, then gates on the hash.
     "app/api/monitor/route.ts",
     "app/api/monitor/palette/route.ts",
@@ -1536,6 +1728,13 @@ describe("readConfigInternal stays off public surfaces", () => {
     // `auth` for the recent confirmation saving a calendar's address takes
     // (#378). Answers with the board's name it went on.
     "app/api/calendar/route.ts",
+    // Which push checks there are, for their last pings (#1192): an admin's
+    // alone, and it answers with times.
+    "app/api/apps/pushes/route.ts",
+    // The uploaded fonts' list (#1340): an admin's alone, asked before
+    // anything is read. Reads `auth` for the accounts' ids, to count the ones
+    // that use a font, and answers with the number.
+    "app/api/fonts/route.ts",
   ];
 
   it("only allowlisted files under app/ and the site's pages use the unfiltered read", async () => {
@@ -1551,7 +1750,7 @@ describe("readConfigInternal stays off public surfaces", () => {
         // Tests aren't served, so they're no surface.
         else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
           const source = await fs.readFile(full, "utf8");
-          if (source.includes("readConfigInternal")) {
+          if (/readConfig(Internal|Settled)/.test(source)) {
             found.push(path.relative(path.join(__dirname, ".."), full));
           }
         }
@@ -1744,6 +1943,63 @@ describe("the Media page's feeds", () => {
   const plex = { id: "plex", type: "plex", url: "http://plex.lan", apiKey: "k" };
   const sonarr = { id: "sonarr", type: "sonarr", url: "http://sonarr.lan", apiKey: "k" };
   const feeds = async () => (await config.readConfigInternal()).settings.media.integrations;
+
+  // #1148: left in the file, it waited for a new integration of its id, whose
+  // save then rewrote the file without its comments.
+  it("takes an id a hand edit left behind out of the file at the next save, comments kept", async () => {
+    const text = [
+      "# My lab",
+      "schemaVersion: 3",
+      "integrations:",
+      "  - id: sonarr",
+      "    type: sonarr",
+      "    name: Sonarr # the big one",
+      "    url: http://sonarr.lan",
+      "  - id: jellyfin",
+      "    type: jellyfin",
+      "    url: http://jellyfin.lan",
+      "settings:",
+      "  integrationOrder: [plex, sonarr]",
+      "  media:",
+      "    enabled: true",
+      "    # what feeds it",
+      "    integrations:",
+      "      - plex # the old one",
+      "      - jellyfin # living room",
+      "      - sonarr # shows",
+      "",
+    ].join("\n");
+    await fs.writeFile(configPath, text, "utf8");
+    await config.createApp(appInput({ name: "Added", url: "https://added.test" }));
+    const saved = await fs.readFile(configPath, "utf8");
+    for (const c of ["# My lab", "# the big one", "# what feeds it"]) expect(saved).toContain(c);
+    expect((YAML.load(saved) as { settings: { media: { integrations: string[] }; integrationOrder: string[] } }).settings).toMatchObject({
+      integrationOrder: ["sonarr"],
+      media: { integrations: ["jellyfin", "sonarr"] },
+    });
+    expect(saved).toContain("- jellyfin # living room");
+    expect(saved).toContain("- sonarr # shows");
+    expect(saved).not.toContain("plex");
+  });
+
+  it("leaves the id of an integration whose row has a mistake in it", async () => {
+    const text = [
+      "schemaVersion: 3",
+      "integrations:",
+      "  - id: sonarr",
+      "    type: sonar",
+      "    url: http://sonarr.lan",
+      "settings:",
+      "  integrationOrder: [sonarr]",
+      "",
+    ].join("\n");
+    await fs.writeFile(configPath, text, "utf8");
+    await config.createApp(appInput({ name: "Added", url: "https://added.test" }));
+    const saved = await fs.readFile(configPath, "utf8");
+    expect(saved).toContain("type: sonar\n");
+    expect(saved).toContain("integrationOrder: [ sonarr ]");
+  });
+
 
   it("drops a removed integration a settings save sends back", async () => {
     await fs.writeFile(configPath, YAML.dump({ integrations: [sonarr] }), "utf8");

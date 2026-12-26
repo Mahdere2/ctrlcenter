@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PortainerContainer, PortainerDetail as PortainerDetailData, PortainerEndpoint } from "@/lib/services/portainer";
 import { formatBytes } from "@/lib/format";
+import { PORTAINER_CONTAINER_CAP } from "@/lib/services/ids";
 import { Button } from "@/components/admin/ui";
 import { useConfirm } from "@/components/admin/Confirm";
-import { BUSY, fetchContainerLogs, fetchContainers, useMonitorAction, useMonitorIntegration } from "../actions";
-import { Dialog, Donut, Dot, EmptyRow, Glyph, List, Row, GlyphBubble, Pill, Section, Stat, StatGrid, TurnOnActions, UsageBar, type Tone } from "../kit";
+import { fetchContainerLogs, fetchContainers, useMonitorAction, useMonitorIntegration } from "../actions";
+import { Dialog, Donut, EmptyRow, Glyph, List, Row, GlyphBubble, Pill, Section, Stat, StatGrid, TurnOnActions, UsageBar } from "../kit";
 import { HistoryCharts } from "../kit/timeline";
+import Containers, { type ContainerAction } from "./Containers";
 
 const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 
@@ -15,12 +17,6 @@ const count = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 // every environment, then each environment with its tallies. With actions
 // on (#203), an environment opens to its containers, which can be started,
 // stopped or restarted (stop and restart confirmed) and their logs read.
-
-export function containerTone(state: string): Tone {
-  if (state === "running") return "up";
-  if (state === "exited" || state === "dead" || state === "created") return "muted";
-  return "warn"; // restarting, paused, removing, …
-}
 
 // Read-only, scrollable, capped log tail, in the kit's dialog (portaled to
 // the body: a card is a glass surface, which would otherwise trap it).
@@ -94,85 +90,6 @@ function Tallies({ endpoint }: { endpoint: PortainerEndpoint }) {
   );
 }
 
-function ContainerRow({
-  container,
-  busy,
-  error,
-  onAction,
-  onLogs,
-}: {
-  container: PortainerContainer;
-  busy: boolean;
-  // What its last action didn't do, said in its row (#869).
-  error: string | null;
-  onAction: (action: "start" | "stop" | "restart", c: PortainerContainer) => void;
-  onLogs: (c: PortainerContainer) => void;
-}) {
-  const running = container.state === "running";
-  return (
-    // On a phone the indent drops from the environment name's column (the
-    // dot keeps its place under the environment's icon), so the name keeps
-    // what the buttons leave it (#751).
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-5 pl-8 sm:pl-[4.25rem]">
-      <Dot tone={containerTone(container.state)} />
-      {/* Wide enough for a name and its status on a phone: the buttons wrap
-          under it there, rather than cutting "(unhealthy)" off, as Docker's
-          page does (#650). */}
-      <div className="min-w-[13rem] flex-1">
-        <p className="truncate text-sm text-ink-85" title={container.name}>
-          {container.name}
-        </p>
-        <p className="truncate text-xs text-ink-50">{container.status || container.state}</p>
-      </div>
-      <span className="ml-auto flex shrink-0 gap-2">
-        {running ? (
-          <>
-            <Button
-              aria-label={`Restart ${container.name}`}
-              variant="ghost"
-              size="sm"
-              className={BUSY}
-              aria-disabled={busy || undefined}
-              onClick={() => onAction("restart", container)}
-            >
-              Restart
-            </Button>
-            <Button
-              aria-label={`Stop ${container.name}`}
-              variant="danger"
-              size="sm"
-              className={BUSY}
-              aria-disabled={busy || undefined}
-              onClick={() => onAction("stop", container)}
-            >
-              Stop
-            </Button>
-          </>
-        ) : (
-          <Button
-            aria-label={`Start ${container.name}`}
-            variant="ghost"
-            size="sm"
-            className={BUSY}
-            aria-disabled={busy || undefined}
-            onClick={() => onAction("start", container)}
-          >
-            Start
-          </Button>
-        )}
-        <Button aria-label={`Logs for ${container.name}`} variant="ghost" size="sm" onClick={() => onLogs(container)}>
-          Logs
-        </Button>
-      </span>
-      {error && (
-        <p role="alert" className="basis-full pl-5 text-xs text-status-down">
-          {error}
-        </p>
-      )}
-    </li>
-  );
-}
-
 export default function PortainerDetail({
   data,
   actionsAllowed,
@@ -183,7 +100,7 @@ export default function PortainerDetail({
   onActed?: () => void;
 }) {
   const confirm = useConfirm();
-  const { busy, error, failed, run } = useMonitorAction(onActed);
+  const { run, ...acting } = useMonitorAction(onActed);
   const integration = useMonitorIntegration();
 
   const [expanded, setExpanded] = useState<number | null>(null);
@@ -205,20 +122,35 @@ export default function PortainerDetail({
   const logSeq = useRef(0);
 
   const loadContainers = useCallback(
-    async (endpointId: number) => {
+    async (endpointId: number, again = false) => {
       // An action's reload for an environment closed since doesn't take over.
       if (shown.current !== endpointId) return;
       const seq = ++listSeq.current;
-      setLoadingList(true);
-      setListError(null);
+      if (!again) {
+        setLoadingList(true);
+        setListError(null);
+      }
       const res = await fetchContainers(integration, endpointId);
       if (seq !== listSeq.current || shown.current !== endpointId) return;
       setLoadingList(false);
-      if (res.error) setListError(res.error);
-      else setContainers(res.containers ?? []);
+      setListError(res.error ?? null);
+      if (!res.error) setContainers(res.containers ?? []);
     },
     [integration]
   );
+
+  // A list that couldn't be read is asked for again each time the page's
+  // numbers are: opened in an outage (#1138), the page went back to Live with
+  // "Couldn't connect" still in the open environment. What it says stays
+  // until there's an answer.
+  const readFor = useRef(data);
+  useEffect(() => {
+    if (readFor.current === data) return;
+    readFor.current = data;
+    if (listError === null || expanded === null) return;
+    const raf = requestAnimationFrame(() => void loadContainers(expanded, true));
+    return () => cancelAnimationFrame(raf);
+  }, [data, listError, expanded, loadContainers]);
 
   // Open the first environment that can open, so the page starts on real
   // containers rather than a column of closed rows (#234). Once only: a later
@@ -251,8 +183,8 @@ export default function PortainerDetail({
     loadContainers(endpointId);
   };
 
-  const onAction = async (endpointId: number, action: "start" | "stop" | "restart", c: PortainerContainer) => {
-    if (busy === c.id) return;
+  const onAction = async (endpointId: number, action: ContainerAction, c: PortainerContainer) => {
+    if (acting.busy.has(c.id)) return;
     if (action !== "start") {
       const ok = await confirm({
         title: `${action === "stop" ? "Stop" : "Restart"} container`,
@@ -282,9 +214,11 @@ export default function PortainerDetail({
   };
 
   const t = data.totals;
+  // Paused, or starting over and over: neither running nor stopped.
+  const between = t.total - t.running - t.stopped;
   // Whether the container an action failed on has its row on screen, to say
   // it there. `containers` keeps the last list after its environment closes.
-  const failedShown = expanded !== null && !loadingList && !listError && containers.some((c) => c.id === failed);
+  const failedShown = expanded !== null && !listError && containers.some((c) => c.id === acting.failed);
   const noSnapshot = data.endpoints.filter((e) => !e.hasSnapshot).length;
   const resourcesOf = (id: number) => data.resources.find((r) => r.endpointId === id);
   const images = data.resources.reduce((sum, r) => sum + r.images, 0);
@@ -296,7 +230,7 @@ export default function PortainerDetail({
         <Stat
           label="Running"
           value={t.running}
-          hint={`of ${t.total} containers`}
+          hint={`of ${t.total} container${t.total === 1 ? "" : "s"}${between > 0 ? `, ${between} paused or restarting` : ""}`}
           visual={<UsageBar ratio={t.total ? t.running / t.total : 0} tone="up" />}
         />
         <Stat label="Stopped" value={t.stopped} hint={t.stopped ? "Exited or created" : "None stopped"} />
@@ -342,9 +276,7 @@ export default function PortainerDetail({
                 { label: "Unhealthy", value: t.unhealthy, color: "down" },
                 { label: "Stopped", value: t.stopped, color: "muted" },
                 // Created, paused or restarting: the rest of the total.
-                ...(t.total > t.running + t.stopped
-                  ? [{ label: "Other", value: t.total - t.running - t.stopped, color: 4 as const }]
-                  : []),
+                ...(between > 0 ? [{ label: "Other", value: between, color: 4 as const }] : []),
               ]}
             />
           </Section>
@@ -375,9 +307,9 @@ export default function PortainerDetail({
         description={
           // Said in the container's row (#869), or here when it isn't on
           // show: its environment closed, or its list loading or failed.
-          error && !failedShown ? (
+          acting.error && !failedShown ? (
             <span role="alert" className="text-status-down">
-              {error}
+              {acting.error}
             </span>
           ) : actionsAllowed ? (
             "Open an environment to see its containers."
@@ -430,23 +362,24 @@ export default function PortainerDetail({
                   )}
                   {isOpen && (
                     <div className="border-t border-fg/[0.07] bg-fg/[0.02]">
-                      {loadingList ? (
+                      {/* A list read again after an action stays while it's
+                          read, with what was looked for in it (#1138). */}
+                      {loadingList && containers.length === 0 ? (
                         <p className="py-3 pl-8 text-xs text-ink-50 sm:pl-[4.25rem]">Loading…</p>
                       ) : listError ? (
                         <p className="py-3 pl-8 text-xs text-status-down sm:pl-[4.25rem]">{listError}</p>
                       ) : containers.length > 0 ? (
-                        <ul className="divide-y divide-fg/[0.07]">
-                          {containers.map((c) => (
-                            <ContainerRow
-                              key={c.id}
-                              container={c}
-                              busy={busy === c.id}
-                              error={c.id === failed ? error : null}
-                              onAction={(action, cc) => onAction(e.id, action, cc)}
-                              onLogs={(cc) => openLogs(e.id, cc)}
-                            />
-                          ))}
-                        </ul>
+                        <Containers
+                          inset
+                          containers={containers}
+                          // Portainer counts now and then, and this list is
+                          // read live: its count says more only when the
+                          // list was cut.
+                          total={containers.length < PORTAINER_CONTAINER_CAP ? containers.length : Math.max(e.total, containers.length)}
+                          acting={acting}
+                          onAction={(action, c) => onAction(e.id, action, c)}
+                          onLogs={(c) => openLogs(e.id, c)}
+                        />
                       ) : (
                         <p className="py-3 pl-8 text-xs text-ink-50 sm:pl-[4.25rem]">No containers.</p>
                       )}

@@ -13,10 +13,11 @@ import { z } from "zod";
 import { parseSelector } from "../prometheus";
 
 // A path into a JSON reply, a small JSONPath subset (lib/services/lite-path.ts):
-// `$.queries.total`, `$.items[0].name`, `$[-1]` (the last), and `*` for every
-// item of a list or every value of an object (`$.items[*].status`,
-// `$.summary.*.temp`). A path with `*` reads several values, which a field
-// or a health rule counts, adds up, or takes the largest of.
+// `$.queries.total`, `$.items[0].name`, `$[-1]` (the last), `[*]` for every
+// item of a list (`$.items[*].status`) and `.*` for every value of an object
+// (`$.summary.*.temp`). A path with a `*` reads several values, which a field
+// or a health rule counts, adds up, or takes the largest of. Where `[*]`
+// finds something that isn't a list, it reads nothing, not a count of 0.
 const jsonPath = z.string().regex(/^\$/, "a path starts with $");
 
 // What a value means, for formatting it on the tile.
@@ -141,12 +142,15 @@ const field = z.object({
 // picks by it ("{n} {drive is|drives are} failing"). `warn` makes it amber,
 // worth a look, rather than red, needing fixing: what's often chosen or
 // passes by itself (downloads paused, a provider resting), as an *arr's
-// warnings are (#1131's try-out). Its alert goes out the same.
+// warnings are (#1131's try-out). Its alert goes out the same. `pressing`
+// puts a red one first on the deck's list, with a NAS's own alerts: a drive
+// failing, an alert the service calls critical (#1136).
 const health = z.object({
   ...measure,
   test,
   says: z.string().min(1).max(80),
   warn: z.boolean().default(false),
+  pressing: z.boolean().default(false),
 });
 
 // Where the credentials go. `key` and `user`/`password` name the
@@ -252,11 +256,14 @@ export const liteDefinitionSchema = z
     requests: z.record(z.string(), request),
     // What Test connection reads, and where in it the version is. From a
     // Prometheus reply, `expect` is a metric it must report, and `version`
-    // a label of one (node_exporter_build_info's `version`).
+    // a label of one (node_exporter_build_info's `version`). `signedIn`:
+    // another request that must be answered too, where the service answers
+    // `from` to anyone, a wrong key's owner included (Tdarr's status, #1368).
     probe: z.object({
       from: z.string(),
       expect: z.union([jsonPath, z.array(jsonPath).min(1).max(3), metricSelector]),
       version: z.union([jsonPath, z.object({ metric: metricSelector, label: z.string().min(1) })]).optional(),
+      signedIn: z.string().optional(),
     }),
     // Up to five, the first the tile's headline: its card shows that and
     // three lines, and a fifth is read beside it (Emby's paused streams,
@@ -270,6 +277,7 @@ export const liteDefinitionSchema = z
       if (!names.has(from)) ctx.addIssue({ code: "custom", message: `no request named "${from}"`, path });
     };
     check(d.probe.from, ["probe", "from"]);
+    if (d.probe.signedIn !== undefined) check(d.probe.signedIn, ["probe", "signedIn"]);
     d.fields.forEach((f, i) => check(f.from, ["fields", i, "from"]));
     d.fields.forEach((f, i) => {
       if (f.of !== undefined && !d.fields.some((w) => w !== f && w.label === f.of)) {

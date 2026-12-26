@@ -3,12 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useSiteNavigate } from "./navigate";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import Icon from "@/components/Icon";
+import IconTile from "@/components/IconTile";
 import { fetchWithReauth } from "@/components/admin/reauth";
 import { siteSearch, type SearchGroup, type SearchIndex, type SearchResult } from "@/lib/site-search";
 import type { PaletteAction } from "@/lib/palette";
 import { Glyph } from "./glyphs";
-import { CURRENT, GROUP, ITEM, ITEM_ICON } from "./styles";
+import { CURRENT, GROUP, ITEM } from "./styles";
+
+// A result's icon, or the mark of what kind of thing it is, in the same tile
+// (#832), so the names line up whatever the theme makes of its icons.
+const TILE = "[--glyph:20px] [--tile-fill:6%] [--tile-line:0%] [--tile-radius:0.5rem] [--tile:1.875rem]";
 
 // A destructive action asking to be pressed again, named with the
 // integration it goes through: "Stop sonarr?" didn't say on which of two
@@ -244,11 +248,12 @@ export function ResultsList({
                   onMouseEnter={() => setActive(results.indexOf(r))}
                   className={`${ITEM} cursor-pointer ${on ? CURRENT : ""}`}
                 >
-                  <span className={ITEM_ICON} aria-hidden>
-                    {r.kind === "app" || r.kind === "bookmark" || (r.kind === "setting" && r.icon) ? (
-                      <Icon icon={r.icon ?? ""} name={r.label} size={20} />
-                    ) : (
+                  {r.kind === "app" || r.kind === "bookmark" || (r.kind === "setting" && r.icon) ? (
+                    <IconTile icon={r.icon ?? ""} name={r.label} className={TILE} />
+                  ) : (
+                    <span className={`icon-tile text-ink-80 ${TILE}`} aria-hidden>
                       <Glyph
+                        className="icon-glyph"
                         name={
                           r.kind === "board"
                             ? "board"
@@ -263,23 +268,34 @@ export function ResultsList({
                                   : "link"
                         }
                       />
-                    )}
-                  </span>
-                  {r.why ? (
+                    </span>
+                  )}
+                  {r.kind === "action" ? (
+                    // What it's on goes under a name too long to sit beside
+                    // (#1138): squeezed there, "Tower · Up 3 days" was a
+                    // stray "…", and the question lost its "on Tower?". The
+                    // name wraps, as what tells two apart may be its end.
+                    <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 py-1.5">
+                      <span className={`min-w-0 max-w-full [overflow-wrap:anywhere] ${asking ? "" : "line-clamp-3"}`}>{asking ? asked(r) : r.label}</span>
+                      {/* "Press": Enter, or a tap on a phone. */}
+                      {asking ? (
+                        <span className="text-[0.8125rem] font-semibold text-status-warning">Press again to confirm</span>
+                      ) : (
+                        r.meta && <span className="min-w-0 max-w-full truncate text-[0.8125rem] text-ink-55">{r.meta}</span>
+                      )}
+                    </span>
+                  ) : r.why ? (
                     // Why it was found, when its name doesn't say (#875).
                     <span className="min-w-0 py-1.5">
-                      <span className="block truncate">{asking ? asked(r) : r.label}</span>
+                      <span className="block truncate">{r.label}</span>
                       <span className="line-clamp-2 text-[0.8125rem] text-ink-55">{r.why}</span>
                     </span>
                   ) : (
-                    <span className="min-w-0 truncate">{asking ? asked(r) : r.label}</span>
+                    <span className="min-w-0 truncate">{r.label}</span>
                   )}
-                  {/* "Press": Enter, or a tap on a phone. */}
-                  {asking ? (
-                    <span className="ml-auto shrink-0 pl-3 text-[0.8125rem] font-semibold text-status-warning">Press again to confirm</span>
-                  ) : (
-                    // The details give way before the name does.
-                    r.meta && <span className="ml-auto min-w-0 shrink-[3] truncate pl-3 text-[0.8125rem] text-ink-55">{r.meta}</span>
+                  {/* The details give way before the name does. */}
+                  {r.kind !== "action" && r.meta && (
+                    <span className="ml-auto min-w-0 shrink-[3] truncate pl-3 text-[0.8125rem] text-ink-55">{r.meta}</span>
                   )}
                 </div>
               );

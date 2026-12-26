@@ -1,5 +1,6 @@
 // The whole `settings` section: stored shape and the admin PUT input.
 import { z } from "zod";
+import { TIME_FORMATS } from "../datetime";
 import { STATUS_RANGE_KEYS } from "../status";
 import { lenientArray } from "./shared";
 import { mergeRules, secretFields } from "./meta";
@@ -7,6 +8,7 @@ import { themeSchema, themeInputSchema, themeScheduleSchema } from "./theme";
 import { VISITOR_THEMING_IDS } from "../theme";
 import { searchSchema, searchUpdateSchema } from "./search";
 import { siteBarSchema } from "./site-bar";
+import { statusStyleSchema } from "./status-style";
 import { MAX_INTEGRATIONS } from "./integrations";
 import { patchOf } from "./input";
 import { alertsSchema, alertsUpdateSchema } from "./alerts";
@@ -41,6 +43,9 @@ export const settingsSchema = z.object({
   title: z.string().default("Home"),
   favicon: z.string().default(""),
   timezone: z.string().default("UTC"),
+  // How times are written (#1225), here and in what's sent; each visitor
+  // can choose their own.
+  timeFormat: z.enum(TIME_FORMATS).default("12h"),
   // Where people open the site (#539), e.g. https://home.example.com: what
   // an alert links to when it's about something on a board. The server
   // can't tell it from a background check, and a request's Host header is
@@ -62,6 +67,8 @@ export const settingsSchema = z.object({
   statusInterval: z.number().int().min(1).max(60).default(5),
   // Which time range the /status page opens on (1h / 24h / 30d / 90d).
   statusDefaultRange: z.enum(STATUS_RANGE_KEYS).default("d1"),
+  // How an app's status shows (#833): the boards' way and the page's.
+  statusStyle: statusStyleSchema.default(statusStyleSchema.parse({})),
   search: searchSchema.default(searchSchema.parse({})),
   // The bar along the top of every page on a larger screen (#640).
   siteBar: siteBarSchema.default(siteBarSchema.parse({})),
@@ -129,6 +136,7 @@ export const settingsInputSchema = z.object({
   title: z.string().optional(),
   favicon: z.string().optional(),
   timezone: z.string().optional(),
+  timeFormat: z.enum(TIME_FORMATS).optional(),
   siteUrl: z
     .string()
     .trim()
@@ -143,6 +151,7 @@ export const settingsInputSchema = z.object({
   statusChecks: z.boolean().optional(),
   statusInterval: z.number().int().min(1).max(60).optional(),
   statusDefaultRange: z.enum(STATUS_RANGE_KEYS).optional(),
+  statusStyle: patchOf(statusStyleSchema).optional(),
   search: searchUpdateSchema.optional(),
   siteBar: patchOf(siteBarSchema).optional(),
   integrationOrder: z.array(z.string().min(1).max(64)).max(MAX_INTEGRATIONS).optional(),

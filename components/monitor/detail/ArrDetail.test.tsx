@@ -52,6 +52,13 @@ describe("ArrDetail", () => {
     ]);
   });
 
+  // #1138: with its health unread, it said "Healthy" in green.
+  it("doesn't call it healthy when its health couldn't be read", () => {
+    render(<ArrDetail kind="sonarr" data={{ ...data, health: [], unread: ["health"] }} />);
+    expect(screen.queryByText("Healthy")).toBeNull();
+    expect(screen.getByText("Health").parentElement!.textContent).toBe("Health—Couldn't be read");
+  });
+
   // #702: the total counted the last seven days by the calendar, its parts
   // the last 7×24 hours, so a grab just under a week ago counted in one.
   it("counts this week, and what was grabbed and imported in it, over the same days", () => {
@@ -163,7 +170,7 @@ describe("ArrDetail", () => {
     expect(link.getAttribute("target")).toBe("_blank");
     expect(queue.querySelector("img")?.getAttribute("src")).toBe("https://art.example/severance.jpg");
     // The stuck import shows in the headline tile.
-    expect(screen.getByText("Queue", { selector: "span.uppercase" }).closest("div")?.textContent).toBe("Queue21 needs a look");
+    expect(screen.getByText("Queue", { selector: "span.section-label" }).closest("div")?.textContent).toBe("Queue21 needs a look");
     const missing = screen.getByRole("region", { name: /Missing/ });
     expect(within(missing).getByRole("link", { name: /See them all/ }).getAttribute("href")).toBe("http://sonarr.lan/wanted/missing");
     expect(within(screen.getByRole("region", { name: /Disk space/ })).getByRole("listitem").textContent).toBe("/tv2.0 TB free of 20 TB90% used");

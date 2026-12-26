@@ -47,8 +47,8 @@ Scheduled runs start the developer with nobody at the keyboard
 ([docs/RUNS.md](docs/RUNS.md) lists them with their prompts). In the cloud:
 the **daily-run** skill on the nights its scheduled task runs (the week's
 milestone, and on Sundays getting the release ready),
-the **contributions** skill every afternoon, for outside contributors' pull
-requests (#1014), the **triage** skill every two hours, for what people
+the **contributions** skill every three hours, for outside contributors' pull
+requests (#1014, #1306), the **triage** skill every two hours, for what people
 outside the project opened or wrote, and the **security-pass** skill on
 Saturday evenings, for the week's release before it goes out. They push to `develop` only, by way
 of a `gate/` branch whose CI runs the smoke in parallel shards (#1119;
@@ -63,12 +63,25 @@ label and a comment with the question. When the maintainer opens a session
 to see what needs them, the **review** skill gathers that queue, the runs'
 reports and the week's release.
 
+No scheduled task is started by GitHub's pull-request trigger (the
+maintainer, 2026-12-23). That trigger starts the run from the pull
+request's own commit, so an outside contributor's setup hook, CLAUDE.md,
+skills and scripts would run with the maintainer's access to GitHub. Its
+issue trigger can't tell the runs' own issues from anyone else's, and no
+trigger sees a comment, so the schedules cover what people outside write.
+
 ## Outside contributors
 
 They work at a person's pace, and the developer's runs much faster. So
 they're pointed at work the runs aren't about to do, and their work is
 kept from going stale while it waits. CONTRIBUTING.md tells them this.
 
+- **Nobody waits on us past four hours** (the maintainer, 2026-12-23,
+  #1306): for a first look, an answer to what they wrote or pushed last,
+  word that their pull request conflicts, or its thorough review.
+  `node scripts/claims.mjs --waiting` lists what waits, longest first;
+  triage and the review run start from it. Someone who answered us is
+  waiting on us again, whether or not they pushed.
 - **Taking an issue.** A run assigns `boostctrl` to an issue when it
   starts it, and unassigns it if it stops unfinished, so `/assign` says
   it's taken. An issue a contributor has claimed is theirs (see Issues).
@@ -155,8 +168,8 @@ kept from going stale while it waits. CONTRIBUTING.md tells them this.
   touches security, the workflows, the Dockerfile or the dependencies,
   review it the same way, without running what it changes at install,
   build or test time, then label it `needs-maintainer` with the review's
-  verdict (Who decides). The contributions skill does all of this each
-  afternoon, the oldest four first.
+  verdict (Who decides). The contributions skill does all of this every
+  three hours, the longest waiting first.
 - **Credit.** Their changelog entry ends "Thanks, @name.", which the
   developer adds after merging rather than asking them for it.
 - **A pull request waiting on its author** (changes asked for, no reply)

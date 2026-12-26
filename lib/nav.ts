@@ -4,7 +4,7 @@ import { resolveLayout } from "./layout";
 import { isMember, visibleTo, whoOf, type Viewing } from "./visibility";
 import { onlyForOthers } from "./board-rows";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME } from "./my-board-ids";
-import { canSeeMedia } from "./media-access";
+import { canSeeMedia, type MediaCardAudiences } from "./media-access";
 
 // What navigation is derived from (a SiteConfig, or the public config).
 type NavSource = { settings: Settings; boards: readonly Board[]; widgets: readonly WidgetInstance[] };
@@ -17,6 +17,27 @@ export function visibleBoards<B extends Pick<Board, "visibility" | "audience">>(
   viewer: Viewing | null
 ): B[] {
   return visibleTo(boards, viewer);
+}
+
+// Whether a board has a card on show, for whoever its cards are.
+export function hasCards(board: Pick<Board, "layout">, widgets: readonly WidgetInstance[]): boolean {
+  return resolveLayout(board.layout.sections, widgets).some((w) => !w.hidden);
+}
+
+// The site's boards as someone who can't edit them gets them (#1193): one
+// with nothing on it yet isn't there, in a menu or at its address, until it
+// has a card on show. When that leaves them none, the first they could open
+// stays, so `/` is a board that says it's empty rather than a sign-in that
+// leads back to it. A board that isn't theirs is left for visibleBoards.
+export function boardsWithCards<B extends Pick<Board, "visibility" | "audience" | "layout">>(
+  boards: readonly B[],
+  widgets: readonly WidgetInstance[],
+  viewer: Viewing | null
+): B[] {
+  const visible = visibleBoards(boards, viewer);
+  const empty = new Set(visible.filter((b) => !hasCards(b, widgets)));
+  if (empty.size === visible.length) empty.delete(visible[0]);
+  return boards.filter((b) => !empty.has(b));
 }
 
 // The board `/` opens for this visitor: their start board (#643), when
@@ -107,6 +128,13 @@ export function activeFeeds(source: NavSource, viewer: Viewing | null): Instance
   return source.widgets.filter((w): w is InstanceOf<"feed"> => w.type === "feed" && shown.has(w.id) && feedUrls(w).length > 0);
 }
 
+// The feed cards of those on the Reading page (#1147): all but the ones an
+// admin kept off it. Its menu entry, its stories and its pictures' route
+// go by this.
+export function readingFeeds(source: NavSource, viewer: Viewing | null): InstanceOf<"feed">[] {
+  return activeFeeds(source, viewer).filter((w) => w.reading !== "hidden");
+}
+
 // The countdown widgets this visitor is shown, by the same rule: their
 // dates are on the calendar page too (#839).
 export function activeCountdowns(source: NavSource, viewer: Viewing | null): InstanceOf<"countdown">[] {
@@ -137,7 +165,9 @@ export type NavPages = {
   admin: boolean;
 };
 // A member with My board (#643) finds it after the site's boards.
-export function navPages(source: NavSource, viewer: Viewing | null, start: string | null = null, mine = false): NavPages {
+// `mediaCards`: who the Media page's cards are for (#1202), which the public
+// config carries.
+export function navPages(source: NavSource & { mediaCards?: MediaCardAudiences }, viewer: Viewing | null, start: string | null = null, mine = false): NavPages {
   return {
     boards: [
       // Less a board whose every card is for someone else (#1172), which
@@ -148,7 +178,8 @@ export function navPages(source: NavSource, viewer: Viewing | null, start: strin
           !onlyForOthers(
             resolveLayout(source.boards.find((b) => b.id === n.id)?.layout.sections ?? [], source.widgets),
             source.widgets,
-            whoOf(viewer)
+            whoOf(viewer),
+            source.mediaCards
           )
       ),
       ...(mine ? [{ id: MY_BOARD_ID, name: MY_BOARD_NAME, href: MY_BOARD_HREF, icon: "", only: true }] : []),
@@ -159,7 +190,7 @@ export function navPages(source: NavSource, viewer: Viewing | null, start: strin
     // each date's sun, moon and weather, and the site's own dates.
     calendar: true,
     media: canSeeMedia(source.settings.media, viewer),
-    reading: activeFeeds(source, viewer).length > 0,
+    reading: readingFeeds(source, viewer).length > 0,
     member: isMember(viewer),
     visitor: viewer === null,
     admin: viewer?.isAdmin === true,
@@ -194,5 +225,6 @@ export function checklistRowId(rowId: string): string {
 }
 
 // An address's #part the admin's frame lands on once the page is up: a
-// settings card, or a checklist row, which the page reads in after it.
-export const landsOn = (hash: string): boolean => hash.startsWith("settings-card-") || hash.startsWith("checklist-row-");
+// settings card, a checklist row, which the page reads in after it, or
+// Apps' own list, under the services found, which it reads in too (#1101).
+export const landsOn = (hash: string): boolean => hash.startsWith("settings-card-") || hash.startsWith("checklist-row-") || hash === "your-apps";

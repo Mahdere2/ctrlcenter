@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
   }
   if (sensitive) await recordSecurityEvent("integration.changed", eventMeta(request, viewer.account.id), "imported");
   if (icons.left > 0) {
-    counts.iconNote = `${icons.left === 1 ? "One icon" : `${icons.left} icons`} didn't come in: the icon library keeps ${MAX_BUNDLED_ICONS}, so a backup can restore it. Delete some from Your icons, in any icon picker, then pick icons for those items.`;
+    counts.iconNote = `${icons.left === 1 ? "One icon" : `${icons.left} icons`} didn't come in: the icon library keeps ${MAX_BUNDLED_ICONS.toLocaleString("en-US")}, so a backup can restore it. Delete some from Your icons, in any icon picker, then pick icons for those items.`;
   }
   return NextResponse.json(counts);
 }

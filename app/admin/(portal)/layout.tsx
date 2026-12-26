@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import {
   integrationsForAdmin,
   readConfigInternal,
+  readConfigSettled,
   readUpgradeNotice,
   settingsForAdmin,
   widgetForAdmin,
@@ -38,19 +39,23 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const overview = await overviewForRequest();
   // The site bar every other page has (#669), with the admin's own search.
   const site = await readPublicConfig();
+  // What the pages edit, read last. A reload straight after an edit asks for
+  // this page in the moment its save goes out (useItemEditor, useAutosave),
+  // and drawn first, it had the old values, which the next edit stored again.
+  const edited = await readConfigSettled();
 
   return (
     <AdminShell
       initial={{
-        apps: config.apps,
-        bookmarks: config.bookmarks,
+        apps: edited.apps,
+        bookmarks: edited.bookmarks,
         // Credentials stay on the server (#382): the forms get placeholders.
-        settings: settingsForAdmin(config.settings),
-        widgets: config.widgets.map(widgetForAdmin),
-        boards: config.boards,
-        groups: config.groups,
-        integrations: integrationsForAdmin(config.integrations),
-        themes: config.themes,
+        settings: settingsForAdmin(edited.settings),
+        widgets: edited.widgets.map(widgetForAdmin),
+        boards: edited.boards,
+        groups: edited.groups,
+        integrations: integrationsForAdmin(edited.integrations),
+        themes: edited.themes,
         // Whether this admin may run dashboard actions: their own second
         // factor (#1089), not the founding admin's. Only the boolean crosses
         // to the client, never a secret (#198).
@@ -62,7 +67,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       account={{ id: viewer.account.id, name: viewer.account.name }}
       upgradeNotice={upgradeNotice}
       siteBar={<SiteBar site={site} current="admin" here={here} />}
-      siteSearch={config.settings.search.field}
     >
       {children}
     </AdminShell>

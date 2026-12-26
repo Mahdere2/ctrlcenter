@@ -11,8 +11,10 @@ import { troubleLine } from "@/lib/service-errors";
 import { guardVerdict } from "@/lib/vpn-guard";
 import { tileContent } from "./glances";
 import { LITE_IDS, type LiteServiceId } from "@/lib/services/catalog";
+import { SERVICE_META } from "@/lib/services/ids";
 import { proxmoxBackupsUnsure, proxmoxPartsNotRead } from "@/lib/services/proxmox-health";
 import { haProblemList } from "@/lib/services/homeassistant-health";
+import { crashedVms, unraidPartsNotRead } from "@/lib/services/unraid-health";
 
 // Why it's on the list, which orders it there: a tripped VPN guard first,
 // then a service's own alerts (TrueNAS's, the notifications Unraid raised
@@ -42,8 +44,9 @@ export const stopsDownloads = (message: string): boolean => STOPS_DOWNLOADS.some
 // `count`: how many it stands for, where one line says several ("2 more
 // unread alerts in Unraid"); one when unset. `word`: what an alert is
 // called where it isn't an alert (Home Assistant's repairs and
-// notifications, #651).
-export type Trouble = { kind: TroubleKind; tone: "down" | "warn"; message: string; count?: number; word?: "repair" | "notification" };
+// notifications, #651). `pressing`: a lighter integration's that can't wait
+// (its rule's `pressing`), a failing drive or a critical alert.
+export type Trouble = { kind: TroubleKind; tone: "down" | "warn"; message: string; count?: number; word?: "repair" | "notification"; pressing?: true };
 
 // An entry of a lighter integration, whose snapshot is the engine's.
 const LITE = new Set<string>(LITE_IDS);
@@ -106,6 +109,15 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
   if (e.type === "sonarr" || e.type === "radarr")
     for (const h of e.data.health)
       if (h.type === "warning" && stopsDownloads(h.message)) out.push({ kind: "health", tone: "warn", message: h.message });
+  // A part not read (#1138): Unraid's, TrueNAS's alerts, an *arr's health.
+  // Amber, as nothing is known to be wrong, but what's wrong there would go
+  // unseen, where the card and the page read green. TrueNAS's apps don't
+  // count: an older one has none to list.
+  if (e.type === "unraid") for (const p of unraidPartsNotRead(e.data)) out.push({ kind: "health", tone: "warn", message: p.says });
+  if (e.type === "truenas" && e.data.unread?.includes("alerts"))
+    out.push({ kind: "health", tone: "warn", message: "TrueNAS didn't send its alerts this time, so a new one goes unseen until it does" });
+  if ((e.type === "sonarr" || e.type === "radarr") && e.data.unread?.includes("health"))
+    out.push({ kind: "health", tone: "warn", message: `${SERVICE_META[e.type].label} didn't send its health checks this time, so a problem goes unseen until it does` });
   // A Proxmox VE part the token can't read, or that didn't answer, and a
   // node whose backups of the day weren't all read, none of those read
   // failed (#651): amber, as nothing is known to be wrong, but what's wrong
@@ -120,7 +132,10 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
   if (isLite(e)) for (const t of e.data.trouble) if (t.warn) out.push({ kind: "health", tone: "warn", message: t.text });
   // Whatever else turned its tile red, in its own words.
   const tile = tileContent(e, now, "admin");
-  if (tile.alert && tile.trouble) out.push({ kind: "tile", tone: "down", message: tile.trouble });
+  if (tile.alert && tile.trouble) {
+    const pressing = isLite(e) && e.data.trouble.some((t) => t.pressing);
+    out.push({ kind: "tile", tone: "down", message: tile.trouble, ...(pressing ? { pressing } : {}) });
+  }
   return out;
 }
 
@@ -131,6 +146,9 @@ export function integrationTrouble(e: MonitorEntry, now: number | null): Trouble
 // the errored ones; they're named from the list.
 export function detailLevel(result: DetailResult, now: number | null): "down" | "warn" | null {
   if (result.data === null) return null;
+  // A VM that crashed (#1138): only the page reads Unraid's VMs, so the card
+  // and the deck don't know of it.
+  if (result.service === "unraid" && crashedVms(result.data).length > 0) return "down";
   const data =
     result.service === "qbittorrent"
       ? {

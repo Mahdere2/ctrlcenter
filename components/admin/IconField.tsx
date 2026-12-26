@@ -29,7 +29,10 @@ export default function IconField({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-end gap-3">
-        <div className="flex-1">
+        {/* min-w-0: a text field is as wide as twenty of its letters unless
+            told otherwise, which large text in a wide font made wider than
+            a 320px phone's card (#824). */}
+        <div className="min-w-0 flex-1">
           <TextField
             label={label}
             placeholder="e.g. nextcloud"
@@ -37,7 +40,7 @@ export default function IconField({
             onChange={(e) => onChange(e.target.value)}
           />
         </div>
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fg/5 ring-1 ring-fg/10">
+        <div className="flex h-11 w-11 shrink-0 items-center md:not-pointer-coarse:h-10 md:not-pointer-coarse:w-10 justify-center rounded-lg bg-fg/5 ring-1 ring-fg/10">
           <Icon icon={value} name={name || "?"} size={22} onMissing={() => setMissing(value)} />
         </div>
       </div>

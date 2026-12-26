@@ -21,12 +21,15 @@ const ICON_TREE_URL =
 // Per-icon metadata; the `colors` field names the variant slugs to use on a
 // light or dark background (when an icon ships themed variants), so logos stay
 // legible in both themes. Most icons have no variants and just use the base.
-// Served through the same server-side cache as the icons.
-const ICON_METADATA_URL = "/api/icons/metadata";
+// `faint` is the card, dark or light, an icon hardly shows on (#1328). Served
+// through the same server-side cache as the icons (lib/icon-cache.ts
+// compactIconMetadata). A browser keeps it for a day: the number is for one
+// that has it from before what's in it changed.
+const ICON_METADATA_URL = "/api/icons/metadata?v=2";
 
 let cachedSlugs: string[] | null = null;
 
-export type IconMetadata = Record<string, { colors?: { light?: string; dark?: string } }>;
+export type IconMetadata = Record<string, { colors?: { light?: string; dark?: string }; faint?: "dark" | "light" }>;
 
 let metadataPromise: Promise<IconMetadata> | null = null;
 
@@ -96,6 +99,16 @@ export function resolveThemedIconUrl(
   const slug = slugify(trimmed);
   const variant = metadata[slug]?.colors?.[surfaceIsLight ? "dark" : "light"];
   return `${ICON_PROXY_BASE}/${variant || slug}`;
+}
+
+// Whether the icon at this URL, one of the two above, hardly shows on the
+// surface (#1328): it's then drawn with a thin edge (.app-icon[data-faint],
+// app/globals.css). Only the set's icons have been looked at. An uploaded one,
+// or one from an address, is drawn as it comes: the app doesn't open pictures
+// to look at them.
+export function isFaintIcon(url: string, metadata: IconMetadata, surfaceIsLight: boolean): boolean {
+  if (!url.startsWith(`${ICON_PROXY_BASE}/`)) return false;
+  return metadata[url.slice(ICON_PROXY_BASE.length + 1)]?.faint === (surfaceIsLight ? "light" : "dark");
 }
 
 function slugify(value: string): string {

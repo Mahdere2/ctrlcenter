@@ -62,6 +62,39 @@ describe("POST /api/widgets", () => {
     expect(after.at(-1)?.id).toBe(created.id);
   });
 
+  it("makes a tile already set to its integration, and none for one that's gone (#1186)", async () => {
+    const { mutate } = await import("@/lib/config/store");
+    const { integrationSchema } = await import("@/lib/schema");
+    await mutate((c) => void c.integrations.push(integrationSchema.parse({ id: "plex", type: "plex" })));
+    expect(await (await post({ type: "integration", integration: "plex" })).json()).toMatchObject({ type: "integration", integration: "plex" });
+    expect((await post({ type: "integration", integration: "gone" })).status).toBe(400);
+  });
+
+  it("copies a widget with all it's set to, credentials kept on the server and alerts off (#830)", async () => {
+    const { readConfigInternal, replaceWidgets } = await import("@/lib/config");
+    const kept = (await readConfigInternal()).widgets;
+    const calendar = { ...newInstance("calendar", "cal"), url: "https://cal.lan/a.ics", username: "ada", password: "hunter2" };
+    const api = { ...newInstance("api", "power"), title: "Power", url: "http://nas.lan/p", alerts: true, look: { fill: "none", accent: "sky" } as const };
+    await replaceWidgets([...kept, calendar, api]);
+    expect((await post({ copyOf: "cal" }, false)).status).toBe(401);
+    expect((await post({ copyOf: "nope" })).status).toBe(404);
+    const res = await post({ copyOf: "cal" });
+    expect(res.status).toBe(201);
+    expect(JSON.stringify(await res.json())).not.toContain("hunter2");
+    // The 2.x calendar, whose password is the environment's.
+    await replaceWidgets([...(await readConfigInternal()).widgets.filter((w) => w.id !== "calendar"), { ...newInstance("calendar", "calendar"), url: "https://dav.lan", username: "ada" }]);
+    expect((await (await post({ copyOf: "calendar" })).json()).error).toContain("CTRLCENTER_CALDAV_PASS");
+    await replaceWidgets((await readConfigInternal()).widgets.filter((w) => w.id !== "calendar"));
+    await post({ copyOf: "power" });
+    const [cal, power] = (await readConfigInternal()).widgets.slice(-2);
+    expect(cal).toEqual({ ...calendar, id: cal.id });
+    expect(cal.id).toMatch(/^calendar-[0-9a-f]{8}$/);
+    // Its own look with it (#831).
+    expect(power).toMatchObject({ type: "api", title: "Power", look: { fill: "none", accent: "sky" } });
+    expect(power).not.toHaveProperty("alerts");
+    await replaceWidgets(kept);
+  });
+
   it("asks a stale session to confirm before re-pointing an API widget, not for other edits (#378)", async () => {
     const api = { ...newInstance("api", "api-1"), url: "http://nas.lan/stats" };
     expect((await put([api])).status).toBe(200);

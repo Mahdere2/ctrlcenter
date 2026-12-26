@@ -1,5 +1,6 @@
 import { CHECK_MAX_MINUTES, PUSH_MAX_MINUTES, type AppItem, type Audience, type Group } from "@/lib/schema";
 import { CHECK_TYPES, WAITING_WORDS, dnsNameProblem, isDnsName, type AppStatus, type CheckType } from "@/lib/status";
+import { STATE_WORDS, stateOf } from "@/lib/status-style";
 import { groupName } from "@/lib/groups";
 import { parseJsonQuery } from "@/lib/json-query";
 import { withHttpScheme } from "@/lib/urls";
@@ -64,6 +65,9 @@ export type AppDraft = {
   monitor: boolean;
   // Per-app check overrides (#292); "" = the global setting.
   interval: string;
+  // The interval it had under the other kind of check, a job's (Push) or one
+  // CtrlCenter runs, for going back to (withMethod); never stored.
+  otherInterval?: string;
   timeout: string;
   retries: string;
   // Wake-on-LAN (#546): the machine's MAC address and the broadcast its
@@ -246,13 +250,37 @@ export function webAddressProblem(url: string): string | null {
   }
 }
 
+// How often a push check's job runs (#775), by its everyday names. A new one
+// starts at daily, a backup's: at the site's five minutes it had gone down
+// before its first night.
+export const JOB_RUNS = [
+  { value: "60", label: "Hourly" },
+  { value: "1440", label: "Daily" },
+  { value: "10080", label: "Weekly" },
+] as const;
+
+// The draft with another check method. How often a job runs and how often
+// CtrlCenter checks are two things, so each keeps its own: a new push check
+// starts at Daily, and another check at the site's interval.
+export function withMethod(d: AppDraft, checkType: CheckType): AppDraft {
+  const next = { ...d, methodChosen: true, checkType };
+  if ((checkType === "push") === (d.checkType === "push")) return next;
+  return { ...next, interval: d.otherInterval ?? (checkType === "push" ? "1440" : ""), otherInterval: d.interval };
+}
+
 // Why the draft can't be stored as it is, or null. The server checks again;
 // this is what keeps a half-typed address from being sent, and tells the
 // admin what is missing.
 export function validateApp(d: AppDraft): string | null {
   if (!d.name.trim()) return "It needs a name.";
-  const address = webAddressProblem(d.url);
-  if (address) return address;
+  // Only a push check goes without one (#775). Said with where it goes, as
+  // it's asked for from the Monitoring section too, on leaving Push there.
+  if (!d.url.trim()) {
+    if (d.checkType !== "push") return "It needs a URL, under Details. Only a push check can go without one.";
+  } else {
+    const address = webAddressProblem(d.url);
+    if (address) return address;
+  }
   if (d.monitor) {
     if (d.checkType === "dns" && d.dnsName.trim()) {
       const problem = dnsNameProblem(d.dnsName.trim());
@@ -286,26 +314,35 @@ export const host = (url: string): string => {
   }
 };
 
+// A push check left without an address (#775): nothing for a board to open.
+export const isBare = (d: Pick<AppDraft, "url" | "checkType">): boolean => d.checkType === "push" && !d.url.trim();
+
+// Where an app is, for its row and its editor's line: its host, or that it
+// has no address (#775).
+export const whereabouts = (url: string): string => host(url) || "No URL";
+
 export const checkLabel = (t: CheckType) => CHECK_TYPES.find((c) => c.key === t)?.label ?? t;
 
 // A row's and the editor's one-word read of a live status. A push app has
 // none until its first ping (#766), and its waiting reads as every page
 // says it (#873). `loaded`: whether the statuses have come; until then an
-// app without one is being checked (#1074), as the status pages say.
-export function stateWord(status: AppStatus | undefined, loaded: boolean): string {
-  if (!status) return loaded ? WAITING_WORDS : "Checking";
-  if (status.up) return status.warning ? "Warning" : "Up";
-  return status.maintenance ? "Maintenance" : "Down";
+// app without one is being checked (#1074), as the status pages say, or can't
+// be while nothing answers. The words are every page's (#1332).
+export type Loaded = boolean | "failing";
+export function stateWord(status: AppStatus | undefined, loaded: Loaded): string {
+  const state = stateOf(status);
+  return state ? STATE_WORDS[state] : loaded === "failing" ? "Can’t check now" : loaded ? WAITING_WORDS : "Checking";
 }
 
 // What the last check got, beside the word: the HTTP code, up or down, so
 // it's clear which "counts as up" choice an app needs (#569), or why it got
-// no answer (#666), and the time a check that got through took. A keyword
+// no answer (#666) or needs a look (#1332), and the time a check that got
+// through took. A keyword
 // or JSON check that got the code it expected but not what it looks for
 // says that first (#1071): "Keyword not found · HTTP 200".
 export function stateDetail(status: AppStatus | undefined): string {
   if (!status) return "";
-  const why = !status.up ? (status.reason ?? null) : null;
+  const why = (status.up ? status.warning : status.reason) ?? null;
   const code = status.status != null ? `HTTP ${status.status}` : null;
   // A push check times nothing (#766): no "0 ms".
   return [why, code, status.up && status.ms != null && !status.untimed ? `${status.ms} ms` : null]
@@ -314,7 +351,7 @@ export function stateDetail(status: AppStatus | undefined): string {
 }
 
 // The line under each section's name: what it holds as it stands.
-export function appSummaries(d: AppDraft, checksOn: boolean, status: AppStatus | undefined, loaded = false) {
+export function appSummaries(d: AppDraft, checksOn: boolean, status: AppStatus | undefined, loaded: Loaded = false) {
   const details = [d.subtitle.trim(), d.groupName.trim()].filter(Boolean).join(" · ") || host(d.url) || "Name and address";
   const monitoring = !d.monitor
     ? "Not checked"

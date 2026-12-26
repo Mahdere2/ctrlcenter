@@ -33,6 +33,19 @@ const WITH_WALLPAPER: ThemePack = {
 };
 const WITHOUT: ThemePack = { name: "Plain", design: "flat", scene: "none", ...colors };
 const WITH_FONT: ThemePack = { name: "Terminal", design: "console", scene: "glyphs", font: "jetbrains", headingFont: "jetbrains", ...colors };
+// Type settings, and a light look with fonts and type of its own (#824, #1265).
+const WITH_TYPE: ThemePack = {
+  name: "Ledger",
+  design: "paper",
+  scene: "none",
+  font: "inter",
+  fontLight: "lora",
+  headingFont: "playfair",
+  headingFontLight: "outfit",
+  typography: { textSize: "large", headingWeight: "bold", headingSpacing: "wide", headingCase: "smallcaps", numberFont: "jetbrains" },
+  typographyLight: { textSize: "small" },
+  ...colors,
+};
 
 function Picker() {
   const { applyPack } = useLookPrefs();
@@ -41,6 +54,9 @@ function Picker() {
       <button onClick={() => applyPack(WITH_WALLPAPER, "dark")}>wallpaper</button>
       <button onClick={() => applyPack(WITHOUT, "dark")}>plain</button>
       <button onClick={() => applyPack(WITH_FONT, "dark")}>mono</button>
+      <button onClick={() => applyPack(WITH_TYPE, "dark")}>type</button>
+      <button onClick={() => applyPack(WITH_TYPE, "light")}>type light</button>
+      <button onClick={() => applyPack(WITH_FONT, "light")}>mono light</button>
     </>
   );
 }
@@ -82,6 +98,35 @@ describe("applying a theme pack (#363)", () => {
     // Jakarta is the site default here and carries no class.
     act(() => screen.getByText("plain").click());
     expect(classes()).toEqual([]);
+  });
+
+  it("paints the pack's type settings at once, and the site's again for a pack without (#824)", () => {
+    const root = document.documentElement;
+    const tokens = () =>
+      ["--text-size", "--heading-weight", "--heading-spacing", "--label-transform", "--label-caps", "--font-numbers"].map((t) => html().getPropertyValue(t));
+    expect(tokens()).toEqual(["", "", "", "", "", ""]);
+    act(() => screen.getByText("type").click());
+    expect(tokens()).toEqual(["1.15", "700", "0.05em", "none", "small-caps", "var(--font-jetbrains)"]);
+    expect(root.getAttribute("data-numbers")).toBe("jetbrains");
+    expect(root.getAttribute("data-heading-spacing")).toBe("wide");
+    act(() => screen.getByText("plain").click());
+    expect(tokens()).toEqual(["", "", "", "", "", ""]);
+    expect(root.hasAttribute("data-numbers")).toBe(false);
+    expect(root.hasAttribute("data-heading-spacing")).toBe(false);
+    expect(window.localStorage.getItem("ctrlcenter:typography")).toBeNull();
+  });
+
+  it("gives light mode the pack's own fonts and type settings, else its dark ones (#1265)", () => {
+    const stored = (key: string) => JSON.parse(window.localStorage.getItem(key) ?? "null");
+    act(() => screen.getByText("type light").click());
+    expect(stored("ctrlcenter:font")).toMatchObject({ light: "lora" });
+    expect(stored("ctrlcenter:heading")).toMatchObject({ light: "outfit" });
+    expect(stored("ctrlcenter:typography")).toMatchObject({ light: { textSize: "small" } });
+    // One with dark's alone: light follows them.
+    act(() => screen.getByText("mono light").click());
+    expect(stored("ctrlcenter:font")).toMatchObject({ light: "jetbrains" });
+    expect(stored("ctrlcenter:heading")).toMatchObject({ light: "jetbrains" });
+    expect(stored("ctrlcenter:typography")).toBeNull();
   });
 
   it("paints the pack's tune and status colors in the same click", () => {

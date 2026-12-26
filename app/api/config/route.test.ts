@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as YAML from "js-yaml";
-import { useScratchConfig, request, adminSession, otherAdminSession, latestAuditEntry } from "@/lib/testing/routes";
+import { NextRequest } from "next/server";
+import { useScratchConfig, request, adminSession, memberSession, otherAdminSession, latestAuditEntry, staleSession } from "@/lib/testing/routes";
 import {
   getAppDetail,
   loadHistory,
@@ -12,12 +13,14 @@ import {
 
 // Config export/import (#289), through the real handlers.
 let route: typeof import("./route");
+let restore: typeof import("./restore/route");
 let configPath: string;
 let session: string;
 
 beforeAll(async () => {
   configPath = await useScratchConfig();
   route = await import("./route");
+  restore = await import("./restore/route");
   session = await adminSession();
 });
 
@@ -27,8 +30,8 @@ beforeEach(async () => {
 });
 
 const importConfig = (body: unknown, auth = true) =>
-  route.POST(
-    request("/api/config", { method: "POST", body, session: auth ? session : undefined })
+  restore.POST(
+    request("/api/config/restore", { method: "POST", body, session: auth ? session : undefined })
   );
 
 describe("/api/config", () => {
@@ -159,10 +162,10 @@ describe("/api/config", () => {
     expect((await res.json()).error).toMatch(/At most 8 RSS feed cards/);
     expect(await fs.readFile(configPath, "utf8")).toContain("Before");
 
-    const many = Array.from({ length: 65 }, (_, n) => ({ id: `note-${n}`, type: "notes" }));
+    const many = Array.from({ length: 101 }, (_, n) => ({ id: `note-${n}`, type: "notes" }));
     const big = await importConfig({ settings: {}, widgets: many });
     expect(big.status).toBe(400);
-    expect((await big.json()).error).toMatch(/65 widgets; CtrlCenter holds at most 64/);
+    expect((await big.json()).error).toMatch(/101 widgets; CtrlCenter holds at most 100/);
 
     // Within every cap, a full 3.0 file imports as it did.
     const ok = await importConfig({
@@ -198,9 +201,84 @@ describe("/api/config", () => {
     expect(await fs.readFile(configPath, "utf8")).toContain("Before");
   });
 
+  // The proxy doesn't run on this one (#1338), so nothing is in front of the
+  // route's own checks.
+  it("takes none of the file before it knows an admin sent it, confirmed lately", async () => {
+    const send = (over: { session?: string; headers?: Record<string, string> }) => request("/api/config/restore", { method: "POST", body: { settings: { title: "After" } }, ...over });
+    const old = await adminSession();
+    await staleSession(old);
+    const held = await otherAdminSession("held");
+    const { PATCH } = await import("@/app/api/accounts/[id]/route");
+    expect((await PATCH(request("/api/accounts/held", { method: "PATCH", session, body: { requireTwoFactor: true } }), { params: Promise.resolve({ id: "held" }) })).status).toBe(200);
+    const { token } = await (await import("@/lib/api-tokens")).createToken("admin", "t", "actions", 30);
+    for (const [who, req, status] of [
+      ["a visitor", send({}), 401],
+      ["a member", send({ session: await memberSession("sam") }), 401],
+      ["another site", send({ session, headers: { "sec-fetch-site": "same-site" } }), 401],
+      ["an API token that's no one's", send({ headers: { authorization: "Bearer cct_nothing" } }), 401],
+      ["an admin's API token", send({ headers: { authorization: `Bearer ${token}` } }), 401],
+      ["and beside their session", send({ session, headers: { authorization: `Bearer ${token}` } }), 401],
+      ["an admin held for two-factor", send({ session: held }), 401],
+    ] as const) {
+      expect((await restore.POST(req)).status, who).toBe(status);
+      expect(req.bodyUsed, who).toBe(false);
+    }
+    // An admin is asked to confirm it's them, which a browser may not show
+    // before the file has gone: it's let finish, and none of it is kept.
+    const ask = send({ session: old });
+    expect((await restore.POST(ask)).status).toBe(403);
+    expect(ask.bodyUsed).toBe(true);
+    expect(await fs.readFile(configPath, "utf8")).toContain("Before");
+  });
+
+  it("says so when the file didn't all arrive, and changes nothing", async () => {
+    const whole = request("/api/config/restore", { method: "POST", body: { settings: { title: "After" } }, session });
+    const cut = new NextRequest(whole.url, { method: "POST", headers: whole.headers, body: (await whole.text()).slice(0, -5) });
+    const res = await restore.POST(cut);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/^That file didn't arrive whole, so nothing was changed\./);
+    expect(await fs.readFile(configPath, "utf8")).toContain("Before");
+  });
+
+  it("answers for itself when the configuration here can't be read, and fills no log with it", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    await fs.writeFile(configPath, "settings: [", "utf8");
+    for (let i = 0; i < 3; i++) {
+      const res = await restore.POST(request("/api/config/restore", { method: "POST", body: {} }));
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: "The configuration couldn't be read" });
+    }
+    expect(said).toHaveBeenCalledTimes(1);
+    said.mockRestore();
+  });
+
+  // A disk that fills up part way: none of the file's own stay, which no list
+  // would show, and what was here does (#1338).
+  it.each([
+    ["the second wallpaper", (to: string) => to.endsWith("wallpaper-lake-0a1b2c3d.png")],
+    ["the config after them", (to: string) => to === configPath],
+  ])("changes nothing, and leaves nothing, when there's no room for %s", async (_what, full) => {
+    const uploads = path.join(path.dirname(configPath), "uploads");
+    const names = ["wallpaper-hill-0a1b2c3d.png", "nas-0a1b2c3d.png", "wallpaper-lake-0a1b2c3d.png"];
+    await fs.mkdir(uploads, { recursive: true });
+    await fs.writeFile(path.join(uploads, names[1]), "png");
+    const rename = fs.rename;
+    const disk = vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      if (full(String(to))) throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" });
+      return rename(from, to);
+    });
+    const res = await importConfig({ settings: { title: "After" }, uploads: names.map((name) => ({ name, data: Buffer.from("png").toString("base64") })) });
+    disk.mockRestore();
+    expect(res.status).toBe(507);
+    expect((await res.json()).error).toMatch(/^There's no room on the server's disk for that backup, so nothing was changed\./);
+    expect(await fs.readFile(configPath, "utf8")).toContain("Before");
+    expect(await fs.readdir(uploads)).toEqual([names[1]]);
+    await fs.rm(uploads, { recursive: true });
+  });
+
   it("refuses a cross-site import even with a valid session (CSRF)", async () => {
-    const res = await route.POST(
-      request("/api/config", {
+    const res = await restore.POST(
+      request("/api/config/restore", {
         method: "POST",
         body: { settings: {} },
         session,
@@ -208,6 +286,34 @@ describe("/api/config", () => {
       })
     );
     expect(res.status).toBe(401);
+  });
+
+  // #1344: an export carries every icon, however many; the import took 300.
+  it("restores a library of 301 icons and wallpapers", async () => {
+    const uploads = path.join(path.dirname(configPath), "uploads");
+    await fs.rm(uploads, { recursive: true, force: true });
+    await fs.mkdir(uploads, { recursive: true });
+    const names = Array.from({ length: 301 }, (_, i) => `${i % 50 ? "icon" : "wallpaper"}-${i}.png`).sort();
+    for (const name of names) await fs.writeFile(path.join(uploads, name), name);
+    const backup = await (await route.GET(request("/api/config", { session }))).json();
+    expect(backup.uploads).toHaveLength(301);
+
+    await fs.rm(uploads, { recursive: true });
+    const res = await importConfig(backup);
+    expect([res.status, (await res.json()).error]).toEqual([200, undefined]);
+    expect((await fs.readdir(uploads)).sort()).toEqual(names);
+    for (const name of names) expect(await fs.readFile(path.join(uploads, name), "utf8")).toBe(name);
+    await fs.rm(uploads, { recursive: true });
+  });
+
+  it("says how many icons a file past the limit has, and takes none of it", async () => {
+    const data = Buffer.from("png").toString("base64");
+    const res = await importConfig({ settings: { title: "Too many" }, uploads: Array.from({ length: 2001 }, (_, i) => ({ name: `i${i}.png`, data })) });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(
+      "That file has 2,001 icons and wallpapers in it, and CtrlCenter takes 2,000 at most, so nothing was changed. Delete some where it came from, then export it again."
+    );
+    await expect(fs.access(path.join(path.dirname(configPath), "uploads"))).rejects.toThrow();
   });
 
   describe("incident notes (#309)", () => {

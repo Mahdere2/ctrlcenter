@@ -24,6 +24,7 @@ export async function relayDigest(merged: WebhookNotification): Promise<void> {
   await sendNotification(settings.alerts, merged, {
     at: Date.now(),
     timeZone: settings.timezone,
+    timeFormat: settings.timeFormat,
     siteTitle: settings.title,
     options: reportOptions(settings.webhooks),
   });
@@ -50,6 +51,7 @@ export async function relayHeld(summary: WebhookNotification, channelId: string)
     {
       at: Date.now(),
       timeZone: member?.timeZone || settings.timezone,
+      timeFormat: member?.timeFormat ?? settings.timeFormat,
       siteTitle: settings.title,
       ...(summary.report ? { options: reportOptions(settings.webhooks) } : {}),
     },

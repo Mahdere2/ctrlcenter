@@ -60,6 +60,20 @@ describe("the help center's topics", () => {
     expect(partIds("search-engine")).toContain("search-engine-and-custom-bangs");
   });
 
+  // #1202: one led to an anchor spelled as nobody spells it, and opened the
+  // topic at its top.
+  it("lands every link between its parts on one that exists", () => {
+    for (const t of HELP_TOPICS) {
+      const { container, unmount } = render(<>{TOPIC_BODIES[t.id]()}</>);
+      for (const a of container.querySelectorAll<HTMLAnchorElement>('a[href^="/help/"], a[href^="#"]')) {
+        const [path, part] = a.getAttribute("href")!.split("#");
+        const topic = path === "" ? t.id : path.replace("/help/", "").split("?")[0];
+        if (part) expect(partIds(topic), `${t.id}: ${a.getAttribute("href")}`).toContain(part);
+      }
+      unmount();
+    }
+  });
+
   it("lands every link to the old one-page help on the part it became", () => {
     for (const [anchor, to] of Object.entries(OLD_HELP_ANCHORS)) {
       expect(partIds(to.topic), anchor).toContain(to.section);

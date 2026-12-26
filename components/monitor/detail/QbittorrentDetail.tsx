@@ -137,27 +137,35 @@ function torrentLine(t: QbittorrentTorrent): string {
 
 function TorrentRow({
   torrent,
+  did,
   error,
   actions,
 }: {
   torrent: QbittorrentTorrent;
+  // What was just done to it, "Paused" (#1138).
+  did?: string;
   // What its last action didn't do, said in its row (#869).
   error?: string | null;
   actions?: {
-    busy: string | null;
+    busy: ReadonlySet<string>;
     onPauseResume: (t: QbittorrentTorrent) => void;
     onRecheck: (t: QbittorrentTorrent) => void;
     onDelete: (t: QbittorrentTorrent) => void;
   };
 }) {
   const state = torrent.missingFiles ? { ...STATE.error, label: "Files missing" } : STATE[torrent.state];
-  const busy = actions?.busy === torrent.hash;
+  const busy = actions?.busy.has(torrent.hash) ?? false;
   return (
     <Row
       leading={<GlyphBubble name={state.glyph} tone={state.tone} />}
       primary={breakableName(torrent.name)}
       title={torrent.name}
-      secondary={torrentLine(torrent)}
+      secondary={
+        <>
+          {did && <span className="font-medium text-status-up">{did} · </span>}
+          {torrentLine(torrent)}
+        </>
+      }
       trailing={
         <>
           <Pill tone={state.tone}>{state.label}</Pill>
@@ -212,7 +220,7 @@ function TorrentRow({
             )}
           </div>
           {error && (
-            <p role="alert" className="mt-2 text-xs text-status-down">
+            <p role="alert" className="mt-2 text-xs text-status-down [overflow-wrap:anywhere]">
               {error}
             </p>
           )}
@@ -286,7 +294,7 @@ export default function QbittorrentDetail({
   actionsAllowed: boolean;
   onActed?: () => void;
 }) {
-  const { busy, error: actionError, failed, run } = useMonitorAction(onActed);
+  const { busy, error: actionError, failed, done, run } = useMonitorAction(onActed);
   const [pendingDelete, setPendingDelete] = useState<QbittorrentTorrent | null>(null);
   const [sortBy, setSortBy] = useState<SortKey>("activity");
   // One Tab stop for the sort, on the one in use, and the arrows within it
@@ -304,7 +312,7 @@ export default function QbittorrentDetail({
         },
         onRecheck: (t: QbittorrentTorrent) =>
           run(t.hash, { service: "qbittorrent" as const, action: "recheck", hash: t.hash }, `recheck ${t.name}`),
-        onDelete: (t: QbittorrentTorrent) => busy !== t.hash && setPendingDelete(t),
+        onDelete: (t: QbittorrentTorrent) => !busy.has(t.hash) && setPendingDelete(t),
       }
     : undefined;
 
@@ -321,9 +329,11 @@ export default function QbittorrentDetail({
   const s = data.session;
   const c = data.counts;
   const sorted = sortTorrents(data.torrents, sortBy);
-  const listed = all ? sorted : sorted.slice(0, SHOWN);
+  // One just acted on stays on show, the keyboard on it: paused, it moves
+  // down a list sorted by activity, past the end of a long one.
+  const listed = all ? sorted : sorted.filter((t, i) => i < SHOWN || t.hash === done?.key || busy.has(t.hash));
   // A failure is said in the row it was for, or here when that row isn't
-  // on show.
+  // on show. What an action did is said in both, as one deleted is gone.
   const failedListed = listed.some((t) => t.hash === failed);
   return (
     <div className="flex flex-col gap-6">
@@ -408,9 +418,14 @@ export default function QbittorrentDetail({
             <span role="alert" className="text-status-down">
               {actionError}
             </span>
+          ) : done ? (
+            <span className="font-medium text-status-up">{done.said}</span>
           ) : !actionsAllowed && data.torrents.length > 0 ? (
             // It said nothing of its actions while they were off (#988).
             <TurnOnActions>to pause, resume, recheck or delete torrents here.</TurnOnActions>
+          ) : data.torrents.length > 0 ? (
+            // Always a line here, so the list doesn't jump as it changes.
+            "Pause, resume or delete a torrent, or recheck one with an error."
           ) : undefined
         }
         actions={
@@ -436,10 +451,21 @@ export default function QbittorrentDetail({
         }
         flush
       >
+        <p role="status" className="sr-only">
+          {done?.said}
+        </p>
         {sorted.length > 0 ? (
           <List>
-            {listed.map((t, i) => (
-              <TorrentRow key={`${t.hash}-${i}`} torrent={t} actions={actions} error={t.hash === failed ? actionError : null} />
+            {listed.map((t) => (
+              // By its hash alone: with its place too, one that moved was
+              // drawn anew, and lost the keyboard's place on its button.
+              <TorrentRow
+                key={t.hash}
+                torrent={t}
+                actions={actions}
+                did={t.hash === done?.key ? done.did : undefined}
+                error={t.hash === failed ? actionError : null}
+              />
             ))}
           </List>
         ) : (
@@ -451,7 +477,7 @@ export default function QbittorrentDetail({
       {pendingDelete && (
         <DeleteTorrentModal
           torrent={pendingDelete}
-          busy={busy === pendingDelete.hash}
+          busy={busy.has(pendingDelete.hash)}
           error={failed === pendingDelete.hash ? actionError : null}
           onConfirm={confirmDelete}
           onCancel={() => setPendingDelete(null)}

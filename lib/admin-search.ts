@@ -25,6 +25,9 @@ export type JumpTarget = {
   // it was found by (#875), so "sonarr" finding Inbound webhooks says why.
   about?: string;
   kind: "page" | "setting";
+  // The fields of its editor a search can name (#875), by their data-field:
+  // "sonarr api key" opens Sonarr's settings on its API key.
+  fields?: readonly { id: string; words: string }[];
   // An integration's service, by its logo (#875); an alert channel, a bell.
   icon?: string;
   channel?: true;
@@ -60,7 +63,7 @@ const SETTINGS: Row[] = [
   ],
   ["Order of the services", "integrations", null, "reorder move drag integration cards arrange sort"],
   ["Internet connection", "integrations", null, "wan isp gateway online offline unifi router"],
-  ["Alert channels", "alerts", null, "notifications discord slack ntfy gotify telegram email smtp webhook apprise pushover", ADD],
+  ["Alert channels", "alerts", null, "add new notifications discord slack ntfy gotify telegram email smtp webhook apprise pushover", ADD],
   ["Quiet hours", "alerts", null, "do not disturb night mute hold back summary schedule channel"],
   ["Confirmations before down", "alerts", "Alerts", "retries flapping failures threshold"],
   ["Site-wide banner", "announcements", null, "notice message top of page"],
@@ -71,13 +74,18 @@ const SETTINGS: Row[] = [
   ["Coming up", "overview", null, "upcoming scheduled next maintenance certificates expiring soon"],
   ["Incident notes", "status", null, "outage outages note explain what happened downtime incident history"],
   ["Report", "webhooks", "Report", "inbound webhook events email apprise chat push poster facts synopsis subject prefix"],
-  ["Add a theme", "themes", null, "import colours scene backdrop wallpaper", ADD],
+  ["Add a theme", "themes", null, "import colours palette palettes scene backdrop wallpaper", ADD],
   ["Default theme", "look", "Theme", "site look colours"],
   ["Default mode", "look", "Theme", "light dark system"],
-  ["Fonts", "look", "Fonts", "default font heading typeface"],
+  ["Fonts", "look", "Fonts", "default font heading typeface number font numbers clock"],
+  ["Upload a font", "look", "Uploaded fonts", "custom own font file woff2 typeface add rename delete"],
+  ["Text size", "look", "Fonts", "small large bigger smaller font size readable"],
+  ["Headings", "look", "Fonts", "weight bold light letter spacing capitals small caps section labels"],
   ["Site wallpaper", "look", "Wallpaper", "background image pattern upload uploaded wallpapers"],
   ["Theme by time of day", "look", "Day and night", "switch day night schedule sunrise sunset"],
   ["Density", "look", "Theme", "compact comfortable spacing"],
+  ["Icons", "look", "Icons", "icon style monochrome mono accent color shape circle rounded squircle size app icons"],
+  ["App status", "look", "App status", "how status shows up down dot border ring pill bar glow online offline color style color-blind colorblind"],
   ["What visitors can change", "look", "Theme", "lock theme picker"],
   ["Add an account", "people", null, "new user member admin invite one-time link", ADD],
   ["Account groups", "people", null, "who sees what sharing audience"],
@@ -88,10 +96,11 @@ const SETTINGS: Row[] = [
   ["Favicon", "general", "Site", "site icon tab icon"],
   ["Site address", "general", "Site", "url domain link in alerts"],
   ["Default time zone", "general", "Site", "timezone clock"],
+  ["Clock: 12 or 24 hours", "general", "Site", "time format 12h 24h military am pm seconds"],
   ["Weather", "general", "Weather", "location city units celsius fahrenheit forecast"],
   ["Calendar page", "general", "Calendar page", "public holidays bank holidays country sunrise sunset moon upcoming episodes movies releases"],
   ["Media page", "general", "Media page", "plex jellyfin sonarr radarr posters recently added coming soon household watch movies shows"],
-  ["Security checklist", "security", "Checklist", "hardening https session secret safe to expose exposed internet facing public reverse proxy"],
+  ["Security checklist", "security", "Checklist", "hardening https session secret safe to expose exposed internet facing public reverse proxy signed-out visitors what everyone sees"],
   ["Sessions", "security", "Sessions", "signed in devices sign out everywhere idle timeout"],
   ["Stored credentials", "security", "Stored credentials", "encryption key secrets rotate config file"],
   ["Recent activity", "security", "Recent activity", "security log audit sign-ins"],
@@ -151,12 +160,21 @@ export const JUMP_TARGETS: JumpTarget[] = [
   }),
 ];
 
+// What each field of an integration's or a channel's connection is looked
+// for by. The names the form gives them differ from service to service.
+const SECRET = { id: "secret", words: "api key token access password credentials secret rotate" };
+const USERNAME = { id: "username", words: "username user login" };
+const ADDRESS = { id: "address", words: "address url host server ip port" };
+
 // The admin's own integrations and alert channels, by the names they gave
 // them (#784): "Sonarr" opens Sonarr's integration, where its API key is
 // changed, and "Phone" the channel called that.
 export function ownTargets(own: {
   integrations: { id: string; type: ServiceId; name: string }[];
   channels: { id: string; type: ChannelType; name: string }[];
+  // The key of the theme whose palette "palette" opens: the one the site
+  // gives everyone (paletteTheme).
+  theme?: string;
 }): JumpTarget[] {
   const edit = (page: string, id: string) => `/admin/${page}?edit=${encodeURIComponent(id)}`;
   // Named as their cards are, so two SABnzbds read "SABnzbd" and "SABnzbd
@@ -172,6 +190,7 @@ export function ownTargets(own: {
         href: edit("integrations", i.id),
         words: `${service} ${i.type} api key token password credentials rotate change connection`,
         kind: "setting",
+        fields: [SECRET, USERNAME, ADDRESS],
         ...(SERVICE_META[i.type]?.icon ? { icon: SERVICE_META[i.type].icon } : {}),
       };
     }),
@@ -184,9 +203,24 @@ export function ownTargets(own: {
         href: edit("alerts", c.id),
         words: `${type} alert channel notification address token`,
         kind: "setting",
+        fields: [SECRET, USERNAME, { ...ADDRESS, words: `${ADDRESS.words} webhook smtp` }, { id: "chat", words: "chat id" }, { id: "to", words: "to recipient" }],
         channel: true,
       };
     }),
+    // In a theme's editor, not on a page of its own, so "palette" found only
+    // where to add a theme (#1347).
+    ...(own.theme === undefined
+      ? []
+      : [
+          {
+            id: "theme:palette",
+            label: "Palette of a theme",
+            where: adminPage("themes").label,
+            href: `${edit("themes", own.theme)}&field=palette`,
+            words: "palettes colors colours accent gradient solid swatches",
+            kind: "setting" as const,
+          },
+        ]),
   ];
 }
 
@@ -197,9 +231,17 @@ const fold = (s: string) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
+// A word of a field's, whole or four letters into it: "add" isn't "address".
+const holds = (field: { words: string }, word: string) =>
+  ` ${field.words} `.includes(word.length > 3 ? ` ${word}` : ` ${word} `);
+
 // How well a target answers the words typed, or 0 when it doesn't: every
 // word has to be found somewhere in it. A name that starts with what was
-// typed beats one that holds it, which beats a match in the other words. A
+// typed beats one that holds it, which beats a match in the other words.
+// Beside other words, up to three letters inside a word of the name are
+// chance: "add integration" found Caddy first, where "nas" alone is
+// TrueNAS. A field's words count only beside one that says whose
+// it is ("sonarr address"): alone, "address" is the site's. A
 // page found by its name beats a setting of the same standing; one found
 // only by what it is for gives way to the setting that says so by name.
 function score(t: JumpTarget, words: string[], whole: string): number {
@@ -208,15 +250,25 @@ function score(t: JumpTarget, words: string[], whole: string): number {
   const labelWords = ` ${label}`;
   let total = 0;
   let named = false;
+  let whose = false;
+  let field = false;
   for (const w of words) {
+    const chance = words.length > 1 && w.length < 4;
+    const inField = t.fields?.some((f) => holds(f, w)) ?? false;
     if (labelWords.includes(` ${w}`)) total += 3;
-    else if (label.includes(w)) total += 2;
     else if (rest.includes(` ${w}`)) {
+      total += label.includes(w) && !chance ? 2 : 1;
+      whose ||= !inField;
+      continue;
+    } else if (label.includes(w)) total += chance ? 0.5 : 2;
+    else if (inField) {
       total += 1;
+      field = true;
       continue;
     } else return 0;
     named = true;
   }
+  if (field && !named && !whose) return 0;
   if (label.startsWith(whole)) total += 4;
   if (label === whole) total += 4;
   return total * 3 + (t.kind === "page" ? (named ? 1 : -1) : 0);
@@ -228,13 +280,40 @@ function score(t: JumpTarget, words: string[], whole: string): number {
 export function jumpMatches(query: string, targets: JumpTarget[] = JUMP_TARGETS): JumpTarget[] {
   const whole = fold(query);
   if (!whole) return [];
-  const words = whole.split(" ");
+  // "add an integration" is "add integration": no name has the "an".
+  const said = whole.split(" ");
+  const telling = said.filter((w) => !["a", "an", "the"].includes(w));
+  const words = telling.length > 0 ? telling : said;
   return targets
     .map((t, i) => ({ t, i, s: score(t, words, whole) }))
     .filter((r) => r.s > 0)
     // Of two that answer equally, the plainer name is the likelier one.
     .sort((a, b) => b.s - a.s || a.t.label.length - b.t.label.length || a.i - b.i)
     .map((r) => r.t);
+}
+
+// Where a match leads for `query`: its editor opens on the field the search
+// names, when it names one (#875). The words that name the target don't
+// count, so a channel called "Phone token" is no search for its token.
+export function jumpHref(t: JumpTarget, query: string): string {
+  const label = ` ${fold(t.label)}`;
+  const words = fold(query).split(" ").filter((w) => w.length > 1 && !label.includes(` ${w}`));
+  let best: { id: string; n: number } | null = null;
+  for (const f of t.fields ?? []) {
+    const n = words.filter((w) => holds(f, w)).length;
+    if (n > (best?.n ?? 0)) best = { id: f.id, n };
+  }
+  return best ? `${t.href}&field=${best.id}` : t.href;
+}
+
+// Sent on the window when a result names what's open already, for its editor
+// to come into view: its address is the one the page is on, so following it
+// only took the page back to its top.
+export const OPEN_AGAIN = "ctrlcenter:open-again";
+export function openAgain(href: string): boolean {
+  if (!href.includes("?edit=") || href !== window.location.pathname + window.location.search) return false;
+  window.dispatchEvent(new Event(OPEN_AGAIN));
+  return true;
 }
 
 // The best `limit` of them.

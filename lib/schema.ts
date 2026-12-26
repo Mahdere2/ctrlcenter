@@ -17,6 +17,7 @@
 // Per-field rules that generic code reads — how a section merges, which
 // fields are secret — are marked on the schemas via lib/schema/meta.ts.
 
+export * from "./schema/fonts";
 export * from "./schema/theme";
 export * from "./schema/search";
 export * from "./schema/site-bar";
@@ -25,6 +26,7 @@ export * from "./schema/webhooks";
 export * from "./schema/widgets";
 export * from "./schema/calendar-page";
 export * from "./schema/feeds";
+export * from "./schema/look";
 export * from "./schema/instances";
 export * from "./schema/integrations";
 export * from "./schema/announcements";

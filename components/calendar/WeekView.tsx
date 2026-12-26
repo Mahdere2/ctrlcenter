@@ -1,68 +1,112 @@
 "use client";
 
+import { useId, useState } from "react";
 import { formatDay, weekOf } from "@/lib/calendar-page";
-import { DayForecast, EntryRow, MoonMark, shownOnly, sunTimes, useCalendar } from "./parts";
+import { buttonClasses } from "@/lib/buttons";
+import { DayForecast, EntryRow, MoonMark, TodayAbove, shownOnly, useCalendar, useHeaderEntries, useSunTimes } from "./parts";
 
-// The week (#839): its seven days side by side on a wide screen, one under
-// another on a narrow one. Each has all that's on it, its forecast where
-// the forecast reaches, the moon at its quarters and the sun's times.
+// The week (#839): its seven days side by side on a wide screen and a
+// tablet on its side, one under another on a narrower one. Each has all
+// that's on it, its forecast where the forecast reaches, the moon at its
+// quarters and the sun's times. One under another, this week starts from
+// today, with its earlier days behind a button, and what the page's header
+// lists isn't listed again under it (#1150).
 export default function WeekView({ day }: { day: string }) {
-  const { data, byDay, today, hiding } = useCalendar();
+  const { byDay, today, hiding } = useCalendar();
+  const header = useHeaderEntries();
+  const timesOn = useSunTimes();
+  const listId = useId();
+  const [earlier, setEarlier] = useState(false);
+  const week = weekOf(day);
+  const zone = week.map((d) => timesOn(d)?.zone).find(Boolean);
+  const behind = week.includes(today) ? week.filter((d) => d < today) : [];
   return (
-    <ol className="grid gap-3 xl:grid-cols-7">
-      {weekOf(day).map((d) => {
-        const entries = byDay.get(d) ?? [];
-        const isToday = d === today;
-        const times = sunTimes(data, d);
-        return (
-          <li key={d} aria-current={isToday ? "date" : undefined} className="glass-card flex min-w-0 flex-col gap-2 p-3 xl:min-h-[18rem]" suppressHydrationWarning>
-            <div className="flex items-center justify-between gap-2 px-2">
-              <h3 data-day-heading={d} tabIndex={-1} className="flex items-center gap-2 text-sm font-semibold" suppressHydrationWarning>
-                <span className="text-ink-60">{formatDay(d, { weekday: "short" })}</span>{" "}
-                <span
-                  suppressHydrationWarning
-                  className={`flex h-8 min-w-8 items-center justify-center rounded-full px-1 text-base tabular-nums ${
-                    isToday ? "bg-[color:var(--accent-from)] text-[color:var(--accent-fg)]" : ""
-                  }`}
-                >
-                  {Number(d.slice(8))}
+    <div className="flex flex-col gap-3">
+      {behind.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={earlier}
+          aria-controls={listId}
+          onClick={() => setEarlier((v) => !v)}
+          className={`${buttonClasses("ghost", "md", { onPage: true })} self-start lg:hidden`}
+        >
+          Earlier this week
+        </button>
+      )}
+      <ol id={listId} className="grid grid-cols-1 gap-3 lg:grid-cols-7 lg:gap-2 xl:gap-3">
+        {week.map((d) => {
+          const entries = byDay.get(d) ?? [];
+          const isToday = d === today;
+          const times = timesOn(d);
+          const folded = !earlier && behind.includes(d);
+          const above = isToday ? header : [];
+          return (
+            <li
+              key={d}
+              aria-current={isToday ? "date" : undefined}
+              className={`glass-card flex min-w-0 flex-col gap-2 p-3 lg:min-h-[18rem] lg:p-2 xl:p-3 ${
+                folded ? "max-lg:hidden" : "sm:max-lg:grid sm:max-lg:grid-cols-[14rem_minmax(0,1fr)] sm:max-lg:grid-rows-[auto_1fr] sm:max-lg:gap-x-6"
+              }`}
+              suppressHydrationWarning
+            >
+              <div className="flex items-center justify-between gap-x-2 px-2 lg:max-xl:flex-col lg:max-xl:items-start lg:max-xl:px-1">
+                <h3 data-day-heading={d} tabIndex={-1} className="flex items-center gap-2 text-sm font-semibold" suppressHydrationWarning>
+                  <span aria-hidden className="text-ink-60">
+                    {formatDay(d, { weekday: "short" })}
+                  </span>
+                  <span
+                    aria-hidden
+                    suppressHydrationWarning
+                    className={`flex h-8 min-w-8 items-center justify-center rounded-full px-1 text-base tabular-nums ${
+                      isToday ? "bg-[color:var(--accent-from)] text-[color:var(--accent-fg)]" : ""
+                    }`}
+                  >
+                    {Number(d.slice(8))}
+                  </span>
+                  <span className="sr-only">
+                    {isToday ? "Today, " : ""}
+                    {formatDay(d)}
+                  </span>
+                </h3>
+                <span className="flex min-w-0 items-center gap-2 text-xs lg:max-xl:h-5">
+                  <MoonMark day={d} />
+                  {/* The low, too, where a day has the page's width. */}
+                  <DayForecast day={d} low className="lg:hidden" />
+                  <DayForecast day={d} className="max-lg:hidden" />
                 </span>
-                <span className="sr-only">
-                  {" "}
-                  {formatDay(d, { month: "long" })}
-                  {isToday ? ", today" : ""}
-                </span>
-              </h3>
-              <span className="flex min-w-0 items-center gap-2 text-xs">
-                <MoonMark day={d} />
-                {/* The low, too, where a day has the page's width. */}
-                <DayForecast day={d} low className="xl:hidden" />
-                <DayForecast day={d} className="max-xl:hidden" />
-              </span>
-            </div>
-            {entries.length > 0 ? (
-              <ul className="flex flex-1 flex-col">
-                {entries.map((e) => (
-                  <li key={e.id}>
-                    <EntryRow entry={e} day={d} narrow />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="flex-1 px-2 text-sm text-ink-55">Nothing on{shownOnly(hiding)}.</p>
-            )}
-            {/* Said in full: "Sun 7:10 AM" under a day reads as Sunday. */}
-            {times && (
-              <p className="flex flex-wrap gap-x-2 px-2 text-xs tabular-nums text-ink-55">
-                <span className="whitespace-nowrap">Sunrise {times.rise}</span>
-                <span className="whitespace-nowrap">
-                  <span className="sr-only">, </span>Sunset {times.set}
-                </span>
-              </p>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+              </div>
+              <div className="min-w-0 flex-1 sm:max-lg:row-span-2">
+                {isToday && <TodayAbove rest={entries.length - above.length} className="px-2 pt-1 lg:hidden" />}
+                {entries.length > 0 ? (
+                  <ul className="flex flex-col">
+                    {entries.map((e) => (
+                      <li key={e.id} className={above.includes(e) ? "max-lg:hidden" : undefined}>
+                        <EntryRow entry={e} day={d} narrow />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="px-2 py-1 text-sm text-ink-55 lg:max-xl:px-1">Nothing on{shownOnly(hiding)}.</p>
+                )}
+              </div>
+              {/* Said in full: "Sun 7:10 AM" under a day reads as Sunday. */}
+              {times && (
+                <p className="flex flex-wrap gap-x-2 self-start px-2 text-xs even-figures text-ink-55 lg:max-xl:px-1">
+                  <span className="whitespace-nowrap">Sunrise {times.rise}</span>
+                  <span className="whitespace-nowrap">
+                    <span className="sr-only">, </span>Sunset {times.set}
+                  </span>
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {zone && (
+        <p className="on-page text-xs text-ink-60" suppressHydrationWarning>
+          Sunrise and sunset are in {zone} time.
+        </p>
+      )}
+    </div>
   );
 }

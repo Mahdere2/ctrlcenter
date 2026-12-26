@@ -573,15 +573,30 @@ function jellyfin(bare, params, now) {
 
 // A poster: a small PNG shading from one colour to a darker one, from the
 // item's id, so each looks its own. A story's picture (#841) is a wider
-// one, shading from light to its colour.
-function png(id, [w, h] = [52, 78]) {
+// one in its colour: a sky, a low sun and two lines of hills (#1147), so a
+// page that sets it large, or crops it, shows what it does to a picture.
+// `n` moves the sun and the hills, so no two are the same.
+function png(id, [w, h] = [52, 78], n = 0) {
   const [r, g, b] = [parseInt(id.slice(0, 2), 16), parseInt(id.slice(2, 4), 16), parseInt(id.slice(4, 6), 16)];
   const poster = w === 52;
-  const shade = (c, y) => (poster ? Math.round(c * (1 - (0.6 * y) / h)) : Math.round(255 - (255 - c) * (0.45 + (0.55 * y) / h)));
+  const shade = (c, y) => Math.round(c * (1 - (0.6 * y) / h));
+  const sun = [w * (0.25 + 0.1 * n), h * 0.36, h * 0.11];
+  const ridge = (x, at, swell, phase) => h * (at + swell * Math.sin((x / w) * Math.PI * 2 + phase + n));
+  // How far a colour is taken toward white (above 0) or black (below).
+  const tone = (c, t) => Math.round(t >= 0 ? c + (255 - c) * t : c * (1 + t));
+  const scene = (x, y) => {
+    if (y > ridge(x, 0.78, 0.05, 2)) return -0.45;
+    if (y > ridge(x, 0.62, 0.07, 0)) return -0.2;
+    if (Math.hypot(x - sun[0], y - sun[1]) < sun[2]) return 0.85;
+    return 0.6 - (0.5 * y) / h;
+  };
   const raw = Buffer.concat(
     Array.from({ length: h }, (_, y) => {
       const row = Buffer.alloc(1 + w * 3);
-      for (let x = 0; x < w; x++) row.set([shade(r, y), shade(g, y), shade(b, y)], 1 + x * 3);
+      for (let x = 0; x < w; x++) {
+        const t = poster ? 0 : scene(x, y);
+        row.set(poster ? [shade(r, y), shade(g, y), shade(b, y)] : [tone(r, t), tone(g, t), tone(b, t)], 1 + x * 3);
+      }
       return row;
     })
   );
@@ -2196,7 +2211,8 @@ export function unraidRoot(actions = actionState(), now = Date.now()) {
         kilobytes: { free: unraidSum("fsFree"), used: unraidSum("fsUsed"), total: unraidSum("fsSize") },
         disks: { free: String(28 - UNRAID_DATA.length), used: String(UNRAID_DATA.length), total: "28" },
       },
-      parityCheckStatus: { status: "RUNNING", progress: 63, date: iso(now - 9.2 * HOUR), duration: Math.round(9.2 * 3600), speed: "187" },
+      // 63% of 18 TB at 187 MB/s takes 16.8 hours.
+      parityCheckStatus: { status: "RUNNING", progress: 63, date: iso(now - 16.8 * HOUR), duration: Math.round(16.8 * 3600), speed: "187" },
       parities: UNRAID_PARITIES,
       disks: UNRAID_DATA,
       caches: UNRAID_CACHES,
@@ -2618,7 +2634,9 @@ function household(req, res, bare, now, zone) {
   const picture = /^\/pictures\/(\d)\.png$/.exec(bare);
   if (picture && PICTURE_COLOURS[picture[1]]) {
     res.writeHead(200, { "content-type": "image/png" });
-    return res.end(png(PICTURE_COLOURS[picture[1]], [240, 160]));
+    // The first is a thumbnail, as many feeds have for a picture; the rest
+    // are a size a page can set large.
+    return res.end(png(PICTURE_COLOURS[picture[1]], picture[1] === "0" ? [720, 480] : picture[1] === "4" ? [200, 134] : [640, 420], Number(picture[1])));
   }
   if (bare === "/releases.xml") {
     res.writeHead(200, { "content-type": "application/atom+xml; charset=utf-8" });

@@ -108,6 +108,23 @@ describe("POST /api/config/import", () => {
     expect(apps.find((a) => a.name === "Kuma codes")?.expectStatus).toBe("200-299");
   });
 
+  // #775: each push check gets an address its job has to be given, so the
+  // answer says which, but for a paused one, which waits for no job.
+  it("gives each push check an address, and says which ones wait for their jobs", async () => {
+    const job = (name: string, monitor: boolean) => ({ name, url: "", group: "Jobs", onBoards: false, check: { monitor, checkType: "push", interval: 1440 } });
+    const res = await add({ apps: [job("Photo backup", true), job("Old backup", false)] }, admin);
+    const { pushes } = (await res.json()) as { pushes: { id: string; name: string }[] };
+    expect(pushes.map((x) => x.name)).toEqual(["Photo backup"]);
+    const { readConfigInternal } = await import("@/lib/config");
+    const { apps } = await readConfigInternal();
+    expect(apps.find((x) => x.id === pushes[0].id)).toMatchObject({ url: "", checkType: "push", interval: 1440, onBoards: false });
+    expect(apps.find((x) => x.name === "Old backup")!.pushToken).toMatch(/^[\w-]{20,}$/);
+    // One that waits for no job still needs an address of its own.
+    const bare = await add({ apps: [{ name: "Bare", url: "", group: "", check: { monitor: true, checkType: "http" } }] }, admin);
+    expect(bare.status).toBe(400);
+    expect((await bare.json()).error).toMatch(/It needs a URL/);
+  });
+
   it("asks for a recent confirmation before adding an integration, and keeps its key", async () => {
     const p = (await (await read(admin)).json()) as ImportPreview;
     await staleSession(admin);
@@ -248,6 +265,50 @@ describe("POST /api/config/import", () => {
     ];
     expect(await (await add({ apps }, admin)).json()).toMatchObject({ cards: 0 });
     expect((await readConfigInternal()).boards[0].layout.sections).toEqual(before);
+  });
+
+  // #1136: 7 of a Homepage's 10 apps came into groups with no card on the
+  // home page, and nothing said so.
+  it("says which apps no card on the home page shows, and their groups", async () => {
+    const { readConfigInternal } = await import("@/lib/config");
+    const { mutate } = await import("@/lib/config/store");
+    const app = (name: string, group: string, more = {}) => ({
+      name,
+      url: `https://${name.toLowerCase()}.lan`,
+      icon: "",
+      group,
+      check: { monitor: false, checkType: "http" },
+      ...more,
+    });
+    const kept = (await readConfigInternal()).boards[0].layout.sections;
+    // One card, for one group.
+    await mutate((c) => {
+      c.groups.push({ id: "shown", name: "Shown" });
+      c.widgets.push({ id: "shown-card", type: "apps", title: "Shown", filter: { group: "shown", tag: "", private: "any" } } as (typeof c.widgets)[number]);
+      c.boards[0].layout.sections = [{ widget: "shown-card" }];
+    });
+    const apps = [
+      app("Seen", "Shown"),
+      app("Unseen1", "Away"),
+      app("Unseen2", "away"),
+      app("Loose", ""),
+      // On no board at all, so no card is missing for it.
+      app("Checked", "Elsewhere", { onBoards: false }),
+    ];
+    expect((await (await add({ apps }, admin)).json()).offHome).toEqual({ apps: 3, groups: ["Away", ""] });
+    // A card for every group shows them all.
+    await mutate((c) => {
+      c.widgets.push({ id: "all-card", type: "apps", title: "", filter: { group: "", tag: "", private: "any" } } as (typeof c.widgets)[number]);
+      c.boards[0].layout.sections.push({ widget: "all-card" });
+    });
+    expect(await (await add({ apps: [app("Later", "Away")] }, admin)).json()).not.toHaveProperty("offHome");
+    await mutate((c) => {
+      c.boards[0].layout.sections = kept;
+      c.widgets = c.widgets.filter((w) => w.id !== "shown-card" && w.id !== "all-card");
+      const names = new Set(["Seen", "Unseen1", "Unseen2", "Loose", "Checked", "Later"]);
+      c.apps = c.apps.filter((a) => !names.has(a.name));
+      c.groups = c.groups.filter((g) => !["Shown", "Away", "Elsewhere"].includes(g.name));
+    });
   });
 
   it("adds the file's groups at the end with no all-groups card, and refuses to guess between two", async () => {

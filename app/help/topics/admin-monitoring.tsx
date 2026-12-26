@@ -69,13 +69,24 @@ export function Checks() {
             <strong>Push (heartbeat).</strong> For cron jobs and backups:
             the app gets a secret URL that your job calls each time it runs
             (<code>curl -fsS</code> is enough), and it counts as down when a
-            run is missed. Set its interval to how often the job runs, up to
-            a week: 1440 minutes for a nightly backup. A new
+            run is missed. Say how often the job runs, up to a week. A job
+            that failed can say so by adding <code>?status=down</code>, as
+            one written for Uptime Kuma may already. It needs no URL:
+            without one, no Applications card shows it, and an alert about
+            it opens its page here instead, once <strong>Site address</strong>{" "}
+            is set under General. A new
             one is <em>Waiting for its first check</em> until its job first
-            calls, and down if a whole interval passes without it. A down
-            one says why: <strong>No ping yet</strong> when none has come
-            since CtrlCenter started, <strong>Ping overdue</strong> when the
-            last one is older than its interval and a minute.
+            calls, and down if a whole interval, an hour at least, passes
+            without it. A down one stays down until its job calls, and
+            says why: <strong>No ping yet</strong> when none has come,{" "}
+            <strong>Ping overdue</strong> when the last one is older than
+            its interval and a minute,{" "}
+            <strong>Its job said it failed</strong> until its next call. A
+            run that was due while CtrlCenter was off isn&apos;t counted as
+            missed: its job has a whole interval more from when CtrlCenter is
+            back, twice in a row at most. Monitors
+            and the app&apos;s own editor say when its last ping came and
+            when the next is due, to admins alone.
           </li>
           <li>
             <strong>TLS certificate.</strong> Reads the site&apos;s
@@ -93,6 +104,13 @@ export function Checks() {
           days.
         </P>
         <P>
+          Change what an app&apos;s check asks (its kind, address, port, or
+          what it looks for) and its history marks it. The old results stay,
+          the charts draw a line where it changed, and the uptime and the
+          average response time count from there. Under them it says{" "}
+          <em>check changed</em> and when.
+        </P>
+        <P>
           Every app is checked on the interval set in{" "}
           <strong>Admin → Monitors</strong>, which also lists every
           app&apos;s check in one table: how it is checked, what counts as
@@ -106,10 +124,53 @@ export function Checks() {
           <strong>Confirmations before down</strong>, on{" "}
           <strong>Admin → Alerts</strong>, counts whole checks: Retries 2 makes
           each check try three times, and Confirmations 2 needs two such checks
-          in a row, so six failed tries before an alert fires.
+          in a row, so six failed tries before an alert fires. Both places
+          say how long an app can be down before you hear, as they&apos;re set.
           Switch off <strong>Monitor this app</strong> for anything that
           doesn&apos;t need watching; its history is kept for when it&apos;s
           back on.
+        </P>
+      </Part>
+      <Part title="How status shows">
+        <P>
+          An app&apos;s tile has a dot in its corner. <em>App status</em>, on{" "}
+          <strong>Admin → Site look</strong>, changes that on every board:
+        </P>
+        <ul className={LIST_CLASS}>
+          <li>
+            <strong>Border.</strong> The tile&apos;s own border takes the
+            color, so it needs no room for a dot.
+          </li>
+          <li>
+            <strong>Ring.</strong> A ring around the app&apos;s icon.
+          </li>
+          <li>
+            <strong>Pill.</strong> The word on the tile&apos;s top edge:{" "}
+            <em>Up</em>, <em>Down</em>, <em>Needs a look</em> (a certificate
+            about to expire, say) or <em>Maintenance</em>.
+          </li>
+          <li>
+            <strong>Bar.</strong> A bar along the tile&apos;s left edge.
+          </li>
+          <li>
+            <strong>Glow.</strong> A glow around the tile.
+          </li>
+        </ul>
+        <P>
+          With any of them, an app that isn&apos;t simply up has that word on
+          its tile, and all but the pill are heavier when it&apos;s down, so
+          you never have to go by the color. Point at a tile to read what the
+          check got. A card with one line on how everything is takes the
+          border, the bar or the glow; a card that lists your apps takes the
+          pill or the bar. Otherwise they keep their dots, as the header card
+          does. A kiosk&apos;s ambient view has marks of its own.
+        </P>
+        <P>
+          The <A href="/status">Status page</A> has a choice of its own, the
+          dot, the pill or the bar, and stays on the dot whatever the boards
+          have. No theme changes either. The colors are the theme&apos;s: in
+          the theme builder, <em>Color-blind safe</em>, under Colors, sets
+          four easier to tell apart with any kind of color vision.
         </P>
       </Part>
       <Part title="Checks and your DNS">
@@ -130,8 +191,9 @@ export function Checks() {
           container.
         </P>
         <P>
-          A check that gets no answer says why, on the status page, in the
-          outage log, in its alert and under Admin → Monitors.{" "}
+          A check that gets no answer, or an HTTP error, says why to an admin, on the status page,
+          in the outage log and under Admin → Monitors, and in its alert.
+          Everyone else reads it in plain words, such as &ldquo;Unreachable&rdquo;.{" "}
           <strong>Name not found</strong> or{" "}
           <strong>DNS server didn&apos;t answer</strong> is the case above.{" "}
           <strong>Connection refused</strong> means nothing listens on that
@@ -225,10 +287,12 @@ export function Integrations() {
           (or Ctrl/⌘+S) or <strong>Close</strong>, and closing the tab
           before then asks first. A stored key or password is never shown
           again: leave the field blank to keep it, or type to replace it. A
-          new one is tried against the service as it&apos;s saved. One the
-          service turns down isn&apos;t saved: the one before stays in use,
-          and the form says so, with <strong>Put back the key before</strong>{" "}
-          and <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
+          new one is tried against the service as it&apos;s saved, and so is
+          a new username or address. One the service turns down, or an
+          address it doesn&apos;t answer at, isn&apos;t saved: the one before
+          stays in use, and the form says so, with{" "}
+          <strong>Put back the key before</strong> and{" "}
+          <strong>Save it anyway</strong>. <strong>Problems</strong>{" "}
           narrows the cards to the red and amber ones, under a heading
           that says how many of how many with <strong>Show all</strong>;
           it stays in the page&apos;s address, so a reload keeps it. The cards start
@@ -327,8 +391,9 @@ export function Integrations() {
           pending&rdquo;) for Sonarr and Radarr; and every torrent for
           qBittorrent.
           If a service stops
-          answering, its page keeps showing the last data it had and says
-          how old it is, and its card says why and when it was read
+          answering, its page keeps showing the last data it had, from when
+          it was last open, and says how old it is. Its card says why, and
+          when it was read
           (&ldquo;Can&rsquo;t reach · last reading 12m ago&rdquo;).
         </P>
       </Part>
@@ -448,7 +513,10 @@ export function Integrations() {
           just what CtrlCenter reads: Array, Vars (the parity check&apos;s
           errors), Docker, VMs, Notifications and Info. A part the key
           can&apos;t read, Docker while it&apos;s off, or the VMs while the
-          VM Manager is, is left out, and the page says so.
+          VM Manager is, is left out, and the page says so. When that&apos;s
+          the disks, the parity check&apos;s errors or the notifications,
+          the card and the page are worth a look, in amber, as a problem
+          there would go unseen.
         </P>
         <P>
           Its card shows how full the array is, and turns red, saying why,
@@ -457,7 +525,8 @@ export function Integrations() {
           raises an alert you haven&apos;t read; a warning you haven&apos;t
           read is worth a look. Archive a notification in Unraid once
           it&apos;s dealt with, and the card lets it go. A server with no
-          array set up yet isn&apos;t red. The deck&apos;s{" "}
+          array set up yet isn&apos;t red. A VM that crashed is raised at
+          the top of the page alone, as the card doesn&apos;t read the VMs. The deck&apos;s{" "}
           <strong>Storage</strong> and <strong>Containers</strong> totals
           count its free space and its containers.
         </P>
@@ -596,7 +665,7 @@ export function Integrations() {
           couldn&apos;t be unloaded (it&apos;s still running until Home
           Assistant restarts), safe mode, and repairs, notifications or
           integrations it couldn&apos;t read are worth a look. Entities unavailable, low batteries and
-          updates waiting are shown and counted but don&apos;t colour the
+          updates waiting are shown and counted but don&apos;t color the
           card, since most homes have a few of each all the time; the
           alerts can tell you of an entity that stays unavailable. Visitors
           see counts alone, of what needs fixing, and nothing of what&apos;s
@@ -676,6 +745,11 @@ export function Integrations() {
             chosen, it takes them all.
           </li>
         </ol>
+        <P>
+          Each of its rows can also go on a board, as a card, for the same
+          people: see{" "}
+          <A href="/help/boards#the-media-page-s-cards">The Media page&apos;s cards</A>.
+        </P>
         <P>
           It only reads: there&apos;s nothing on it to press, and it shows
           no file paths, users, or server&apos;s name or address. Its
@@ -890,7 +964,10 @@ export function Alerts() {
           alerts it skipped and the reason, such as switched off, not one of
           the events it sends, or narrowed to other apps. A test or a
           sample is listed too. Its row in the list says how its last
-          delivery went. The last 20 deliveries and the last 10 skips are
+          delivery went, and what stopped it when it failed: a name that
+          can&apos;t be found, or a port web requests refuse, such as 25 or
+          6000. For a refused port, enter the channel&apos;s URL again with
+          another one. The last 20 deliveries and the last 10 skips are
           kept, across restarts.
         </P>
         <P>
@@ -900,8 +977,8 @@ export function Alerts() {
           send, such as a chat ID. Alerts carries a count of them in the
           sidebar. One whose alert failed stays there until a delivery gets
           through: once it&apos;s fixed, <strong>Send test</strong> clears
-          it, and a test that gets through sends what was waiting for the
-          channel within a minute.
+          it, and what the channel missed in the last day goes out within a
+          minute.
         </P>
       </Part>
       <Part title="Quiet hours">
@@ -940,17 +1017,19 @@ export function Alerts() {
           An alert a channel can&apos;t take, say while the internet
           connection is down along with the app it&apos;s about, isn&apos;t
           lost: it is tried again at the status-check interval (Admin →
-          Monitors, 5 minutes by default) for up to an hour, then dropped with
-          a line in the log. A channel&apos;s alerts go out in the order they
-          happened, so a down alert is never overtaken by its recovery, and
-          when the app is back before its down alert got through, the
-          channel gets one note instead: &ldquo;Plex was down from 10:02 AM
-          to 10:07 AM&rdquo;. Inbound webhook events and security notices
-          are tried again the same way. A refusal that waiting won&apos;t
-          fix, such as a wrong address or a rejected token, isn&apos;t tried
-          again, and neither is an Apprise server&apos;s answer that some of
-          its services already have the message. What is waiting survives a
-          restart.
+          Monitors, 5 minutes by default) for up to an hour. One it still
+          couldn&apos;t take is kept for a day, and so is one it refused, as
+          with a wrong address or a rejected token: the last 20 go out once a
+          test, or any other alert, gets through, unless they&apos;re no
+          longer so, such as a warning that has cleared. One the channel keeps
+          turning down while it takes others is dropped. A channel&apos;s
+          alerts go out in the order they happened, so a down alert is never
+          overtaken by its recovery, and when the app is back before its down
+          alert got through, the channel gets one note instead: &ldquo;Plex
+          was down from 10:02 AM to 10:07 AM&rdquo;. Inbound webhook events and security notices
+          are tried again the same way. An Apprise server&apos;s answer that
+          some of its services already have the message ends it. What is
+          waiting survives a restart.
         </P>
       </Part>
       <Part title="Members' notifications">
@@ -993,7 +1072,7 @@ export function Alerts() {
           tries, one a minute and five a day), and it stays off until they
           turn it on. Their quiet hours are their own, by their own time
           zone: their email waits and comes as one when the window ends,
-          while the bell counts as it happens. An email that fails is tried
+          while the count in the app goes up as it happens. An email that fails is tried
           again for an hour, as an alert is.
         </P>
       </Part>
@@ -1234,7 +1313,7 @@ export function InboundWebhooks() {
           Apprise passes Markdown to ntfy and Gotify as plain text unless
           their URL asks for it: add <code>?format=markdown</code> to it in
           Apprise. On a Discord URL the same switch turns the message into
-          an embed, its edge coloured by the event — blue for a grab, green
+          an embed, its edge colored by the event — blue for a grab, green
           for an import, yellow for a warning, red for a failure. Should
           the Apprise server refuse the poster (attachments turned off, or
           the image out of reach), the event goes again without it. A

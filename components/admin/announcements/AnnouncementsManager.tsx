@@ -52,7 +52,7 @@ export default function AnnouncementsManager({ initialEdit, initialAdd }: { init
   // The zone the form's times are in, and the rows': the admin's own, as
   // chosen in Preferences, else this browser's (#747). Where it isn't the
   // site's, the rows name it.
-  const { timezone: zone, zoneTag: tag } = useLocalePrefs();
+  const { timezone: zone, zoneTag: tag, timeFormat } = useLocalePrefs();
 
   const withList = (change: (list: StatusAnnouncement[]) => StatusAnnouncement[]) => (s: Settings): Settings => ({
     ...s,
@@ -211,7 +211,7 @@ export default function AnnouncementsManager({ initialEdit, initialAdd }: { init
         label={isNew ? "New announcement" : `Edit ${name}`}
         icon={<Glyph>{STATUS_ANNOUNCEMENT_KIND_META[a.kind].label.slice(0, 1)}</Glyph>}
         title={isNew ? a.title.trim() || "New announcement" : name}
-        statusLine={isNew ? "On the status page once it is added" : `${STATUS_STATE_LABELS[when]} · ${announcementLine(a, { state: when, timeZone: zone, tag })}`}
+        statusLine={isNew ? "On the status page once it is added" : `${STATUS_STATE_LABELS[when]} · ${announcementLine(a, { state: when, timeZone: zone, tag, timeFormat })}`}
         noun="announcement"
         deleteLabel="Remove"
         onDelete={isNew ? undefined : () => void remove(a)}
@@ -313,7 +313,7 @@ export default function AnnouncementsManager({ initialEdit, initialAdd }: { init
             What visitors are told
           </h2>
           <p className="mt-0.5 text-xs text-ink-50">
-            The banner runs across every page. Announcements and maintenance windows are posted on the status page, with or without the status checks.
+            The banner runs across every page. Announcements and maintenance windows are posted on the status page, with or without the status checks, and are on the calendar page and your calendar cards.
           </p>
         </div>
         <button type="button" onClick={(e) => open({ kind: "new" }, e.currentTarget)} className={buttonClasses("primary", "sm")}>
@@ -352,7 +352,7 @@ export default function AnnouncementsManager({ initialEdit, initialAdd }: { init
             key={a.id}
             id={a.id}
             name={name}
-            line={announcementLine(a, { state: when, timeZone: zone, tag })}
+            line={announcementLine(a, { state: when, timeZone: zone, tag, timeFormat })}
             warn={windowProblem(a) !== null}
             muted={when === "expired"}
             flash={editor.flashId === a.id}

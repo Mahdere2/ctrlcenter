@@ -35,8 +35,15 @@ export const controlClasses =
 export const fieldLabelClasses = "text-[13px] font-medium text-ink-60";
 
 // The muted explainer under a control or at the end of a card.
-export function Hint({ children }: { children: ReactNode }) {
-  return <p className="text-xs text-ink-40">{children}</p>;
+//
+// A link in one has words right beside it, so its focus ring keeps close: at
+// the usual distance it ran over the next word's first letter (#1144).
+export function Hint({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p id={id} className="text-xs text-ink-40 [&_a]:rounded-xs [&_a]:focus-visible:outline-offset-0">
+      {children}
+    </p>
+  );
 }
 
 // What a field with a limit says once it's reached (#916, #928, #940): it
@@ -55,6 +62,15 @@ export function MaxLengthNote({ id, value, max }: { id?: string; value: unknown;
   );
 }
 
+// What describes a field, by id: its hint, its error, its note.
+const describedBy = (...ids: (string | false | null | undefined)[]) =>
+  ids.filter(Boolean).join(" ") || undefined;
+
+// A field's hint sits beside its label, not in it, laid out as if it were
+// (`contents`), and describes the field: in the label it was part of the
+// field's name, so a screen reader read all of it out as what the field is
+// called (#1144).
+//
 // `ref` reaches the input (React 19 passes it as a prop), for a form that
 // decides where focus starts.
 export function TextField({
@@ -68,25 +84,14 @@ export function TextField({
 } & InputHTMLAttributes<HTMLInputElement>) {
   const noteId = useId();
   const hintId = useId();
-  if (props.maxLength === undefined) {
-    return (
-      <label className="flex flex-col gap-1.5 text-sm">
-        <span className={fieldLabelClasses}>{label}</span>
-        <input {...props} className={controlClasses} />
-        {hint && <span className="text-xs text-ink-40">{hint}</span>}
-      </label>
-    );
-  }
-  // With a limit, its note sits beside the label, not in it, laid out as
-  // if it were (`contents`), and describes the field; so does its hint,
-  // which often says the limit (#1173).
+  const limited = props.maxLength !== undefined;
   return (
     <div className="flex flex-col gap-1.5 text-sm">
       <label className="contents">
         <span className={fieldLabelClasses}>{label}</span>
         <input
           {...props}
-          aria-describedby={[props["aria-describedby"], hint ? hintId : null, noteId].filter(Boolean).join(" ")}
+          aria-describedby={describedBy(props["aria-describedby"], hint ? hintId : null, limited && noteId)}
           className={controlClasses}
         />
       </label>
@@ -95,7 +100,7 @@ export function TextField({
           {hint}
         </span>
       )}
-      <MaxLengthNote id={noteId} value={props.value} max={props.maxLength} />
+      {limited && <MaxLengthNote id={noteId} value={props.value} max={props.maxLength} />}
     </div>
   );
 }
@@ -108,33 +113,41 @@ export function SelectField({
   label: string;
   hint?: ReactNode;
 } & SelectHTMLAttributes<HTMLSelectElement>) {
+  const hintId = useId();
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className={fieldLabelClasses}>{label}</span>
-      {/* The native dropdown arrow differs per OS and disappears into the
-          dark surface; draw our own chevron so every select matches. */}
-      <span className="relative">
-        <select
-          {...props}
-          className={`${controlClasses} w-full appearance-none pr-9`}
-        />
-        <svg
-          aria-hidden
-          viewBox="0 0 16 16"
-          fill="none"
-          className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-ink-40"
-        >
-          <path
-            d="M4 6l4 4 4-4"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label className="contents">
+        <span className={fieldLabelClasses}>{label}</span>
+        {/* The native dropdown arrow differs per OS and disappears into the
+            dark surface; draw our own chevron so every select matches. */}
+        <span className="relative">
+          <select
+            {...props}
+            aria-describedby={describedBy(props["aria-describedby"], hint ? hintId : null)}
+            className={`${controlClasses} w-full appearance-none pr-8 md:not-pointer-coarse:pr-9`}
           />
-        </svg>
-      </span>
-      {hint && <span className="text-xs text-ink-40">{hint}</span>}
-    </label>
+          <svg
+            aria-hidden
+            viewBox="0 0 16 16"
+            fill="none"
+            className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-ink-40"
+          >
+            <path
+              d="M4 6l4 4 4-4"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      </label>
+      {hint && (
+        <span id={hintId} className="text-xs text-ink-40">
+          {hint}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -149,17 +162,25 @@ export function TextArea({
   /** Monospace at code size — for markdown/source editors. */
   mono?: boolean;
 } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const hintId = useId();
   return (
-    <label className="flex flex-col gap-1.5 text-sm">
-      <span className={fieldLabelClasses}>{label}</span>
-      <textarea
-        {...props}
-        className={`${controlClasses} leading-relaxed ${
-          mono ? "font-mono text-xs" : "text-sm"
-        }`}
-      />
-      {hint && <span className="text-xs text-ink-40">{hint}</span>}
-    </label>
+    <div className="flex flex-col gap-1.5 text-sm">
+      <label className="contents">
+        <span className={fieldLabelClasses}>{label}</span>
+        <textarea
+          {...props}
+          aria-describedby={describedBy(props["aria-describedby"], hint ? hintId : null)}
+          className={`${controlClasses} leading-relaxed ${
+            mono ? "font-mono text-xs" : "text-sm"
+          }`}
+        />
+      </label>
+      {hint && (
+        <span id={hintId} className="text-xs text-ink-40">
+          {hint}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -225,6 +246,13 @@ function settle(n: number, { min, max, decimal, positive }: NumberSpec): number 
   return v;
 }
 
+// What leaving the field made of a number it doesn't take: 90 minutes, said
+// to be too many as it was typed, was 60 without a word (#1144's try-out).
+function settledMessage(n: number, settled: number, { min, max }: NumberSpec): string {
+  const why = max !== undefined && n > max ? "the most it takes" : min !== undefined && n < min ? "the least it takes" : "as it takes whole numbers";
+  return `Set to ${settled}, ${why}.`;
+}
+
 function useNumberInput(props: NumberProps) {
   const {
     value,
@@ -254,9 +282,14 @@ function useNumberInput(props: NumberProps) {
   // when the value changes under it (a city search sets the coordinates), the
   // text is dropped for the new value.
   const [draft, setDraft] = useState<{ text: string; value: number | null } | null>(null);
+  // And what was made of it on leaving, while that's still its value.
+  const [settled, setSettled] = useState<{ text: string; value: number } | null>(null);
   const typing = draft !== null && draft.value === value;
   const text = typing ? draft.text : value === null ? "" : String(value);
-  const typed = typing ? readNumber(draft.text) : null;
+  // The stored value too: one the field no longer takes, as when a push
+  // check's interval of days meets another kind of check, is marked where it
+  // is (#1144).
+  const typed = typing ? readNumber(draft.text) : value;
   const error =
     typed !== null && (Number.isNaN(typed) || !accepts(typed, spec)) ? rangeMessage(spec) : null;
 
@@ -264,6 +297,7 @@ function useNumberInput(props: NumberProps) {
     if (announcementTimer.current !== null) window.clearTimeout(announcementTimer.current);
     announcementTimer.current = null;
     setAnnouncement(null);
+    setSettled(null);
     const n = readNumber(raw);
     if (n === null && optional) {
       setDraft({ text: raw, value: null });
@@ -285,8 +319,9 @@ function useNumberInput(props: NumberProps) {
   const commit = () => {
     if (typing) {
       const n = readNumber(draft.text);
-      const settled = n === null || Number.isNaN(n) ? null : settle(n, spec);
-      if (settled !== null && settled !== value) emit(settled);
+      const taken = n === null || Number.isNaN(n) ? null : settle(n, spec);
+      if (taken !== null && taken !== value) emit(taken);
+      if (n !== null && taken !== null && taken !== n) setSettled({ text: settledMessage(n, taken, spec), value: taken });
     }
     setDraft(null);
   };
@@ -305,11 +340,9 @@ function useNumberInput(props: NumberProps) {
     },
     "aria-invalid": error ? true : undefined,
   };
-  return { id, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement: clampOnInput ? (announcement?.value === value ? announcement.text : "") : undefined, input };
+  const note = !error && settled !== null && settled.value === value ? settled.text : null;
+  return { id, note, errorId: `${id}-error`, hintId: `${id}-hint`, error, announcement: clampOnInput ? (announcement?.value === value ? announcement.text : "") : undefined, input };
 }
-
-const describedBy = (...ids: (string | false | null | undefined)[]) =>
-  ids.filter(Boolean).join(" ") || undefined;
 
 // Stacked (label above) number field, for grid layouts beside text fields.
 export function NumberField({
@@ -322,7 +355,7 @@ export function NumberField({
   hint?: ReactNode;
   placeholder?: string;
 }) {
-  const { id, errorId, hintId, error, announcement, input } = useNumberInput(props);
+  const { id, note, errorId, hintId, error, announcement, input } = useNumberInput(props);
   return (
     <div className="flex flex-col gap-1.5 text-sm">
       <label htmlFor={id} className={fieldLabelClasses}>
@@ -337,6 +370,11 @@ export function NumberField({
       {error && (
         <p id={errorId} role="alert" className="text-xs text-status-down">
           {error}
+        </p>
+      )}
+      {note && (
+        <p role="status" className="text-xs text-ink-70">
+          {note}
         </p>
       )}
       {hint && (
@@ -363,23 +401,32 @@ export function NumberRow({
   label: ReactNode;
   hint?: ReactNode;
 }) {
-  const { id, errorId, error, announcement, input } = useNumberInput(props);
+  const { id, note, errorId, hintId, error, announcement, input } = useNumberInput(props);
   return (
     <div className="flex flex-col gap-1 text-sm">
       <div className="flex items-center justify-between gap-4">
-        <label htmlFor={id} className="text-ink-70">
-          {label}
-          {hint && <span className="block text-xs text-ink-45">{hint}</span>}
-        </label>
+        <div className="text-ink-70">
+          <label htmlFor={id}>{label}</label>
+          {hint && (
+            <span id={hintId} className="block text-xs text-ink-45">
+              {hint}
+            </span>
+          )}
+        </div>
         <input
           {...input}
-          aria-describedby={describedBy(error && errorId)}
+          aria-describedby={describedBy(error && errorId, hint ? hintId : null)}
           className={`${controlClasses} w-20 shrink-0 text-center`}
         />
       </div>
       {error && (
         <p id={errorId} role="alert" className="text-right text-xs text-status-down">
           {error}
+        </p>
+      )}
+      {note && (
+        <p role="status" className="text-right text-xs text-ink-70">
+          {note}
         </p>
       )}
       {announcement !== undefined && (
@@ -515,7 +562,8 @@ export function AddButton({
   );
 }
 
-// The ✕ that removes one row of an editable list.
+// The ✕ that removes one row of an editable list. A finger's target on a
+// touch screen, as the arrows beside it are (MoveButtons).
 export function RemoveButton({
   label,
   onClick,
@@ -528,10 +576,30 @@ export function RemoveButton({
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="shrink-0 rounded-md px-2 py-1 text-ink-40 transition-colors hover:bg-fg/10 hover:text-status-down"
+      className="shrink-0 rounded-md px-2 py-1 text-ink-40 transition-colors hover:bg-fg/10 hover:text-status-down pointer-coarse:h-11 pointer-coarse:w-11"
     >
       ✕
     </button>
+  );
+}
+
+// One entry of an editable list: what moves it, its field or two, what
+// removes it. On a phone each field has a line of its own: side by side,
+// two were a few letters wide, and nothing of a time zone or a date's name
+// could be read (#1300). The first shares its line with what removes the
+// entry, unless there's a pair of arrows too: then those have a line of
+// their own under the fields. A rule keeps one entry's lines from the
+// next's, or `ruled` is false for a row with more of its entry under it.
+// From md up the parts are the row's own, as if nothing were around them.
+const listRuleClasses = "max-md:border-b max-md:border-fg/10 max-md:pb-3";
+export function ListRow({ move, first, second, remove, ruled = true }: { move?: ReactNode; first: ReactNode; second?: ReactNode; remove: ReactNode; ruled?: boolean }) {
+  return (
+    <div className={`flex items-center gap-2 max-md:flex-wrap ${ruled ? listRuleClasses : ""}`}>
+      {move && <div className="order-3 md:contents">{move}</div>}
+      <div className={`order-1 flex min-w-0 flex-1 items-center gap-2 md:contents ${move ? "basis-full" : ""}`}>{first}</div>
+      {second && <div className={`flex min-w-0 basis-full md:contents ${move ? "order-2" : "order-3"}`}>{second}</div>}
+      <div className={`md:contents ${move ? "order-4 ml-auto" : "order-2"}`}>{remove}</div>
+    </div>
   );
 }
 
@@ -646,9 +714,12 @@ export function MoveButtons({
   // Side by side, each a 24 px target (WCAG 2.5.8): stacked, two that size
   // would stand taller than the row they sit in (#626). On coarse pointers
   // these are the ONLY reorder path (HTML5 drag needs a mouse), so there
-  // they are the full 44 px a fingertip wants (#102).
+  // they are the full 44 px a fingertip wants (#102). The small size is
+  // under a variant as the large one is, with the theme's text size
+  // written in: a bare `text-[10px]` is restated in app/globals.css for
+  // it, over any variant's.
   const btn =
-    "flex h-6 w-6 items-center justify-center rounded text-[10px] leading-none text-ink-55 select-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-20 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:text-sm";
+    "flex h-6 w-6 items-center justify-center rounded not-pointer-coarse:text-[length:calc(10px*var(--text-grow))] leading-none text-ink-55 select-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-20 pointer-coarse:h-11 pointer-coarse:w-11 pointer-coarse:text-sm";
   const prevLabel = flow ? `Move ${label} earlier` : `Move ${label} up`;
   const nextLabel = flow ? `Move ${label} later` : `Move ${label} down`;
   return (
@@ -693,17 +764,12 @@ export function MoveButtons({
   );
 }
 
-// Row badge for items flagged "Only show when logged in". Shared by the app
-// and bookmark managers so the two lists can't drift apart.
 const CHIP_CLASS =
   "shrink-0 rounded-full border border-fg/15 px-2 py-0.5 text-[10px] font-normal tracking-wide text-ink-45 uppercase";
 
-export function PrivateChip() {
-  return (
-    <span className={CHIP_CLASS} title="Only shown when logged in">
-      Private
-    </span>
-  );
+// A short word on an admin list's row, such as who sees it.
+export function RowChip({ children }: { children: ReactNode }) {
+  return <span className={CHIP_CLASS}>{children}</span>;
 }
 
 // Marks an app whose status checks are switched off (#296).

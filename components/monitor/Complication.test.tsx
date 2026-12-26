@@ -17,30 +17,30 @@ describe("Complication", () => {
 
   it("says when it's showing stale data", () => {
     tile("stale");
-    expect(screen.getByRole("link").textContent).toBe("Sonarr· StaleSeverance14this week");
+    expect(screen.getByRole("link").textContent).toBe("Sonarr · StaleSeverance14this week");
   });
 
   // #804: amber, and said in words as stale is; red says it first.
   it("says when its trouble is worth a look", () => {
     const { container } = render(<Complication label="Sonarr" state="live" warn center="14" caption="this week" lines={["1 warning"]} />);
-    expect(container.textContent).toBe("Sonarr· Worth a look1 warning14this week");
+    expect(container.textContent).toBe("Sonarr · Worth a look1 warning14this week");
     expect(container.querySelector(".bg-status-warning-mark")).not.toBeNull();
   });
 
-  // #1173: "SEEDBOX DELUGE …" beside "· Worth a look" on a phone, with
-  // no way to read the rest.
-  it("lets the state word wrap under a long name, and keeps the name whole in a tooltip", () => {
+  // #1173: "SEEDBOX DELUGE …" beside "· Worth a look" on a phone; #1187:
+  // the rest was in a tooltip, which a touch screen never shows.
+  it("lets the state word wrap under a long name, and shows the name whole", () => {
     const name = "Seedbox Deluge in the garage";
     const { container } = render(<Complication label={name} state="live" warn center="2" caption="downloading" lines={["1 errored torrent"]} />);
-    expect(screen.getByText(name).getAttribute("title")).toBe(name);
-    expect(container.querySelector(".flex-wrap")?.textContent).toBe(`${name}· Worth a look`);
+    expect(screen.getByText(name).className).not.toMatch(/\btruncate\b|line-clamp/);
+    expect(container.querySelector(".flex-wrap")?.textContent).toBe(`${name} · Worth a look`);
   });
 
   // #1173: a red tile had only its dot to say so.
   it("says a red tile needs fixing, and not that it's worth a look", () => {
     const { container } = render(<Complication label="Sonarr" state="live" warn alert center="14" caption="this week" lines={["1 error"]} />);
     expect(container.textContent).not.toContain("Worth a look");
-    expect(container.textContent).toBe("Sonarr· Needs fixing1 error14this week");
+    expect(container.textContent).toBe("Sonarr · Needs fixing1 error14this week");
     expect(container.querySelector(".bg-status-down")).not.toBeNull();
     expect(container.querySelector(".bg-status-warning-mark")).toBeNull();
   });
@@ -52,6 +52,28 @@ describe("Complication", () => {
     expect(container.textContent).toContain("2streams");
   });
 
+  // #1173: nothing said what the arc of a ring around "3 streams" was.
+  it("keys what the ring's arc is to its color, after its lines", () => {
+    const at = (over: object) => render(<Complication label="Plex" state="live" center="3" caption="streams" ring={1 / 3} arc="1 of 3 transcoding" lines={["Severance"]} {...over} />).container;
+    const key = (c: HTMLElement) => [...c.querySelectorAll("span")].find((x) => x.textContent === "1 of 3 transcoding" && x.querySelector("[aria-hidden]"))!;
+    const plain = at({});
+    expect(plain.textContent).toBe("PlexSeverance1 of 3 transcoding3streams");
+    expect(key(plain).firstElementChild!.className).toContain("bg-[var(--accent-from)]");
+    expect(key(at({ alert: true })).firstElementChild!.className).toContain("bg-status-down");
+    // Red for something else leaves the ring, and its key, the accent.
+    expect(key(at({ alert: true, calm: true })).firstElementChild!.className).toContain("bg-[var(--accent-from)]");
+    expect(key(at({ state: "stale" })).firstElementChild!.className).toContain("bg-status-warning");
+    // Alone, it's the tile's headline.
+    expect(key(at({ lines: [] })).className).toContain("font-semibold");
+    expect(key(plain).className).not.toContain("font-semibold");
+  });
+
+  // #1187: nothing said that the bars under Sonarr are days.
+  it("names the days under their bars", () => {
+    const { container } = render(<Complication label="Sonarr" state="live" center="3" caption="this week" lines={["Severance"]} visual={{ kind: "days", values: [0, 0, 1, 0, 0, 1, 1], days: ["F", "S", "S", "M", "T", "W", "T"] }} />);
+    expect(container.textContent).toContain("FSSMTWT");
+  });
+
   // #870, #878, #936: "DOWNLOADIN" clipped in the ring, "MBPS DOWNLOAD"
   // run past its badge to the card's edge.
   it("sets a ring's caption under the ring, where it has the column's width", () => {
@@ -60,6 +82,32 @@ describe("Complication", () => {
     expect(caption.className).not.toMatch(/\btruncate\b/);
     // Not in the ring's box with the figure and the arcs.
     expect(container.querySelector("svg")!.parentElement!.textContent).toBe("2");
+  });
+
+  // #824: a theme's large text would be cut by the 64px column, so the
+  // figure and its caption hold their sizes there ("downloading" was cut).
+  it("holds the sizes of a ring's and a badge's text at large text", () => {
+    const { unmount } = render(<Complication label="qBittorrent" state="live" center="2" caption="downloading" ring={0.6} lines={["↓ 17 MB/s"]} />);
+    expect(screen.getByText("downloading").closest(".type-hold")).not.toBeNull();
+    expect(screen.getByText("2").closest(".type-hold")).not.toBeNull();
+    // The name and the lines beside it follow the text's size.
+    expect(screen.getByText("↓ 17 MB/s").closest(".type-hold")).toBeNull();
+    unmount();
+    render(<Complication label="Komga" state="live" center="412" caption="books" lines={["Series 412"]} />);
+    expect(screen.getByText("412").closest(".type-hold")).not.toBeNull();
+    expect(screen.getByText("books").closest(".type-hold")).not.toBeNull();
+  });
+
+  // #824: a wide font for numbers cut a badge's "58k" to "5…", while the
+  // ring's figure beside it stayed in the text's font. Both sit in a box
+  // of a set size, so both stay in the text's font.
+  it("keeps a ring's and a badge's figure in the text's font, under a theme with a font for numbers", () => {
+    const marked = (el: HTMLElement) => /(^|\s)(numbers|tabular-nums)(\s|$)/.test(el.className);
+    const { unmount } = render(<Complication label="qBittorrent" state="live" center="2" caption="downloading" ring={0.6} lines={["↓ 17 MB/s"]} />);
+    expect(marked(screen.getByText("2"))).toBe(false);
+    unmount();
+    render(<Complication label="Sonarr" state="live" center="58k" caption="episodes" lines={["Series 412"]} />);
+    expect(marked(screen.getByText("58k"))).toBe(false);
   });
 
   // #1131: Komga's 6,318 books read "63…".
@@ -75,12 +123,21 @@ describe("Complication", () => {
     expect(size("12.5k")).toBe("xl");
   });
 
-  it("wraps a badge's caption at its spaces, within the badge", () => {
+  it("wraps a badge's caption at its spaces, as wide as its longest word", () => {
     render(<Complication label="Speedtest Tracker" state="live" center="912" caption="Mbps download" lines={["Upload 88 Mbps"]} />);
     const caption = screen.getByText("Mbps download");
     expect(caption.className).not.toMatch(/\btruncate\b/);
     expect(caption.className).toContain("line-clamp-2");
-    expect(caption.className).toContain("max-w-full");
+    // At least the badge's width, and more only for a word a wide font makes
+    // wider than that (#1267).
+    expect(caption.className).toContain("w-min min-w-full");
+  });
+
+  it("widens for a figure too wide for it, rather than cut a digit (#1267)", () => {
+    render(<Complication label="Immich" state="live" center="6318" caption="photos" lines={[]} />);
+    const figure = screen.getByText("6318");
+    expect(figure.className).not.toMatch(/\btruncate\b/);
+    expect(figure.parentElement!.className).toContain("min-w-16");
   });
 
   // #1173: "MB/S DOWN" beside "Up 257 KB/s", in 7px capitals.
@@ -120,7 +177,7 @@ describe("Complication", () => {
     const { container } = render(<Complication label="Uptime Kuma" state="live" alert calm center="7" caption="up" lines={["1 monitor is down"]} />);
     expect(container.querySelector(".bg-status-down")).not.toBeNull();
     expect(screen.getByText("7").className).not.toContain("text-status-down");
-    expect(screen.getByText("· Needs fixing")).not.toBeNull();
+    expect(screen.getByText("Needs fixing")).not.toBeNull();
   });
 
   // #916: "Use a status page's address, …/st…", with the rest only in a
@@ -148,6 +205,6 @@ describe("Complication", () => {
 
   it("still keeps a live tile's lines to their room", () => {
     render(<Complication label="Sonarr" state="live" center="14" caption="this week" lines={["Severance"]} />);
-    expect(screen.getByText("Severance").className).toMatch(/\bsm:truncate\b/);
+    expect(screen.getByText("Severance").className).toMatch(/\boff-small:truncate\b/);
   });
 });

@@ -2,7 +2,8 @@
 
 import { useMemo, type ReactNode } from "react";
 import { useLocalePrefs } from "./PrefsProvider";
-import { buildMonthGrid, bucketByDay, type CalendarEvent } from "@/lib/calendar";
+import { buildMonthGrid } from "@/lib/calendar";
+import { entriesByDay, type CalendarEntry, type CalendarSource } from "@/lib/calendar-page";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -16,17 +17,23 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 // on days that have events. Rendered inside a link to /calendar by CalendarWidget;
 // `hint` is an optional right-aligned affordance in the header (e.g. "View calendar").
 export function MiniMonth({
-  events,
+  entries,
+  sources,
   now,
   hint,
 }: {
-  events: CalendarEvent[];
+  entries: CalendarEntry[];
+  sources: CalendarSource[];
   now: number;
   hint?: ReactNode;
 }) {
   const { timezone } = useLocalePrefs();
   const grid = useMemo(() => buildMonthGrid(now, timezone, 0), [now, timezone]);
-  const byDay = useMemo(() => bucketByDay(events, timezone), [events, timezone]);
+  // On each day it's on, so a week away marks all seven.
+  const byDay = useMemo(() => {
+    const cells = grid.weeks.flat();
+    return entriesByDay(entries, sources, timezone, cells[0].iso, cells[cells.length - 1].iso, now);
+  }, [entries, sources, timezone, grid, now]);
 
   return (
     <div className="flex flex-col gap-2">
@@ -43,7 +50,7 @@ export function MiniMonth({
         {WEEKDAYS.map((d) => (
           <div
             key={d}
-            className="text-center text-[0.65rem] font-medium tracking-wide text-ink-45 uppercase"
+            className="text-center text-[0.65rem] font-medium tracking-wide text-ink-45 section-label"
           >
             {d[0]}
           </div>
@@ -54,7 +61,7 @@ export function MiniMonth({
             <div
               key={cell.iso}
               suppressHydrationWarning
-              className="relative flex aspect-square items-center justify-center"
+              className="relative flex aspect-square max-h-14 w-full items-center justify-center"
             >
               <span
                 className={`flex h-7 w-7 items-center justify-center rounded-full text-xs ${
@@ -67,9 +74,9 @@ export function MiniMonth({
               >
                 {cell.day}
               </span>
-              {has && !cell.isToday && (
+              {has && (
                 <span
-                  className="absolute bottom-0.5 h-1 w-1 rounded-full bg-[color:var(--accent-from)]"
+                  className="absolute bottom-0 h-1 w-1 rounded-full bg-[color:var(--accent-from)]"
                   aria-hidden
                 />
               )}

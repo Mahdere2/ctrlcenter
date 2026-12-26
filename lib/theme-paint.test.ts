@@ -1,12 +1,14 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import {
   inlineThemeScript,
   makeThemePaint,
   themePaint,
+  typeScope,
   type PaintDefaults,
   type PaintIds,
 } from "./theme-paint";
-import { BASE_THEMES, DENSITY_IDS, DESIGN_IDS, SCENE_IDS, THEME_PACKS } from "./theme";
+import { BASE_THEMES, DEFAULT_SEMANTIC, DENSITY_IDS, DESIGN_IDS, SCENE_IDS, THEME_PACKS } from "./theme";
 import { FONT_IDS } from "./fonts";
 import { serializeForScript } from "./serialize";
 
@@ -74,6 +76,7 @@ describe("makeThemePaint is self-contained", () => {
         toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)),
         add: (c: string) => classes.add(c),
         remove: (c: string) => classes.delete(c),
+        forEach: (f: (c: string) => void) => [...classes].forEach(f),
       },
       style: { setProperty: (k: string, v: string) => vars.set(k, v), removeProperty: (k: string) => vars.delete(k) },
       setAttribute: (k: string, v: string) => attrs.set(k, v),
@@ -86,6 +89,29 @@ describe("makeThemePaint is self-contained", () => {
     expect(vars.get("--accent-from")).toBe("#a78bfa");
     isolated.apply(el, isolated.computePaint({ ...input, dark: false, design: "cyber", scene: "grid", font: "inter", headingFont: "lora" }), IDS);
     expect([...classes].sort()).toEqual(["design-cyber", "font-inter", "heading-lora", "scene-grid", "theme-light"]);
+    // Fonts the admin uploaded (#825), which no list here names: on, changed
+    // for another, and off again, with nothing left behind.
+    const wear = (font: string, headingFont: string | null) => isolated.apply(el, isolated.computePaint({ ...input, font, headingFont }), IDS);
+    wear("upload0a1b2c3d", "uploadffffffff");
+    expect([...classes].sort()).toEqual(["font-upload0a1b2c3d", "heading-uploadffffffff"]);
+    wear("uploadffffffff", null);
+    expect([...classes].sort()).toEqual(["font-uploadffffffff"]);
+    wear("jakarta", "lora");
+    expect([...classes].sort()).toEqual(["heading-lora"]);
+    // And nothing that only starts like one.
+    wear("upload0a1b2c3d x", "uploadthis");
+    expect([...classes].sort()).toEqual([]);
+  });
+
+  it("takes an uploaded font from a browser's own choices and the site's (#825)", () => {
+    const stored = storage({
+      "ctrlcenter:font": JSON.stringify({ dark: "upload0a1b2c3d" }),
+      "ctrlcenter:heading": JSON.stringify({ dark: "upload0a1b2c3d}" }),
+      "ctrlcenter:typography": JSON.stringify({ dark: { numberFont: "upload0a1b2c3d" } }),
+    });
+    const input = themePaint.readStored(stored, { ...DT, headingFont: "uploadffffffff" }, IDS, true);
+    expect(input).toMatchObject({ font: "upload0a1b2c3d", headingFont: "uploadffffffff", typography: { numberFont: "upload0a1b2c3d" } });
+    expect(themePaint.computePaint(input).vars["--font-numbers"]).toBe("var(--font-upload0a1b2c3d-drawn)");
   });
 
   it("builds an inline script that is one statement, escaped for HTML", () => {
@@ -206,6 +232,80 @@ describe("computePaint", () => {
   });
 });
 
+// What quiet text is lifted by where a scene shows through a card (#1273).
+describe("computePaint over a scene's light (#1273)", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  const LIT = ["--ink-lift-lit", "--lit-most", "--ink-worth"];
+  const stock = (mode: "dark" | "light") => ({
+    dark: mode === "dark",
+    background: null,
+    foreground: null,
+    accentFrom: "#a78bfa",
+    accentTo: "#22d3ee",
+  });
+
+  it("clears 4.5:1 over as much of the accent as it says, in every look", () => {
+    for (const look of [...BASE_THEMES, ...THEME_PACKS]) {
+      for (const mode of ["dark", "light"] as const) {
+        const { background, foreground, accentFrom, accentTo } = look[mode];
+        const { vars } = themePaint.computePaint({ dark: mode === "dark", background, foreground, accentFrom, accentTo });
+        const [lift, most] = LIT.map((k) => Number(vars[k]));
+        expect(lift, look.name).toBeGreaterThanOrEqual(Number(vars["--ink-lift"]));
+        expect(most, `${look.name} ${mode}: next to no scene could show through`).toBeGreaterThanOrEqual(0.12);
+        for (const accent of [accentFrom, accentTo]) {
+          const light = mode === "dark" ? accent : `#${themePaint.deepenForLight(accent).split(",").map((v) => Number(v).toString(16).padStart(2, "0")).join("")}`;
+          const lit = themePaint.blend(background, light, most);
+          expect(themePaint.contrast(lit, themePaint.blend(lit, foreground, 1 - 0.6 * (1 - lift))), `${look.name} ${mode}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it("is worked out for an accent alone, and is the stylesheet's own for the stock ones", () => {
+    const pale = themePaint.computePaint({ ...stock("dark"), accentFrom: "#ffffff" });
+    expect(Number(pale.vars["--lit-most"])).toBeLessThan(0.45);
+    for (const mode of ["dark", "light"] as const) {
+      const { vars } = themePaint.computePaint(stock(mode));
+      const rule = css.slice(css.indexOf(mode === "dark" ? ":root,\n.theme-dark {\n  /* A small lift" : ".theme-light {\n  --ink-lift:"));
+      for (const k of LIT) expect(rule.slice(0, rule.indexOf("\n}")), `${mode} ${k}`).toContain(`${k}: ${vars[k]};`);
+    }
+  });
+});
+
+// A status color as words: "up" on a card in a light theme was 3.7:1 (#1305).
+// lib/designs.test.ts reads them on every design's card.
+describe("computePaint status words (#1305)", () => {
+  it("are the color itself where that reads at 4.5:1 on a card, and the least that does where not", () => {
+    for (const look of [...BASE_THEMES, ...THEME_PACKS]) {
+      for (const mode of ["dark", "light"] as const) {
+        const { vars } = themePaint.computePaint({ dark: mode === "dark", ...look[mode], status: null });
+        const card = themePaint.blend(look[mode].background, look[mode].foreground, 0.13);
+        for (const [kind, color] of Object.entries(DEFAULT_SEMANTIC[mode])) {
+          const words = String(vars[`--status-${kind}-text`]);
+          expect(themePaint.contrast(card, words), `${look.name} ${mode} ${kind}`).toBeGreaterThanOrEqual(4.5);
+          if (themePaint.contrast(card, color) >= 4.5) expect(words.toLowerCase(), `${look.name} ${mode} ${kind}`).toBe(color.toLowerCase());
+          else expect(themePaint.contrast(card, words), `${look.name} ${mode} ${kind}`).toBeLessThan(4.7);
+        }
+      }
+    }
+  });
+
+  it("follow a theme's own status colors, and leave the stylesheet's alone without a look", () => {
+    const input = { dark: true, background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
+    expect(themePaint.computePaint(input).vars["--status-up-text"]).toBeNull();
+    const own = themePaint.computePaint({ ...input, status: { ...DEFAULT_SEMANTIC.dark, up: "#00ff88" } }).vars;
+    expect([own["--status-up"], own["--status-up-text"]]).toEqual(["#00ff88", "#00ff88"]);
+  });
+
+  it("are what the stylesheet has for the default colors", () => {
+    const css = readFileSync("app/globals.css", "utf8");
+    const light = css.slice(css.indexOf("\n.theme-light {\n  --status-up"));
+    const { vars } = themePaint.computePaint({ dark: false, background: "#eceef3", foreground: "#181b24", accentFrom: "#a78bfa", accentTo: "#22d3ee" });
+    for (const kind of ["up", "down", "info"]) expect(light.slice(0, light.indexOf("\n}")), kind).toContain(`--status-${kind}-text: ${vars[`--status-${kind}-text`]};`);
+    expect(vars["--status-warning-text"]).toBe(DEFAULT_SEMANTIC.light.warning);
+  });
+});
+
 describe("computePaint tune (#326)", () => {
   const base = { dark: true, background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
 
@@ -245,6 +345,27 @@ describe("computePaint scene effects (#327)", () => {
     expect(paint.attrs["data-motion"]).toBeNull();
   });
 
+  // #824: the reader's own text size, theirs as the switch is.
+  it("draws the text at the reader's own size, whatever the theme's, their Standard included", () => {
+    const size = (textSize: string | null | undefined, theme?: string) =>
+      themePaint.computePaint({ ...base, textSize, typography: theme ? { textSize: theme } : null }).vars["--text-size"];
+    expect([size("large"), size("small"), size("standard")]).toEqual(["1.15", "0.9", null]);
+    expect([size("large", "small"), size("small", "large"), size("standard", "large")]).toEqual(["1.15", "0.9", null]);
+    // As themed, and a value it doesn't know: the theme's.
+    expect([size(null, "large"), size(undefined, "small"), size("huge", "large"), size("constructor", "small")]).toEqual(["1.15", "0.9", "1.15", "0.9"]);
+  });
+
+  it("reads the reader's own text size under every policy, as the switch", () => {
+    const stored = storage({ "ctrlcenter:typography": { dark: { textSize: "small" }, light: null } });
+    const read = (policy: string, size: string | null) => {
+      const s = { getItem: (k: string) => (k === "ctrlcenter:text-size" ? size : stored.getItem(k)) };
+      return themePaint.readStored(s, { ...DT, policy, typography: { textSize: "small" } }, IDS, true).textSize;
+    };
+    for (const policy of ["all", "packs", "none"]) {
+      expect([read(policy, "large"), read(policy, "standard"), read(policy, null), read(policy, "huge")]).toEqual(["large", "standard", null, null]);
+    }
+  });
+
   it("stills everything for the Reduce motion switch, whatever the effects say", () => {
     const paint = themePaint.computePaint({ ...base, sceneFx: { intensity: 100, motion: "normal" }, reduceMotion: true });
     expect(paint.attrs["data-motion"]).toBe("off");
@@ -270,6 +391,136 @@ describe("typography (#330)", () => {
   });
 });
 
+describe("type settings (#824)", () => {
+  const base = { dark: true, background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
+  const TOKENS = ["--text-size", "--heading-weight", "--heading-spacing", "--label-transform", "--label-caps", "--font-numbers"];
+  const ATTRS = ["data-heading-spacing", "data-numbers", "data-label-case", "data-text-size"];
+
+  it("paints nothing with none set, so a page without them is as it was", () => {
+    for (const typography of [undefined, null, {}, { textSize: "standard", headingWeight: "standard", headingSpacing: "standard", headingCase: "uppercase" }]) {
+      const paint = themePaint.computePaint({ ...base, typography });
+      for (const t of TOKENS) expect(paint.vars[t]).toBeNull();
+      for (const a of ATTRS) expect(paint.attrs[a]).toBeNull();
+    }
+  });
+
+  it("paints each as the token the stylesheet reads", () => {
+    const paint = themePaint.computePaint({
+      ...base,
+      typography: { textSize: "large", headingWeight: "bold", headingSpacing: "wide", headingCase: "smallcaps", numberFont: "jetbrains" },
+    });
+    expect(paint.vars).toMatchObject({
+      "--text-size": "1.15",
+      "--heading-weight": "700",
+      "--heading-spacing": "0.05em",
+      "--label-transform": "none",
+      "--label-caps": "small-caps",
+      "--font-numbers": "var(--font-jetbrains)",
+    });
+    expect(paint.attrs).toMatchObject({ "data-heading-spacing": "wide", "data-numbers": "jetbrains" });
+    const small = themePaint.computePaint({ ...base, typography: { textSize: "small", headingSpacing: "tight", headingCase: "normal" } });
+    // What's laid out otherwise at a size knows it, the reader's own included.
+    expect([paint, small].map((p) => p.attrs["data-text-size"])).toEqual(["large", "small"]);
+    expect(themePaint.computePaint({ ...base, typography: { textSize: "small" }, textSize: "large" }).attrs["data-text-size"]).toBe("large");
+    expect(themePaint.computePaint({ ...base, typography: { textSize: "large" }, textSize: "standard" }).attrs["data-text-size"]).toBeNull();
+    expect([paint, small].map((p) => p.attrs["data-label-case"])).toEqual([null, "normal"]);
+    expect(small.vars).toMatchObject({ "--text-size": "0.9", "--heading-spacing": "-0.025em", "--label-transform": "none", "--label-caps": null });
+  });
+
+  it("leaves out what it doesn't know, a name on Object's prototype included", () => {
+    const paint = themePaint.computePaint({
+      ...base,
+      typography: { textSize: "constructor", headingWeight: "toString", headingSpacing: "__proto__", headingCase: "title", numberFont: "x); color: red" },
+    });
+    for (const t of TOKENS) expect(paint.vars[t]).toBeNull();
+    for (const a of ATTRS) expect(paint.attrs[a]).toBeNull();
+  });
+
+  it("reads the stored mode's, else the site's, light following dark until it has its own", () => {
+    const dt: PaintDefaults = { ...DT, typography: { textSize: "large", numberFont: "jetbrains" } };
+    expect(themePaint.readStored(storage({}), dt, IDS, true).typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+    expect(themePaint.readStored(storage({}), { ...dt, mode: "light" }, IDS, true).typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+    // Light's own stands in whole: its text is standard here.
+    const own: PaintDefaults = { ...dt, mode: "light", typographyLight: { headingCase: "normal" } };
+    expect(themePaint.readStored(storage({}), own, IDS, true).typography).toEqual({ headingCase: "normal" });
+    // And `{}` is light set standard under a default that isn't.
+    expect(themePaint.readStored(storage({}), { ...dt, mode: "light", typographyLight: {} }, IDS, true).typography).toEqual({});
+    const s = storage({ "ctrlcenter:typography": { dark: { textSize: "small" }, light: null } });
+    expect(themePaint.readStored(s, dt, IDS, true).typography).toEqual({ textSize: "small" });
+    expect(themePaint.readStored(s, { ...dt, mode: "light" }, IDS, true).typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+  });
+
+  it("reads a stored \"none\" as standard over the site's, and drops a font it doesn't know", () => {
+    const dt: PaintDefaults = { ...DT, typography: { textSize: "large" } };
+    const s = storage({ "ctrlcenter:typography": { dark: "none", light: { numberFont: "comic", headingWeight: "bold" } } });
+    expect(themePaint.readStored(s, dt, IDS, true).typography).toBeNull();
+    expect(themePaint.readStored(s, { ...dt, mode: "light" }, IDS, true).typography).toEqual({ headingWeight: "bold" });
+  });
+
+  it("is the chosen theme's under \"themes only\", with its light look's own, else the site's (#1265)", () => {
+    const colors = { background: "#000011", foreground: "#ffffff", accentFrom: "#123456", accentTo: "#654321" };
+    const packs = [
+      { name: "Plain", design: "flat", scene: "none", dark: colors, light: colors },
+      {
+        name: "Set",
+        design: "flat",
+        scene: "none",
+        dark: colors,
+        light: colors,
+        font: "inter",
+        fontLight: "lora",
+        headingFont: "playfair",
+        headingFontLight: "outfit",
+        typography: { textSize: "large" },
+        typographyLight: { numberFont: "jetbrains" },
+      },
+      { name: "Dark only", design: "flat", scene: "none", dark: colors, light: colors, font: "inter", headingFont: "playfair", typography: { textSize: "small" } },
+    ];
+    const dt: PaintDefaults = { ...DT, policy: "packs", packs, typography: { headingCase: "normal" }, fontLight: "outfit" };
+    const read = (name: string, mode: "dark" | "light") =>
+      themePaint.readStored(
+        // What a visitor stored before the policy isn't read.
+        storage({ "ctrlcenter:pack": { dark: name, light: name }, "ctrlcenter:theme": mode, "ctrlcenter:typography": { dark: { textSize: "small" }, light: { textSize: "small" } } }),
+        dt,
+        IDS,
+        true
+      );
+    expect(read("Plain", "dark")).toMatchObject({ font: "jakarta", headingFont: null, typography: { headingCase: "normal" } });
+    expect(read("Plain", "light")).toMatchObject({ font: "outfit", typography: { headingCase: "normal" } });
+    expect(read("Set", "dark")).toMatchObject({ font: "inter", headingFont: "playfair", typography: { textSize: "large" } });
+    expect(read("Set", "light")).toMatchObject({ font: "lora", headingFont: "outfit", typography: { numberFont: "jetbrains" } });
+    expect(read("Dark only", "light")).toMatchObject({ font: "inter", headingFont: "playfair", typography: { textSize: "small" } });
+    // #1289: where the site's fonts and type are its default theme's, a
+    // theme without its own is worn in the site's own, which ride along.
+    const worn: PaintDefaults = { ...dt, font: "lora", headingFont: "poppins", own: { font: "jakarta", fontLight: "outfit" } };
+    const readOwn = (name: string, mode: string) =>
+      themePaint.readStored(storage({ "ctrlcenter:pack": { dark: name, light: name }, "ctrlcenter:theme": mode }), worn, IDS, true);
+    expect(readOwn("Plain", "dark")).toMatchObject({ font: "jakarta", headingFont: null, typography: null });
+    expect(readOwn("Plain", "light")).toMatchObject({ font: "outfit", headingFont: null, typography: null });
+    expect(readOwn("Set", "dark")).toMatchObject({ font: "inter", headingFont: "playfair", typography: { textSize: "large" } });
+    // No theme chosen: the site's default as it is, its theme's fonts with it.
+    expect(themePaint.readStored(storage({ "ctrlcenter:theme": "dark" }), worn, IDS, true)).toMatchObject({ font: "lora", headingFont: "poppins" });
+  });
+
+  it("scopes a theme's to an element, each one it leaves out set to what it stands for", () => {
+    expect(typeScope(null)).toEqual({
+      style: {
+        "--text-size": "1",
+        "--heading-weight": "initial",
+        "--heading-spacing": "0em",
+        "--label-transform": "initial",
+        "--label-caps": "initial",
+        "--label-size": "1",
+        "--font-numbers": "var(--font-sans)",
+      },
+      attrs: {},
+    });
+    const scope = typeScope({ textSize: "large", headingSpacing: "wide", numberFont: "inter" });
+    expect(scope.style).toMatchObject({ "--text-size": "1.15", "--heading-spacing": "0.05em", "--font-numbers": "var(--font-inter)", "--heading-weight": "initial" });
+    expect(scope.attrs).toEqual({ "data-heading-spacing": "wide", "data-numbers": "inter", "data-text-size": "large" });
+  });
+});
+
 describe("semantic colors (#331)", () => {
   const base = { dark: true, background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
   const set = { up: "#00ff00", down: "#ff0000", warning: "#ffaa00", info: "#00aaff" };
@@ -280,6 +531,17 @@ describe("semantic colors (#331)", () => {
     expect(paint.vars["--status-info"]).toBe("#00aaff");
     const none = themePaint.computePaint({ ...base, status: null });
     expect(none.vars["--status-up"]).toBeNull();
+  });
+
+  // #936: a light page's marks are a brighter amber than its words, and a
+  // theme with the standard colors written out hasn't an amber of its own.
+  it("leaves the marks' amber alone where a theme names the standard one", () => {
+    const mark = (dark: boolean, status: typeof set) => themePaint.computePaint({ ...base, dark, status }).vars["--status-warning-mark"];
+    expect(mark(false, set)).toBe("#ffaa00");
+    expect(mark(false, DEFAULT_SEMANTIC.light)).toBeNull();
+    expect(mark(true, DEFAULT_SEMANTIC.dark)).toBeNull();
+    // Dark's amber on a light page is a choice.
+    expect(mark(false, DEFAULT_SEMANTIC.dark)).toBe(DEFAULT_SEMANTIC.dark.warning);
   });
 
   it("reads the stored set, else the default's, and rejects a partial one", () => {
@@ -305,6 +567,8 @@ describe("wallpaper (#333)", () => {
     expect(tiled.vars["--wallpaper-repeat"]).toBe("repeat");
     const none = themePaint.computePaint({ ...base, wallpaper: null });
     expect(none.vars["--wallpaper-image"]).toBeNull();
+    // What the words set on the page go by (#1323).
+    expect([paint.attrs["data-wallpaper"], none.attrs["data-wallpaper"]]).toEqual(["on", null]);
     expect(none.vars["--wallpaper-blur"]).toBeNull();
   });
 
@@ -336,6 +600,104 @@ describe("wallpaper (#333)", () => {
     expect(themePaint.readStored(storage({}), dt, IDS, false).wallpaper).toEqual(wp);
     expect(themePaint.readStored(storage({ "ctrlcenter:wallpaper": { dark: { src: "" } } }), dt, IDS, true).wallpaper).toBeNull();
     expect(themePaint.readStored(storage({ "ctrlcenter:wallpaper": { dark: { src: "//evil/x.png" } } }), DT, IDS, true).wallpaper).toBeNull();
+  });
+});
+
+// What a wallpaper puts behind a card's words (#1367), against the stylesheet's
+// own sums: how far quiet text is lifted, and how much of the picture is kept
+// from behind the card.
+describe("how much of a wallpaper shows behind a card (#1367)", () => {
+  const base = { background: null, foreground: null, accentFrom: "#a78bfa", accentTo: "#22d3ee" };
+  const photo = { src: "/uploads/hills.jpg", blur: 0, dim: 0, fit: "cover" };
+  const all = (hex: string) => [hex, hex, hex, hex];
+  const wall = (dark: boolean, tone: string[] | null, over: object = {}, input: object = {}) => {
+    const { vars } = themePaint.computePaint({ ...base, dark, wallpaper: { ...photo, ...over }, wallpaperTone: tone, ...input });
+    const [lit, sharp, most] = ["--wall-lit", "--wall-lit-sharp", "--lit-most"].map((k) => Number(vars[k]));
+    return { lit, sharp, veil: Math.max(0, 1 - most / lit) };
+  };
+
+  it("leaves a dark picture as it is in dark mode, and a pale one in light", () => {
+    expect(wall(true, all("#05070fff"))).toEqual({ lit: 0, sharp: 0, veil: 0 });
+    expect(wall(false, all("#f4f6faff"))).toEqual({ lit: 0, sharp: 0, veil: 0 });
+  });
+
+  it("only lifts the quiet text over one that's a little bright", () => {
+    const { lit, veil } = wall(true, all("#24304fff"));
+    expect(lit).toBeGreaterThan(0);
+    expect(veil).toBe(0);
+  });
+
+  it("keeps some of a bright one from behind the card, and more the brighter it is", () => {
+    const [green, white] = [wall(true, all("#5fae5fff")).veil, wall(true, all("#ffffffff")).veil];
+    expect(green).toBeGreaterThan(0.2);
+    expect(white).toBeGreaterThan(green);
+    expect(white).toBeLessThan(0.7);
+    expect(wall(false, all("#000000ff")).veil).toBeGreaterThan(0.3);
+  });
+
+  it("asks for less where the theme dims it", () => {
+    const veils = [0, 30, 60, 90].map((dim) => wall(true, all("#ffffffff"), { dim }).veil);
+    expect([...veils].sort((a, b) => b - a)).toEqual(veils);
+    expect(veils[3]).toBe(0);
+  });
+
+  it("goes by the brightest part under pale words and the darkest under dark ones", () => {
+    const tone = ["#ffffffff", "#000000ff", "#ffffffff", "#000000ff"];
+    expect(wall(true, tone)).toEqual(wall(true, all("#ffffffff")));
+    expect(wall(false, tone)).toEqual(wall(false, all("#000000ff")));
+  });
+
+  it("goes by the picture as it is where the frost is turned down", () => {
+    const tone = ["#24304fff", "#24304fff", "#ffffffff", "#ffffffff"];
+    const asIs = wall(true, tone);
+    expect(asIs.sharp).toBeGreaterThan(asIs.lit);
+    expect(wall(true, tone, {}, { tune: { blur: 10 } }).lit).toBe(asIs.sharp);
+  });
+
+  it("takes one it hasn't looked at for the hardest, and the app's own patterns for faint", () => {
+    expect(wall(true, null)).toEqual(wall(true, all("#ffffffff")));
+    expect(wall(true, null, { src: "https://example.com/sea.jpg" })).toEqual(wall(true, all("#ffffffff")));
+    expect(wall(true, null, { src: "/backgrounds/linen.svg" }).veil).toBe(0);
+    // Not one of ours: anything else in storage is as good as none.
+    for (const bad of [["red", "red", "red", "red"], ["#ffffffff"], [1, 2, 3, 4]]) {
+      expect(wall(true, bad as string[])).toEqual(wall(true, null));
+    }
+  });
+
+  it("reads what this browser found out about the picture, and clears it with the wallpaper", () => {
+    const tone = all("#24304fff");
+    const kept = { "ctrlcenter:wallpaper": { dark: photo, light: null }, "ctrlcenter:wallpaper-tone": { [photo.src]: tone } };
+    expect(themePaint.readStored(storage(kept), DT, IDS, true).wallpaperTone).toEqual(tone);
+    expect(themePaint.readStored(storage({ ...kept, "ctrlcenter:wallpaper-tone": { [photo.src]: "x" } }), DT, IDS, true).wallpaperTone).toBeNull();
+    // Its tiles, drawn at their own size, are looked at apart.
+    const tiled = { ...kept, "ctrlcenter:wallpaper": { dark: { ...photo, fit: "tile" }, light: null } };
+    expect(themePaint.readStored(storage(tiled), DT, IDS, true).wallpaperTone).toBeNull();
+    const none = themePaint.computePaint({ ...base, dark: true, wallpaper: null });
+    expect([none.vars["--wall-lit"], none.vars["--wall-lit-sharp"]]).toEqual([null, null]);
+  });
+});
+
+describe("how much of a wallpaper shows, where it's hard to say (#1367)", () => {
+  it("counts what was found out about the site's own, whatever a visitor may choose", () => {
+    const site = { src: "/uploads/hills.jpg", blur: 0, dim: 0, fit: "cover" as const };
+    const tone = ["#05070fff", "#05070fff", "#05070fff", "#05070fff"];
+    for (const policy of ["all", "packs", "none"] as const) {
+      const dt = { ...DT, policy, packs: [], wallpaper: site };
+      expect(themePaint.readStored(storage({ "ctrlcenter:wallpaper-tone": { [site.src]: tone } }), dt, IDS, true).wallpaperTone, policy).toEqual(tone);
+    }
+  });
+
+  it("keeps a bright one from behind text that's close to its page's color too", () => {
+    const white = ["#ffffffff", "#ffffffff", "#ffffffff", "#ffffffff"];
+    const veil = (background: string, foreground: string) => {
+      const { vars } = themePaint.computePaint({
+        background, foreground, accentFrom: "#a78bfa", accentTo: "#22d3ee", dark: true,
+        wallpaper: { src: "/uploads/hills.jpg", blur: 0, dim: 0, fit: "cover" }, wallpaperTone: white,
+      });
+      return 1 - Number(vars["--lit-most"]) / Number(vars["--wall-lit"]);
+    };
+    expect(veil("#3a3a3a", "#b0b0b0")).toBeGreaterThan(0.8);
+    expect(veil("#383838", "#b8b8b8")).toBeGreaterThan(0.8);
   });
 });
 
@@ -527,13 +889,17 @@ describe("readStored (the no-flash path)", () => {
       tune: null,
       sceneFx: null,
       reduceMotion: false,
+      textSize: null,
       design: "glass",
       scene: "aurora",
       font: "jakarta",
       headingFont: null,
+      icons: null,
       density: "comfortable",
+      typography: null,
       status: null,
       wallpaper: null,
+      wallpaperTone: null,
     });
   });
 

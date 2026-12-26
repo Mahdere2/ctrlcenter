@@ -40,6 +40,7 @@ export const scrutiny = defineLite({
       where: FAILING,
       test: "> 0",
       says: "{n} {drive is|drives are} failing SMART checks",
+      pressing: true,
     },
   ],
 });

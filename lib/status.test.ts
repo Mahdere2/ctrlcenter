@@ -6,6 +6,8 @@ import {
   namedWords,
   sinceWhen,
   statusSummary,
+  uptimeWords,
+  outagesFirst,
   wordsText,
   STATUS_WORDS_MOST,
   type AppStatus,
@@ -16,6 +18,8 @@ import {
   gatewayWarning,
   formatBarLabel,
   timelineSummary,
+  checkQuestion,
+  countsFrom,
   formatSince,
   inPlainWords,
   reasonInPlainWords,
@@ -139,6 +143,27 @@ describe("statusSummary", () => {
     expect(said(statusSummary([downApp("Plex"), downApp("Nextcloud"), upApp("NAS")], [], STATUS_WORDS_MOST).forms)[0]).toBe("Plex and Nextcloud are down");
     const seven = ["Living room Plex Media Server", "Jellyfin", "Seerr", "Sonarr", "Radarr", "Prowlarr", "Bazarr"];
     expect(said(statusSummary([...seven.map((n) => downApp(n)), upApp("NAS")]).forms)[0]).toBe("Living room Plex Media Server, Jellyfin and 5 more are down");
+  });
+
+  // #1227: a status card about some of the apps doesn't speak for the rest.
+  it("says it of some of the apps alone", () => {
+    const some = (apps: ReturnType<typeof upApp>[]) => said(statusSummary(apps, [], Infinity, true).forms)[0];
+    expect(some([upApp("Plex")])).toBe("Plex is up");
+    expect(some([upApp("Plex"), upApp("Jellyfin")])).toBe("Both apps are up");
+    expect(some([upApp("Plex"), upApp("Jellyfin"), upApp("Seerr")])).toBe("All 3 apps are up");
+    expect(some([downApp("Plex"), downApp("Jellyfin"), downApp("Seerr")])).toBe("All 3 apps are down");
+    expect(some([downApp("Plex"), upApp("Jellyfin")])).toBe("Plex is down");
+  });
+});
+
+// #1227
+describe("outagesFirst", () => {
+  it("puts what's down first, then maintenance, then what needs a look, each in the site's order", () => {
+    const apps = [upApp("Plex"), upApp("NAS", { warning: "Certificate expires in 5 days" }), downApp("Wiki", { maintenance: true }), upApp("Seerr"), downApp("Mealie"), downApp("Grafana")].map((a) => ({ id: a.name, status: a.status }));
+    const statuses = new Map(apps.map((a) => [a.id, a.status]));
+    const order = outagesFirst([...apps, { id: "New" }], statuses).map((a) => a.id);
+    expect(order).toEqual(["Mealie", "Grafana", "Wiki", "NAS", "Plex", "Seerr", "New"]);
+    expect(outagesFirst(apps, new Map()).map((a) => a.id)).toEqual(apps.map((a) => a.id));
   });
 });
 
@@ -330,10 +355,21 @@ describe("timelineSummary", () => {
   it("summarizes average uptime and calls out the worst bucket by its range", () => {
     // Bucket width derives from the strip given: two buckets over the 24h view
     // are 12h each, and the worst one reads as the range it really spans.
-    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-07T17:54", 0)];
+    const points = [bar("2026-07-07T05:54", 100), bar("2026-07-07T17:54", 0)];
     expect(timelineSummary(points, "UTC", "d1")).toBe(
       "24h uptime timeline: 50.0% up, worst Jul 7, 5:54 PM – Jul 8, 5:54 AM at 0.0% up"
     );
+  });
+
+  // #1258: a day's strip starts on the hour its figure counts from, so at
+  // 5:36 PM it's 23 hours and 36 minutes, its bars 47 minutes 12 seconds each.
+  it("ends a bar of the 24h strip where the next one starts", () => {
+    const from = Date.UTC(2026, 6, 6, 18);
+    const points = Array.from({ length: 30 }, (_, i) =>
+      bar(new Date(from + i * 47.2 * 60_000).toISOString().slice(0, 16), i === 5 ? 0 : 100)
+    );
+    expect(points[6].at).toBe("2026-07-06T22:43");
+    expect(timelineSummary(points, "UTC", "d1")).toBe("24h uptime timeline: 96.7% up, worst Jul 6, 9:56 – 10:43 PM at 0.0% up");
   });
 
   it("calls out a day-scale bar by its calendar date, or dates (#401)", () => {
@@ -368,7 +404,7 @@ describe("timelineSummary", () => {
   // #769: the worst window began before the first check, and on the 30d
   // strip ended in the future.
   it("keeps the worst window between the first check and now", () => {
-    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-07T17:54", 0)];
+    const points = [bar("2026-07-07T05:54", 100), bar("2026-07-07T17:54", 0)];
     const from = Date.UTC(2026, 6, 7, 18, 26);
     const to = Date.UTC(2026, 6, 7, 18, 40);
     expect(timelineSummary(points, "UTC", "d1", null, "", { from, to })).toBe(
@@ -381,7 +417,7 @@ describe("timelineSummary", () => {
   });
 
   it("averages only the buckets that carry data, ignoring no-data gaps", () => {
-    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-07T17:54", null)];
+    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-08T05:06", null)];
     expect(timelineSummary(points, "UTC", "d1")).toBe(
       "24h uptime timeline: 100.0% up, worst Jul 7, 5:06 PM – Jul 8, 5:06 AM at 100.0% up"
     );
@@ -397,7 +433,7 @@ describe("timelineSummary", () => {
   it("quotes the displayed windowed % over the bucket mean when given", () => {
     // Bucket mean would say 50.0%; the row's windowed figure (weighted by real
     // sample counts) says 90.5% — the spoken summary must match the visible one.
-    const points = [bar("2026-07-07T17:06", 100), bar("2026-07-07T17:54", 0)];
+    const points = [bar("2026-07-07T05:54", 100), bar("2026-07-07T17:54", 0)];
     expect(timelineSummary(points, "UTC", "d1", 90.5)).toBe(
       "24h uptime timeline: 90.5% up, worst Jul 7, 5:54 PM – Jul 8, 5:54 AM at 0.0% up"
     );
@@ -414,6 +450,17 @@ describe("timelineSummary", () => {
       "24h uptime timeline: 100.0% up, worst Jul 7, 5:06 PM – Jul 8, 5:06 PM at 100.0% up"
     );
     expect(timelineSummary([], "UTC", "d1")).toBe("24h uptime timeline: no data yet");
+  });
+});
+
+// The try-out of #1227: an app that had missed a check read "100.0%".
+describe("uptimeWords", () => {
+  it("says 100% only of one that never missed a check", () => {
+    expect([100, 99.97, 99.94, 99.2, 0, null].map(uptimeWords)).toEqual(["100.0%", "99.9%", "99.9%", "99.2%", "0.0%", "—"]);
+  });
+
+  it("is how a strip's label says them too", () => {
+    expect(timelineSummary([{ at: "2026-07-07T17:06", uptime: 99.96, ms: null }], "UTC", "d30", 99.97)).toMatch(/: 99\.9% up, worst .* at 99\.9% up$/);
   });
 });
 
@@ -494,5 +541,56 @@ describe("inPlainWords (#803)", () => {
     expect(reasonInPlainWords("Host unreachable")).toBe("Unreachable");
     expect(reasonInPlainWords("Port not allowed for web requests")).toBe("Unreachable");
     expect(reasonInPlainWords("Certificate expired")).toBe("Not working");
+  });
+});
+
+// #1196: a stored one, so what it leaves out matters as much as what it has.
+describe("checkQuestion", () => {
+  const app = { url: "http://nas.lan:5000/", checkType: "http" as const, expectStatus: "", keyword: "", jsonQuery: "" };
+  it("changes with what the check asks, and with nothing else", () => {
+    expect(checkQuestion({ ...app, url: "http://nas.lan:5001/" })).not.toBe(checkQuestion(app));
+    expect(checkQuestion({ ...app, expectStatus: "200" })).not.toBe(checkQuestion(app));
+    expect(checkQuestion({ ...app, checkType: "tcp" })).not.toBe(checkQuestion(app));
+    expect(checkQuestion({ ...app, keyword: "left from before" })).toBe(checkQuestion(app));
+    // As the check reads it.
+    expect(checkQuestion({ ...app, url: "http://nas.lan:5000 " })).toBe(checkQuestion(app));
+    const word = { ...app, checkType: "keyword" as const, keyword: "Welcome" };
+    expect(checkQuestion({ ...word, keyword: " welcome" })).toBe(checkQuestion(word));
+    const ping = { ...app, checkType: "icmp" as const };
+    expect(checkQuestion({ ...ping, url: "https://nas.lan/other" })).toBe(checkQuestion(ping));
+    const dns = { ...app, checkType: "dns" as const };
+    expect(checkQuestion({ ...dns, dnsName: "home.lan" })).not.toBe(checkQuestion(dns));
+    const push = { ...app, checkType: "push" as const };
+    expect(checkQuestion({ ...push, url: "http://elsewhere.lan" })).toBe(checkQuestion(push));
+  });
+});
+
+describe("countsFrom", () => {
+  const now = Date.UTC(2026, 11, 24, 12);
+  const H = 3_600_000;
+  it("says when the check changed inside the range, else how far back the history goes, else nothing", () => {
+    expect(countsFrom({ since: 0, changed: now - 2 * H }, "d1", now, "UTC")).toBe("check changed Dec 24");
+    expect(countsFrom({ since: 0, changed: now - 2 * H }, "h1", now, "UTC")).toBeNull();
+    expect(countsFrom({ since: now - 2 * H, changed: null }, "d1", now, "UTC")).toBe("since Dec 24");
+    expect(countsFrom({ since: 0, changed: null }, "d90", now, "UTC")).toBeNull();
+  });
+});
+
+describe("timelineSummary past a changed check (#1196)", () => {
+  it("says nothing of the bars before it when there are none after", () => {
+    const points = [
+      { at: "2026-12-24T00:00", uptime: 0, ms: null },
+      { at: "2026-12-24T08:00", uptime: null, ms: null, changed: Date.UTC(2026, 11, 24, 10) },
+    ];
+    expect(timelineSummary(points, "UTC", "d1", null)).toBe("24h uptime timeline: no uptime yet, check changed Dec 24, 10:00 AM");
+  });
+
+  it("names the worst of the bars since, and the change", () => {
+    const points = [
+      { at: "2026-12-24T00:00", uptime: 0, ms: null },
+      { at: "2026-12-24T08:00", uptime: 96, ms: 5, changed: Date.UTC(2026, 11, 24, 10) },
+      { at: "2026-12-24T16:00", uptime: 90, ms: 5 },
+    ];
+    expect(timelineSummary(points, "UTC", "d1", 95)).toMatch(/^24h uptime timeline: 95\.0% up, worst .* at 90\.0% up, check changed Dec 24, 10:00 AM$/);
   });
 });

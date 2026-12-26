@@ -1,54 +1,20 @@
 "use client";
 
 import { ChipGroup } from "../ChipGroup";
-import { BASE_THEMES, DEFAULT_SEMANTIC, SEMANTIC_FIELDS } from "@/lib/theme";
-import type { ModeColors } from "@/lib/theme";
+import { DEFAULT_SEMANTIC, SEMANTIC_FIELDS } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
 import { BASE_FIELDS } from "./constants";
-import { OptionCard, OptionGrid } from "./OptionCard";
+import { PaletteTiles } from "./PaletteTiles";
 import type { ThemeDraft } from "./useThemeDraft";
 
-// Palettes recolor BOTH modes at once, so their swatch shows both halves —
-// dark surface left, light surface right, each with its ink — over an accent
-// strip that blends from the dark half's accent pair into the light half's.
-function PaletteSwatch({ look }: { look: ModeColors }) {
-  return (
-    <span
-      className="relative block h-10 w-full overflow-hidden rounded-md ring-1 ring-fg/10"
-      aria-hidden
-    >
-      {(
-        [
-          ["dark", "left-0"],
-          ["light", "right-0"],
-        ] as const
-      ).map(([m, side]) => (
-        <span
-          key={m}
-          className={`absolute inset-y-0 ${side} w-1/2`}
-          style={{ background: look[m].background }}
-        >
-          <span
-            className="absolute top-1.5 left-1/2 -translate-x-1/2 text-[10px] leading-none font-semibold"
-            style={{ color: look[m].foreground }}
-          >
-            A
-          </span>
-        </span>
-      ))}
-      <span
-        className="absolute inset-x-0 bottom-0 h-2.5"
-        style={{
-          backgroundImage: `linear-gradient(to right, ${look.dark.accentFrom}, ${look.dark.accentTo} 48%, ${look.light.accentFrom} 52%, ${look.light.accentTo})`,
-        }}
-      />
-    </span>
-  );
-}
+// A color well on the accent's bar. For a finger it's as tall as the bar, in
+// room around a well that looks the same size (#1309).
+const ACCENT_WELL =
+  "color-well absolute top-1/2 h-11 w-11 -translate-y-1/2 cursor-pointer rounded-full p-2! md:not-pointer-coarse:h-7 md:not-pointer-coarse:w-7 md:not-pointer-coarse:p-0! md:not-pointer-coarse:shadow-md";
 
 export default function ColorsTab({ d }: { d: ThemeDraft }) {
   const {
-    applyThemeColors,
+    applyPalette,
     editMode,
     draft,
     accentStyle,
@@ -56,8 +22,11 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
     updateAccent,
     chooseAccentStyle,
     paletteActive,
+    asWorn,
     statusFor,
     setStatusColors,
+    safe,
+    toggleSafe,
     autoPair,
   } = d;
   const status = statusFor(editMode);
@@ -73,35 +42,25 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
         <div>
           <span
             id="tb-colors-palettes"
-            className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 uppercase"
+            className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 section-label"
           >
             Palettes
           </span>
           <p className="text-xs text-ink-40">
-            Ready-made color sets — one tap recolors both modes (each swatch
-            shows its dark and light halves).
+            Ready-made color sets — one press recolors both modes (each swatch
+            shows its dark and light halves). The status colors stay as they
+            are.
           </p>
         </div>
         {/* A named group, so a screen reader hears "Palettes" before the
-            tiles (#350). */}
-        <OptionGrid labelledBy="tb-colors-palettes" className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-7">
-          {BASE_THEMES.map((t) => (
-            <OptionCard
-              key={t.name}
-              onClick={() => applyThemeColors(t)}
-              selected={paletteActive(t)}
-              name={t.name}
-              title={t.name}
-            >
-              <PaletteSwatch look={t} />
-            </OptionCard>
-          ))}
-        </OptionGrid>
+            tiles (#350), with a named group inside it for each kind (#835).
+            One Tab stop for the lot: the arrows go across the groups. */}
+        <PaletteTiles id="tb" labelledBy="tb-colors-palettes" selected={paletteActive} onPick={applyPalette} look={asWorn} />
       </div>
 
       <div className="space-y-3 border-t border-fg/10 pt-4">
         <div>
-          <span className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 uppercase">
+          <span className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 section-label">
             Custom
           </span>
           <p className="text-xs text-ink-40">
@@ -129,7 +88,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
                     className="color-well h-9 w-9 shrink-0 cursor-pointer rounded-full"
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-xs text-ink-75">
+                    <span className="block text-xs text-ink-75">
                       {label}
                     </span>
                     <span className="block font-mono text-[10px] text-ink-40 uppercase">
@@ -198,10 +157,10 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
                     ? "Accent color"
                     : "Accent start color"
                 }
-                className={`color-well absolute top-1/2 h-7 w-7 -translate-y-1/2 cursor-pointer rounded-full shadow-md ${
+                className={`${ACCENT_WELL} ${
                   accentStyle === "solid"
                     ? "left-1/2 -translate-x-1/2"
-                    : "left-2"
+                    : "left-0 md:not-pointer-coarse:left-2"
                 }`}
               />
               {accentStyle === "gradient" && (
@@ -210,7 +169,7 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
                   value={draft.accentTo}
                   onChange={(e) => updateAccent("accentTo", e.target.value)}
                   aria-label="Accent end color"
-                  className="color-well absolute top-1/2 right-2 h-7 w-7 -translate-y-1/2 cursor-pointer rounded-full shadow-md"
+                  className={`${ACCENT_WELL} right-0 md:not-pointer-coarse:right-2`}
                 />
               )}
             </div>
@@ -256,12 +215,12 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
           <div>
             <span
               id="tb-colors-status"
-              className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 uppercase"
+              className="text-[10px] font-semibold tracking-[0.15em] text-ink-45 section-label"
             >
               Status colors — {editMode} theme only
             </span>
             <p className="text-xs text-ink-40">
-              Up, down, warning and info: the dots, errors, badges and notices.
+              Up, down, warning and info: how apps are doing, errors, badges and notices.
             </p>
           </div>
           {/* "none": the stylesheet's standard colors, even when the site
@@ -293,10 +252,30 @@ export default function ColorsTab({ d }: { d: ThemeDraft }) {
               />
               <span className="min-w-0">
                 <span className="block truncate text-xs text-ink-75">{f.label}</span>
-                <span className="block truncate text-[10px] text-ink-40">{f.description}</span>
+                <span className="block text-[10px] text-ink-40">{f.description}</span>
               </span>
             </label>
           ))}
+        </div>
+        {/* A set that every kind of color vision tells apart (#833): both
+            modes at once, as whoever needs it needs it in both. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button
+            type="button"
+            aria-pressed={safe}
+            onClick={toggleSafe}
+            className={`${buttonClasses("ghost", "sm")} aria-pressed:bg-fg/15 aria-pressed:text-fg aria-pressed:ring-1 aria-pressed:ring-fg/40`}
+          >
+            {safe && (
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="mr-1.5 inline-block">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+            )}
+            Color-blind safe
+          </button>
+          <p className="min-w-0 flex-1 basis-56 text-xs text-ink-60">
+            Four colors easier to tell apart with any kind of color vision, in dark and light at once.
+          </p>
         </div>
       </div>
     </div>

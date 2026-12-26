@@ -1,16 +1,26 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { PrefsProvider, type DefaultTheme } from "./PrefsProvider";
+import { NoPrefsOfTheirs, PrefsProvider, type DefaultTheme } from "./PrefsProvider";
+import { ViewAsAccount } from "./SiteHref";
 import { EditModeProvider, useEditMode } from "./EditMode";
 import { CustomizeProvider, useCustomize } from "./Customize";
 import { CustomizeToggle } from "./widgets/PhoneFavorites";
+import { FOLDS_KEY } from "./areaFolds";
+import { StatusProvider } from "./StatusProvider";
 import type { HomeData } from "@/lib/widgets/data";
 
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {}, replace: () => {} }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/" }));
-vi.mock("./admin/settingsApi", () => ({ saveBoardLayout: vi.fn(async () => {}), createWidget: vi.fn() }));
+vi.mock("./admin/settingsApi", () => ({
+  saveBoardLayout: vi.fn(async () => {}),
+  createWidget: vi.fn(),
+  duplicateWidget: vi.fn(),
+  deleteWidget: vi.fn(async () => {}),
+  fetchWidgetForEditing: vi.fn(),
+  saveWidget: vi.fn(async () => {}),
+}));
 
 const { default: Dashboard } = await import("./Dashboard");
 
@@ -31,11 +41,14 @@ const DATA = {
   initialDate: "",
   initialGreeting: "",
   initialWeather: null,
+  initialForecast: null,
   initialNow: "2026-12-14T12:00:00Z",
   weatherEnabled: false,
   statusEnabled: false,
+  statusApps: {},
   instances: { "notes-1": { type: "notes", title: "House rules", content: "Be kind." } },
   labels: { "notes-1": "House rules" },
+  names: { "notes-1": "House rules" },
   nodes: {},
   systemStats: {},
   integrationTiles: {},
@@ -99,7 +112,7 @@ function mount() {
 beforeEach(() => {
   window.localStorage.clear();
   window.matchMedia = ((query: string) =>
-    ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
+    ({ matches: !query.includes("max-width"), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList) as typeof window.matchMedia;
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -208,6 +221,62 @@ describe("Customize (#794)", () => {
   });
 });
 
+// #1220: Customize named the card above "Upcoming" "Calendar", its type.
+describe("Customize's names for the cards", () => {
+  it("are what each is headed, with the editor's kept for the editor", async () => {
+    const user = userEvent.setup();
+    render(
+      <PrefsProvider
+        defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }}
+        weatherEnabled={false}
+        defaultTheme={DEFAULT_THEME}
+        account={{ id: "sam", name: "Sam" }}
+      >
+        <EditModeProvider isAdmin>
+          <CustomizeProvider>
+            <Menu />
+            <Dashboard
+              boardId="home"
+              isHome
+              ownHome
+              widgets={[{ id: "cal", type: "calendar", span: 24, hidden: false }]}
+              data={{ ...DATA, labels: { cal: "Calendar" }, names: { cal: "Upcoming" }, nodes: { cal: <p>Bin day</p> } } as unknown as HomeData}
+            />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    await choose(user, "Customize");
+    screen.getByRole("button", { name: "Hide Upcoming" });
+    await choose(user, "Edit this dashboard");
+    screen.getByRole("group", { name: "Calendar" });
+  });
+});
+
+// A calendar with an address, hidden for want of anything coming up, was said
+// to have none (#1322).
+describe("Dashboard's editor, a calendar that isn't on show", () => {
+  it.each([
+    ["https://calendar.test/a.ics", "Shown when it has content. Nothing’s coming up, and it’s set to hide then."],
+    ["", "Shown when it has content. No calendar address yet: add it in its settings."],
+  ])("says why, its address being %j", async (url, why) => {
+    const user = userEvent.setup();
+    const data = { ...DATA, instances: { cal: { type: "calendar", url } }, labels: { cal: "Calendar" }, names: { cal: "Upcoming" } } as unknown as HomeData;
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <EditModeProvider isAdmin>
+          <CustomizeProvider>
+            <Menu />
+            <Dashboard boardId="home" isHome widgets={[{ id: "cal", type: "calendar", span: 24, hidden: false }]} data={data} />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    await choose(user, "Edit this dashboard");
+    screen.getByText(why);
+  });
+});
+
 // #1056: an app pinned offline on one device as the other hid it ended up
 // pinned and hidden, and showed in the Favorites row, on a phone too, while
 // My account listed it under Hidden.
@@ -240,5 +309,1378 @@ describe("Dashboard's favorites", () => {
       expect(r.textContent).toContain("Jellyfin");
       expect(r.textContent).not.toContain("Plex");
     }
+  });
+});
+
+// #1205: with nothing pinned, Favorites sat on the editor's grid as an
+// unseen 0×0 Tab stop, neither a card nor under "Not on the live page".
+describe("Dashboard's editor with nothing pinned", () => {
+  it("lists Favorites under Not on the live page, saying why", () => {
+    const app = { id: "plex", name: "Plex", subtitle: "", url: "https://plex.lan", icon: "", onBoards: true, group: "media", tags: [] };
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <EditModeProvider isAdmin initialEditing>
+          <CustomizeProvider>
+            <Dashboard
+              boardId="home"
+              isHome
+              widgets={[
+                { id: "favorites", type: "favorites", span: 24, hidden: false },
+                { id: "apps-1", type: "apps", span: 24, hidden: false },
+              ]}
+              data={{ ...DATA, apps: [app], instances: { "apps-1": { type: "apps", title: "Apps", filter: {} } } } as unknown as HomeData}
+            />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    expect(document.body.textContent).toContain("Plex");
+    expect(screen.queryByRole("region", { name: "Favorites" })).toBeNull();
+    expect(document.body.textContent).toContain("No favorites pinned; on a phone it offers Customize");
+  });
+});
+
+// #1213: the editor's bar was 39 Tab presses away.
+describe("Dashboard's editor, by keyboard", () => {
+  it("skips from the first Tab stop to Add widget", async () => {
+    const user = userEvent.setup();
+    mount();
+    await choose(user, "Edit this dashboard");
+    const skip = screen.getByRole("button", { name: "Skip to the editor's tools" });
+    await user.click(skip);
+    expect(document.activeElement?.textContent).toBe("Add widget");
+  });
+});
+
+// #1218: a member on a phone looked in Customize for a way to move a card.
+describe("Customize's banner, signed in", () => {
+  it("points to My board for moving and resizing cards", async () => {
+    const user = userEvent.setup();
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME} account={{ id: "sam", name: "Sam" }}>
+        <EditModeProvider isAdmin={false}>
+          <CustomizeProvider>
+            <Menu />
+            <main>
+              <Dashboard boardId="home" isHome widgets={[{ id: "notes-1", type: "notes", span: 24, hidden: false }]} data={DATA} />
+            </main>
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    await choose(user, "Customize");
+    const banner = screen.getByRole("status");
+    expect(banner.textContent).toContain("To move or resize cards, make My board on My account.");
+    expect(within(banner).getByRole("link", { name: "My board" }).getAttribute("href")).toBe("/account?section=dashboard");
+  });
+});
+
+// #1206: a member's Favorites keep their place in View as, saying whose
+// they are; a visitor's board is as a new one gets it, with no row there.
+describe("Favorites in View as", () => {
+  const app = { id: "plex", name: "Plex", subtitle: "", url: "https://plex.lan", icon: "", onBoards: true, group: "media", tags: [] };
+  const viewing = (account: string, favorites: object = {}) => (
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+      <EditModeProvider isAdmin={false}>
+        <CustomizeProvider locked>
+          <NoPrefsOfTheirs name="">
+            <ViewAsAccount account={account}>
+              <Dashboard
+                boardId="home"
+                isHome
+                widgets={[
+                  { id: "favorites", type: "favorites", span: 24, hidden: false, ...favorites },
+                  { id: "apps", type: "apps", span: 24, hidden: false },
+                ]}
+                data={{ ...DATA, apps: [app], instances: { apps: { type: "apps", title: "", filter: { type: "all" } } } } as unknown as HomeData}
+              />
+            </ViewAsAccount>
+          </NoPrefsOfTheirs>
+        </CustomizeProvider>
+      </EditModeProvider>
+    </PrefsProvider>
+  );
+
+  it("is a row for a member, and none for a visitor on a larger screen", () => {
+    window.localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex"]));
+    const { unmount } = render(viewing("sam"));
+    screen.getByText(/Their favorites go here/);
+    unmount();
+    render(viewing("~visitor"));
+    expect(screen.queryByText(/Their favorites go here/)).toBeNull();
+    expect(screen.getByRole("region", { name: "Favorites" }).className).toContain("off-phone:hidden");
+  });
+
+  it("keeps no height or space for a visitor's, where there's nothing to show", () => {
+    const cell = (account: string) => {
+      const { container, unmount } = render(viewing(account, { height: 400, space: { bottom: 40 } }));
+      const el = container.querySelector("[aria-label='Favorites']")!.closest<HTMLElement>(".lg\\:col-span-24")!;
+      const has = [el.style.height, el.dataset.spaceBottom];
+      unmount();
+      return has;
+    };
+    expect(cell("sam")).toEqual(["400px", "40"]);
+    expect(cell("~visitor")).toEqual(["", undefined]);
+  });
+});
+
+// #1206: the editor lays the board out with the admin's own pins.
+describe("Favorites in the layout editor", () => {
+  const app = { id: "plex", name: "Plex", subtitle: "", url: "https://plex.lan", icon: "", onBoards: true, group: "media", tags: [] };
+  const edit = async (visibility: "public" | "private") => {
+    window.localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["plex"]));
+    const user = userEvent.setup();
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <EditModeProvider isAdmin initialEditing>
+          <CustomizeProvider>
+            <Dashboard
+              boardId="home"
+              isHome
+              boards={[{ id: "home", name: "Home", visibility }]}
+              widgets={[
+                { id: "favorites", type: "favorites", span: 24, hidden: false },
+                { id: "notes-1", type: "notes", span: 24, hidden: false },
+              ]}
+              data={{ ...DATA, apps: [app] } as unknown as HomeData}
+            />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    await user.click(screen.getByRole("group", { name: "Favorites" }));
+    return { user, bar: screen.getByRole("toolbar", { name: "Favorites controls" }) };
+  };
+
+  it("are said to be your own, with the board as a visitor beside them where one can open it", async () => {
+    const { bar } = await edit("public");
+    expect(bar.textContent).toContain("These are your pins");
+    expect(within(bar).getByRole("link", { name: "View as a visitor" }).getAttribute("href")).toBe("/admin/view-as/~visitor/b/home");
+    expect(screen.getByRole("group", { name: "House rules" }).textContent).not.toContain("your own");
+    cleanup();
+    expect(within((await edit("private")).bar).queryByRole("link", { name: "View as a visitor" })).toBeNull();
+  });
+
+  it("has View as a visitor wait for the layout to be saved, from the Board menu too", async () => {
+    // On a busy machine the save was done before the press.
+    const { saveBoardLayout } = await import("./admin/settingsApi");
+    vi.mocked(saveBoardLayout).mockImplementationOnce(() => new Promise(() => {}));
+    const { user, bar } = await edit("public");
+    await user.click(within(bar).getByRole("button", { name: "Narrow Favorites" }));
+    await user.click(screen.getByRole("button", { name: "Board: Home" }));
+    const link = within(screen.getByRole("dialog", { name: "Boards" })).getByRole("link", { name: "View as a visitor" });
+    const press = createEvent.click(link);
+    fireEvent(link, press);
+    expect(press.defaultPrevented).toBe(true);
+    expect(link.textContent).toBe("Saving first…");
+    // Before the save settles, and it leaves.
+    cleanup();
+  });
+});
+
+// #1314: the second of two editors saved over the first without a word.
+describe("Dashboard's editor, a board changed elsewhere", () => {
+  const theirs = { sections: [{ id: "notes-1", type: "notes" as const, span: 6, hidden: false }] };
+  const conflict = async () => {
+    const { saveBoardLayout } = await import("./admin/settingsApi");
+    vi.mocked(saveBoardLayout).mockClear();
+    vi.mocked(saveBoardLayout).mockResolvedValueOnce({ layout: theirs, refused: true });
+    const user = userEvent.setup();
+    mount();
+    await choose(user, "Edit this dashboard");
+    await user.click(screen.getByRole("group", { name: "House rules" }));
+    await user.click(screen.getByRole("button", { name: "Narrow House rules" }));
+    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
+    return { user, alert, saves: vi.mocked(saveBoardLayout).mock.calls };
+  };
+
+  it("says both changes can't be kept, and shows the newer board when it's chosen", async () => {
+    const { user, alert, saves } = await conflict();
+    expect(alert.textContent).toContain("This board was changed elsewhere meanwhile, and both changes can't be kept. Yours isn't saved yet.");
+    // Done leads there rather than lose it.
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(document.activeElement).toBe(within(alert).getByRole("button", { name: "Show the newer one" }));
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(saves).toHaveLength(1);
+    // The change is a step back, and the keyboard is on it.
+    const undo = screen.getByRole("button", { name: "Undo" });
+    expect(document.activeElement).toBe(undo);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(saves).toHaveLength(2), { timeout: 3000 });
+    expect(saves[1][1].sections?.[0].span).toBe(23);
+  });
+
+  it("saves yours over it when that's chosen, and comes back for the choice after Done", async () => {
+    const { saveBoardLayout } = await import("./admin/settingsApi");
+    let answer: (a: Awaited<ReturnType<typeof saveBoardLayout>>) => void = () => {};
+    vi.mocked(saveBoardLayout).mockClear();
+    vi.mocked(saveBoardLayout).mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const user = userEvent.setup();
+    mount();
+    await choose(user, "Edit this dashboard");
+    await user.click(screen.getByRole("group", { name: "House rules" }));
+    await user.click(screen.getByRole("button", { name: "Narrow House rules" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(vi.mocked(saveBoardLayout)).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await act(async () => answer({ layout: theirs, refused: true }));
+    await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Keep mine" }));
+    await waitFor(() => expect(vi.mocked(saveBoardLayout)).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    expect(vi.mocked(saveBoardLayout).mock.lastCall?.[1].sections?.[0].span).toBe(23);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// #1182: other boards' widgets read as hidden on this one.
+describe("Dashboard's editor, what's not on the live page", () => {
+  it("folds away what's on other boards, says which, and tells two tiles apart", () => {
+    const tile = (visibility: string) => ({ type: "integration", integration: "pihole", view: "glance", visibility });
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <EditModeProvider isAdmin initialEditing>
+          <CustomizeProvider>
+            <Dashboard
+              boardId="home"
+              isHome
+              elsewhere={{ "notes-1": ["Kitchen", "Hall"] }}
+              widgets={[
+                { id: "notes-1", type: "notes", span: 8, hidden: true },
+                { id: "t1", type: "integration", span: 8, hidden: true },
+                { id: "t2", type: "integration", span: 8, hidden: true },
+              ]}
+              data={{ ...DATA, instances: { ...DATA.instances, t1: tile("admin"), t2: tile("public") }, labels: { ...DATA.labels, t1: "Pi-hole", t2: "Pi-hole" } } as unknown as HomeData}
+            />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    const folded = screen.getByText("1 widget on another board").closest("details")!;
+    expect(folded.open).toBe(false);
+    expect(folded.textContent).toContain("On Kitchen, Hall");
+    const entry = (id: string) => document.querySelector(`[data-widget-id="${id}"]`)!;
+    expect(folded.contains(entry("t1"))).toBe(false);
+    expect(entry("t1").textContent).toMatch(/^Pi-holefor adminsHidden/);
+    expect(entry("t2").textContent).toMatch(/^Pi-holefor everyoneHidden/);
+  });
+});
+
+// #830: several cards selected, and done to as one; and a card copied.
+describe("Dashboard's editor with several cards selected", () => {
+  const ids = ["a", "b", "c", "d"];
+  const data = {
+    ...DATA,
+    instances: Object.fromEntries(ids.map((id) => [id, { type: "notes", title: `Card ${id}`, content: id }])),
+    labels: Object.fromEntries(ids.map((id) => [id, `Card ${id}`])),
+  } as unknown as HomeData;
+  const rows = () => ids.map((id) => ({ id, type: "notes" as const, span: 6, hidden: false }));
+  const ui = (d: HomeData = data) => (
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+      <EditModeProvider isAdmin initialEditing>
+        <CustomizeProvider>
+          <Dashboard boardId="home" isHome widgets={rows()} data={d} />
+        </CustomizeProvider>
+      </EditModeProvider>
+    </PrefsProvider>
+  );
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({ media: query, matches: query.includes("min-width"), addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+  });
+  // jsdom has no scrolling.
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = () => {};
+  });
+  const card = (id: string) => screen.getByRole("group", { name: `Card ${id}` });
+  const order = () => [...document.querySelectorAll("[data-widget-id]")].map((e) => e.getAttribute("data-widget-id")).join("");
+  const selected = () => [...document.querySelectorAll("[data-selected]")].map((e) => e.getAttribute("data-widget-id")).join("");
+  const spans = () => ids.map((id) => /lg:col-span-(\d+)/.exec(card(id).className)?.[1]);
+
+  it("adds with Shift, by mouse or keyboard, and moves them as one, one Undo for all", () => {
+    render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(card("c"), { shiftKey: true });
+    expect(selected()).toBe("ac");
+    expect(screen.getAllByRole("toolbar", { name: "2 cards controls" })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Move 2 cards later" }));
+    expect(order()).toBe("bdac");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(order()).toBe("abcd");
+    // The keyboard's way, and out again.
+    fireEvent.keyDown(card("d"), { key: "Enter", shiftKey: true });
+    expect(selected()).toBe("acd");
+    fireEvent.keyDown(card("d"), { key: "Enter", shiftKey: true });
+    expect(selected()).toBe("ac");
+    fireEvent.keyDown(card("a"), { key: "ArrowLeft" });
+    expect(order()).toBe("acbd");
+    // A plain press is one card again.
+    fireEvent.click(card("b"));
+    expect(selected()).toBe("b");
+  });
+
+  it("resizes and hides them together, each one Undo", () => {
+    render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(card("b"), { metaKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Half" }));
+    expect(spans()).toEqual(["12", "12", "6", "6"]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(spans()).toEqual(["6", "6", "6", "6"]);
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(screen.getAllByRole("group", { name: /^Card/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getAllByRole("group", { name: /^Card/ })).toHaveLength(4);
+  });
+
+  it("selects several without a key to hold, from More", () => {
+    render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(screen.getByRole("button", { name: "Select more" }));
+    fireEvent.click(card("b"));
+    fireEvent.click(card("d"));
+    expect(selected()).toBe("abd");
+    fireEvent.click(card("b"));
+    expect(selected()).toBe("ad");
+    fireEvent.click(screen.getByRole("button", { name: "Done selecting" }));
+    fireEvent.click(card("c"));
+    expect(selected()).toBe("c");
+  });
+
+  it("copies a card right after it, as large, and focuses the copy once it's drawn", async () => {
+    const { duplicateWidget } = await import("./admin/settingsApi");
+    vi.mocked(duplicateWidget).mockResolvedValue({ id: "e", type: "notes", title: "Card a", content: "a" });
+    const { rerender } = render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    await act(async () => {});
+    expect(duplicateWidget).toHaveBeenCalledWith("a");
+    rerender(ui({ ...data, instances: { ...data.instances, e: { type: "notes", title: "Card a", content: "a" } }, labels: { ...data.labels, e: "Card a 2" } } as unknown as HomeData));
+    expect(order()).toBe("aebcd");
+    expect(selected()).toBe("e");
+    expect(document.activeElement?.getAttribute("data-widget-id")).toBe("e");
+  });
+
+  const withCopy = { ...data, instances: { ...data.instances, e: { type: "notes", title: "Card a", content: "a" } }, labels: { ...data.labels, e: "Card a 2" } } as unknown as HomeData;
+  const said = () => document.querySelector("[aria-live='polite']")?.textContent;
+  async function copied() {
+    const { duplicateWidget, deleteWidget } = await import("./admin/settingsApi");
+    vi.mocked(duplicateWidget).mockResolvedValue({ id: "e", type: "notes", title: "Card a", content: "a" });
+    vi.mocked(deleteWidget).mockClear();
+    const { unmount } = render(ui(withCopy));
+    fireEvent.click(card("a"));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    await act(async () => {});
+    expect(order()).toBe("aebcd");
+    return { deleteWidget, unmount };
+  }
+
+  it("takes a copy off the board and deletes it when it's undone (#1295)", async () => {
+    const { deleteWidget } = await copied();
+    // By the keys, from the copy itself.
+    fireEvent.keyDown(document.activeElement!, { key: "z", ctrlKey: true });
+    await act(async () => void (await new Promise((r) => requestAnimationFrame(r))));
+    expect(order()).toBe("abcd");
+    expect(said()).toBe("Undid: Card a 2 is gone");
+    // Back to the card it was of.
+    expect(selected()).toBe("a");
+    expect(document.activeElement).toBe(card("a"));
+    // At once: another board's editor could offer it otherwise.
+    expect(deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: true });
+    // Nor is there a Redo to a card that's gone.
+    expect(screen.getByRole("button", { name: "Redo" })).toHaveProperty("disabled", true);
+    cleanup();
+    const again = await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Revert" }));
+    expect(order()).toBe("abcd");
+    expect(again.deleteWidget).toHaveBeenCalledExactlyOnceWith("e", { keepalive: true });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(again.deleteWidget).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts a copy that couldn't be deleted in the tray", async () => {
+    const { deleteWidget } = await copied();
+    vi.mocked(deleteWidget).mockRejectedValueOnce(new Error("Couldn't remove the widget"));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(order()).toBe("abcd");
+    await act(async () => {});
+    expect(order()).toBe("abcde");
+    screen.getByRole("button", { name: "Show Card a 2" });
+  });
+
+  it("keeps a copy that's on the board, or was hidden or configured there", async () => {
+    const { deleteWidget } = await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    fireEvent.click(card("b"));
+    fireEvent.click(screen.getByRole("button", { name: "Move Card b later" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(deleteWidget).not.toHaveBeenCalled();
+    cleanup();
+    await copied();
+    fireEvent.click(screen.getByRole("button", { name: "Configure" }));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    // In the tray, with its settings.
+    expect(order()).toBe("abcde");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(deleteWidget).not.toHaveBeenCalled();
+  });
+
+  it("selects the last card of a board, when its Hide is taken back", () => {
+    render(ui());
+    for (const id of ["b", "c", "d", "a"]) {
+      fireEvent.click(card(id));
+      fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(selected()).toBe("a");
+  });
+
+  it("selects the cards of a Hide taken back, as they were (#1295)", () => {
+    render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(card("c"), { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(selected()).toBe("");
+    fireEvent.keyDown(document.activeElement!, { key: "z", ctrlKey: true });
+    expect(selected()).toBe("ac");
+    expect(document.activeElement).toBe(card("c"));
+    // Its button keeps the keyboard, for the next step.
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    const undo = screen.getByRole("button", { name: "Undo" });
+    undo.focus();
+    fireEvent.click(undo);
+    expect(selected()).toBe("ac");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Redo" }));
+  });
+
+  it("steps each from its own size, sets them all the same by a width, and puts each back on Escape", () => {
+    render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(screen.getByRole("button", { name: "Half" }));
+    fireEvent.click(card("b"), { shiftKey: true });
+    expect(screen.getByRole("toolbar", { name: "2 cards controls" }).textContent).toContain("Mixed");
+    fireEvent.click(screen.getByRole("button", { name: "Widen 2 cards" }));
+    expect(spans()).toEqual(["13", "7", "6", "6"]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    // By the edge: one size for both, until Escape.
+    const edge = screen.getByRole("slider", { name: "2 cards width" });
+    fireEvent.pointerDown(edge, { button: 0, clientX: 0 });
+    fireEvent.pointerMove(edge, { clientX: 5 });
+    const [a, b] = spans();
+    expect(a).toBe(b);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(spans()).toEqual(["12", "6", "6", "6"]);
+    // b has the controls and is a quarter already: a is made one too.
+    fireEvent.click(screen.getByRole("button", { name: "A quarter" }));
+    expect(spans()).toEqual(["6", "6", "6", "6"]);
+  });
+
+  // #1295: 17 Tab presses past a card's controls to the next one.
+  it("skips a card's controls to the next card, and from the last to the editor's bar", () => {
+    render(ui());
+    const skip = () => fireEvent.click(screen.getByRole("button", { name: "Skip these controls" }));
+    fireEvent.click(card("a"));
+    expect(within(screen.getByRole("toolbar", { name: "Card a controls" })).getAllByRole("button")[0].textContent).toBe("Skip these controls");
+    skip();
+    expect(document.activeElement).toBe(card("b"));
+    // It's only passed: the selection stays.
+    expect(selected()).toBe("a");
+    fireEvent.click(card("d"));
+    skip();
+    expect(document.activeElement).toBe(document.querySelector("[data-editor-tools]"));
+  });
+
+  it("says how many land where they're held, and in the tray", () => {
+    render(ui());
+    fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    const drag = () => {
+      fireEvent.pointerDown(card("a"), { button: 0, clientX: 0, clientY: 0, pointerType: "mouse" });
+      fireEvent.pointerMove(window, { clientX: 40, clientY: 40, pointerType: "mouse" });
+    };
+    fireEvent.click(card("a"));
+    drag();
+    expect(screen.queryByText(/cards go here/)).toBeNull();
+    expect(screen.getByText("Drop here to leave it out on phones")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window);
+    fireEvent.click(card("a"));
+    fireEvent.click(card("c"), { shiftKey: true });
+    drag();
+    expect(within(card("a")).getByText("2 cards go here")).toBeTruthy();
+    expect(screen.getByText("Drop here to leave them out on phones")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.pointerUp(window);
+  });
+
+  it("ends Select more with the selection", () => {
+    render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(screen.getByRole("button", { name: "Select more" }));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(selected()).toBe("");
+    fireEvent.click(card("a"));
+    fireEvent.click(card("b"));
+    expect(selected()).toBe("b");
+  });
+
+  it("says why a card couldn't be copied", async () => {
+    const { duplicateWidget } = await import("./admin/settingsApi");
+    vi.mocked(duplicateWidget).mockRejectedValue(new Error("At most 64 widgets"));
+    render(ui());
+    fireEvent.click(card("a"));
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("At most 64 widgets");
+    expect(order()).toBe("abcd");
+  });
+});
+
+describe("a phone's own arrangement (#828)", () => {
+  const ids = ["a", "b", "c"];
+  const data = {
+    ...DATA,
+    instances: Object.fromEntries(ids.map((id) => [id, { type: "notes", title: `Card ${id}`, content: `Words of ${id}` }])),
+    labels: Object.fromEntries(ids.map((id) => [id, `Card ${id}`])),
+  } as unknown as HomeData;
+  const ui = (phone?: { widget: string; hidden?: true }[], { editing = false, admin = true, off = "" } = {}) => (
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+      <EditModeProvider isAdmin={admin} initialEditing={editing}>
+        <CustomizeProvider>
+          <Dashboard boardId="home" isHome boardName="Home" widgets={ids.map((id) => ({ id, type: "notes" as const, span: 8, hidden: id === off }))} phone={phone} data={data} />
+        </CustomizeProvider>
+      </EditModeProvider>
+    </PrefsProvider>
+  );
+  const screenIs = (wide: boolean) => {
+    window.matchMedia = ((query: string) => ({ media: query, matches: wide && query.includes("min-width"), addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+  };
+  beforeEach(() => {
+    screenIs(true);
+    Element.prototype.scrollIntoView = () => {};
+  });
+  // The page's own order, which a screen reader and Tab follow.
+  const read = () => screen.getAllByText(/^Words of/).map((e) => e.textContent!.slice(-1)).join("");
+  const cellOf = (id: string) => screen.getByText(`Words of ${id}`).closest<HTMLElement>("[style*='--phone-order']")!;
+  const cards = () => screen.getAllByRole("group", { name: /^Card/ }).map((e) => e.getAttribute("data-widget-id")).join("");
+
+  it("reads in the order on screen, and leaves a card out on phones alone", () => {
+    const phone = [{ widget: "c" }, { widget: "a", hidden: true as const }];
+    const { unmount } = render(ui(phone));
+    expect(read()).toBe("abc");
+    unmount();
+    screenIs(false);
+    render(ui(phone));
+    expect(read()).toBe("cab");
+    expect(cellOf("a").className).toContain("max-lg:hidden");
+    expect(cellOf("b").className).not.toContain("max-lg:hidden");
+    expect(cellOf("c").style.getPropertyValue("--phone-order")).toBe("0");
+    expect(cellOf("c").style.getPropertyValue("--wide-order")).toBe("2");
+  });
+
+  it("changes nothing of a board without one", () => {
+    screenIs(false);
+    render(ui());
+    expect(read()).toBe("abc");
+    expect(document.querySelector("[style*='--phone-order']")).toBeNull();
+    expect(document.querySelector("[class*='max-lg:hidden']")).toBeNull();
+  });
+
+  it("says so when a phone leaves every card out, with the way back for an admin", () => {
+    const none = ids.map((widget) => ({ widget, hidden: true as const }));
+    const { unmount } = render(ui(none));
+    expect(screen.getByText(/Every card on Home is left out on a screen this narrow/).className).toContain("lg:hidden");
+    expect(screen.getByRole("button", { name: "Edit this dashboard" })).toBeTruthy();
+    unmount();
+    render(ui(none, { admin: false }));
+    expect(screen.getByText(/Every card on Home is left out on a screen this narrow/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit this dashboard" })).toBeNull();
+  });
+
+  it("is arranged in the editor's Phone view, and the wide screen's stays", () => {
+    render(ui(undefined, { editing: true }));
+    expect(screen.getByText("Phones and most upright tablets follow this order until you give them their own.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "More spacing between cards" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    expect(document.querySelector("[data-phone-view]")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reset phone layout" })).toBeNull();
+    // Spacing is every board's, on every screen.
+    expect(screen.queryByRole("button", { name: "More spacing between cards" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("group", { name: "Card c" }), { key: "Enter" });
+    // A card's place and whether it's there are all a phone has of its own.
+    expect(screen.queryByRole("button", { name: "Half" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Taller/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Move Card c up" }));
+    expect(cards()).toBe("acb");
+    fireEvent.click(screen.getByRole("button", { name: "Hide on phones" }));
+    expect(cards()).toBe("ab");
+    expect(screen.getByText("Wide screens only")).toBeTruthy();
+    expect(document.querySelector("[aria-live='polite']")?.textContent).toBe("Card c hidden on phones and most upright tablets");
+    fireEvent.click(screen.getByRole("button", { name: "Wide screen" }));
+    expect(cards()).toBe("abc");
+    expect(within(screen.getByRole("group", { name: "Card c" })).getByText("· not on phones")).toBeTruthy();
+    // Undo goes to the screen the change was on.
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(cards()).toBe("acb");
+    fireEvent.click(screen.getByRole("button", { name: "Reset phone layout" }));
+    expect(cards()).toBe("abc");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Phone" }));
+  });
+
+  // The tray is at the foot of a phone's page: hiding a card scrolled there,
+  // and back up for the next.
+  it("opens on the screen in hand", () => {
+    const pressed = () => screen.getByRole("group", { name: "Screen to arrange" }).querySelector('[aria-pressed="true"]')?.textContent;
+    const width = (px: number) => {
+      window.matchMedia = ((query: string) => {
+        const [, end, at] = /\((min|max)-width: ([\d.]+)rem\)/.exec(query) ?? [];
+        return { media: query, matches: end === "min" ? px >= Number(at) * 16 : end === "max" && px <= Number(at) * 16, addEventListener: () => {}, removeEventListener: () => {} };
+      }) as unknown as typeof window.matchMedia;
+    };
+    const own = [{ widget: "b" }];
+    const opensOn = (px: number, list?: typeof own) => {
+      width(px);
+      const { unmount } = render(ui(list, { editing: true }));
+      const on = pressed();
+      unmount();
+      return on;
+    };
+    expect(opensOn(390)).toBe("Phone");
+    expect(opensOn(820)).toBe("Wide screen");
+    expect(opensOn(820, own)).toBe("Phone");
+    expect(opensOn(1440, own)).toBe("Wide screen");
+  });
+
+  it("stays where it is when a card's hidden on a phone, with the next one in hand", () => {
+    screenIs(false);
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    try {
+      render(ui(undefined, { editing: true }));
+      fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+      fireEvent.click(screen.getByRole("group", { name: "Card a" }));
+      // Picked, it's brought above its controls (#1312).
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      scrolled.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Hide on phones" }));
+      act(() => vi.advanceTimersByTime(50));
+      expect(scrolled).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Card b" }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a card with nothing to show where it can be found", () => {
+    const empty = { ...data, instances: { ...data.instances, b: { type: "notes", title: "Card b", content: "" } } } as unknown as HomeData;
+    render(
+      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+        <EditModeProvider isAdmin initialEditing>
+          <CustomizeProvider>
+            <Dashboard boardId="home" isHome widgets={ids.map((id) => ({ id, type: "notes" as const, span: 8, hidden: false }))} data={empty} />
+          </CustomizeProvider>
+        </EditModeProvider>
+      </PrefsProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    expect(cards()).toBe("ac");
+    expect(screen.getByText("Not on the live page")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hide Card b" })).toBeTruthy();
+  });
+
+  // A phone's editor opens on its own view, which a card the board doesn't
+  // have isn't in.
+  it("doesn't go back to another card when one of several is left out", () => {
+    screenIs(false);
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    render(ui(undefined, { editing: true }));
+    const card = (id: string) => screen.getByRole("group", { name: `Card ${id}` });
+    fireEvent.click(card("a"));
+    fireEvent.click(card("c"), { shiftKey: true });
+    expect(scrolled).toHaveBeenCalledTimes(2);
+    fireEvent.click(card("c"), { shiftKey: true });
+    expect(scrolled).toHaveBeenCalledTimes(2);
+  });
+
+  // #1313: the slot it would leave stayed open among the cards.
+  it("has no slot for a card held over the tray beside them", async () => {
+    render(ui(undefined, { editing: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    const card = screen.getByRole("group", { name: "Card a" });
+    const tray = screen.getByText("Not on phones and upright tablets").parentElement!;
+    tray.getBoundingClientRect = () => ({ left: 500, top: 0, right: 800, bottom: 300, width: 300, height: 300 }) as DOMRect;
+    fireEvent.pointerDown(card, { button: 0, clientX: 0, clientY: 0, pointerType: "mouse" });
+    fireEvent.pointerMove(window, { clientX: 40, clientY: 40, pointerType: "mouse" });
+    expect(card.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    fireEvent.pointerMove(window, { clientX: 600, clientY: 100, pointerType: "mouse" });
+    await waitFor(() => expect(card.className).toMatch(/(^|\s)hidden(\s|$)/));
+    fireEvent.pointerUp(window, { clientX: 600, clientY: 100, pointerType: "mouse" });
+    expect(tray.textContent).toContain("Card a");
+  });
+
+  it("leaves a board that all but fits at its top after Done, and a longer one where it was", () => {
+    const scrolled = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const page = vi.spyOn(document.documentElement, "scrollHeight", "get");
+    const was = window.scrollY;
+    Object.defineProperty(window, "scrollY", { value: 64, configurable: true });
+    try {
+      for (const [over, times] of [[64, 1], [window.innerHeight, 0]]) {
+        page.mockReturnValue(window.innerHeight + over);
+        scrolled.mockClear();
+        const { unmount } = render(ui(undefined, { editing: true }));
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        expect(scrolled).toHaveBeenCalledTimes(times);
+        unmount();
+      }
+    } finally {
+      Object.defineProperty(window, "scrollY", { value: was, configurable: true });
+      scrolled.mockRestore();
+      page.mockRestore();
+    }
+  });
+
+  it("leads to the cards the board doesn't have", () => {
+    render(ui(undefined, { editing: true, off: "c" }));
+    fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    expect(screen.getByText(/1 card isn’t on this board/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show it under Wide screen" }));
+    expect(screen.getByRole("button", { name: "Wide screen" }).getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement?.getAttribute("data-widget-id")).toBe("c");
+  });
+});
+
+describe("sections (#829)", () => {
+  const ids = ["a", "b", "c", "d"];
+  const data = {
+    ...DATA,
+    instances: Object.fromEntries(ids.map((id) => [id, { type: "notes", title: `Card ${id}`, content: `Words of ${id}` }])),
+    labels: Object.fromEntries(ids.map((id) => [id, `Card ${id}`])),
+  } as unknown as HomeData;
+  const films = [{ id: "s", title: "Films" }];
+  type Over = { editing?: boolean; areas?: { id: string; title: string; collapsed?: boolean }[]; inIt?: string; off?: string; blank?: string; phone?: { widget: string; hidden?: true }[]; kiosk?: boolean; elsewhere?: Record<string, string[]> };
+  // a, then b and c in Films, then d. `blank`: those with nothing to show.
+  const ui = ({ editing = false, areas = films, inIt = "bc", off = "", blank = "", phone, kiosk, elsewhere }: Over = {}) => (
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+      <EditModeProvider isAdmin initialEditing={editing}>
+        <CustomizeProvider>
+          <Dashboard
+            boardId="home"
+            isHome
+            boardName="Home"
+            widgets={ids.map((id) => ({ id, type: "notes" as const, span: 8, hidden: off.includes(id), ...(inIt.includes(id) ? { area: areas[0].id } : {}) }))}
+            areas={areas}
+            phone={phone}
+            kiosk={kiosk}
+            elsewhere={elsewhere}
+            data={blank ? { ...data, instances: Object.fromEntries(Object.entries(data.instances).map(([id, w]) => [id, blank.includes(id) ? { ...w, content: "" } : w])) as HomeData["instances"] } : data}
+          />
+        </CustomizeProvider>
+      </EditModeProvider>
+    </PrefsProvider>
+  );
+  const screenIs = (wide: boolean) => {
+    window.matchMedia = ((query: string) => ({ media: query, matches: wide && query.includes("min-width"), addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+  };
+  beforeEach(() => {
+    screenIs(true);
+    Element.prototype.scrollIntoView = () => {};
+  });
+  // The page in order: a card's letter, and a section's in its brackets.
+  const read = () => {
+    const of = (el: Element): string =>
+      el.hasAttribute("data-area-id") ? `[${[...el.querySelector("[data-area-grid]")!.children].map(of).join("")}]` : (/Words of (.)/.exec(el.textContent ?? "")?.[1] ?? "?");
+    return [...document.querySelector("[style*='--cell-bleed']")!.children].map(of).join("");
+  };
+  const said = () => document.querySelector("[aria-live='polite']")?.textContent;
+  const pick = (id: string, shiftKey = false) => fireEvent.click(screen.getByRole("group", { name: `Card ${id}` }), { shiftKey });
+  const sections = () => within(screen.getByRole("group", { name: "Section" }));
+
+  describe("on the page", () => {
+    it("is a heading over its cards, which are one level down", () => {
+      render(ui());
+      expect(read()).toBe("a[bc]d");
+      expect(screen.getByRole("heading", { level: 2, name: /^Films/ })).toBeTruthy();
+      expect(screen.getByRole("heading", { level: 3, name: "Card b" })).toBeTruthy();
+      expect(screen.getByRole("heading", { level: 2, name: "Card a" })).toBeTruthy();
+    });
+
+    it("folds and opens, and this device remembers it", () => {
+      const { unmount } = render(ui());
+      const button = () => screen.getByRole("button", { name: /^Films/ });
+      expect(button().getAttribute("aria-expanded")).toBe("true");
+      fireEvent.click(button());
+      expect(button().getAttribute("aria-expanded")).toBe("false");
+      expect(document.querySelector("[data-area-id]")!.getAttribute("data-open")).toBe("false");
+      expect(button().textContent).toBe("Films 2 cards");
+      unmount();
+      render(ui());
+      expect(button().getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(button());
+      expect(button().getAttribute("aria-expanded")).toBe("true");
+    });
+
+    // #1325: "2 cards" stood for thirteen apps.
+    it("says how many apps it has, closed", () => {
+      const app = (id: string, group: string) => ({ id, name: id, url: `https://${id}.example`, icon: "", group, tags: [], private: false });
+      const some = {
+        ...data,
+        instances: { ...data.instances, b: { type: "apps", title: "", filter: { group: "Films", tag: "", private: "show" } } },
+        apps: [app("one", "Films"), app("two", "Films"), app("other", "Home")],
+      } as unknown as HomeData;
+      const holds = (inIt: string) => {
+        const { unmount } = render(
+          <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+            <CustomizeProvider>
+              <Dashboard
+                boardId="home"
+                isHome
+                widgets={ids.map((id) => ({ id, type: id === "b" ? ("apps" as const) : ("notes" as const), span: 8, hidden: false, ...(inIt.includes(id) ? { area: "s" } : {}) }))}
+                areas={[{ ...films[0], collapsed: true }]}
+                data={some}
+              />
+            </CustomizeProvider>
+          </PrefsProvider>
+        );
+        const text = screen.getByRole("button", { name: /^Films/ }).textContent;
+        unmount();
+        return text;
+      };
+      expect(holds("b")).toBe("Films 2 apps");
+      expect(holds("bcd")).toBe("Films 2 apps, 2 cards");
+    });
+
+    // #1221: closed, it looked the same with an app in it down.
+    it("says an app in it is down, a favorite too, closed", async () => {
+      const app = (id: string, group: string) => ({ id, name: id, url: `https://${id}.example`, icon: "", group, tags: [], private: false });
+      const some = {
+        ...data,
+        instances: { ...data.instances, b: { type: "apps", title: "", filter: { group: "Films", tag: "", private: "show" } }, c: { type: "favorites" } },
+        apps: [app("one", "Films"), app("two", "Films"), app("other", "Home")],
+      } as unknown as HomeData;
+      const asked = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ checkedAt: Date.now(), results: ["one", "other"].map((id) => ({ id, up: false, status: null, ms: 0 })) }));
+      const types = { b: "apps", c: "favorites" } as const;
+      const closed = async (inIt: string, want: string) => {
+        const { unmount } = render(
+          <StatusProvider>
+            <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+              <CustomizeProvider>
+                <Dashboard
+                  boardId="home"
+                  isHome
+                  widgets={ids.map((id) => ({ id, type: types[id as "b" | "c"] ?? ("notes" as const), span: 8, hidden: false, ...(inIt.includes(id) ? { area: "s" } : {}) }))}
+                  areas={[{ ...films[0], collapsed: true }]}
+                  data={some}
+                />
+              </CustomizeProvider>
+            </PrefsProvider>
+          </StatusProvider>
+        );
+        await waitFor(() => expect(screen.getByRole("button", { name: /^Films/ }).textContent).toBe(want));
+        unmount();
+      };
+      localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["other", "one"]));
+      try {
+        await closed("b", "Films 2 apps · 1 down");
+        // The one pinned of its own two counts once, and the other isn't one
+        // of those two.
+        await closed("bc", "Films 2 apps, 1 card · 2 apps down");
+        await closed("c", "Films 1 card · 2 apps down");
+        await closed("d", "Films 1 card");
+      } finally {
+        localStorage.removeItem("ctrlcenter:favorites");
+        asked.mockRestore();
+      }
+    });
+
+    it("starts closed when it's set to", () => {
+      render(ui({ areas: [{ ...films[0], collapsed: true }] }));
+      expect(screen.getByRole("button", { name: /^Films/ }).getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("is open on a kiosk, whatever was folded in its browser, with nothing to press", () => {
+      const { unmount } = render(ui());
+      fireEvent.click(screen.getByRole("button", { name: /^Films/ }));
+      unmount();
+      render(ui({ areas: [{ ...films[0], collapsed: true }], kiosk: true }));
+      expect(document.querySelector("[data-area-id]")!.getAttribute("data-open")).toBe("true");
+      expect(screen.getByRole("heading", { level: 2, name: "Films" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /^Films/ })).toBeNull();
+      expect(document.body.innerHTML).not.toContain("localStorage");
+    });
+
+    it("has a line where it ends, unless it's the last there", () => {
+      const line = () => document.querySelector("[data-area-end]")?.className.match(/(max-)?lg:hidden/)?.[0] ?? document.querySelectorAll("[data-area-end]").length;
+      const { unmount } = render(ui());
+      expect(line()).toBe(1);
+      unmount();
+      // Last on every screen; on a phone alone; on a wide one alone.
+      for (const [over, is] of [
+        [{ inIt: "cd" }, 0],
+        [{ phone: [{ widget: "a" }, { widget: "d" }, { widget: "b" }, { widget: "c" }] }, "max-lg:hidden"],
+        [{ inIt: "cd", phone: [{ widget: "c" }, { widget: "d" }, { widget: "a" }, { widget: "b" }] }, "lg:hidden"],
+        // What comes after it is left out on phones.
+        [{ phone: [{ widget: "d", hidden: true }] }, "max-lg:hidden"],
+      ] as [Over, number | string][]) {
+        const { unmount } = render(ui(over));
+        expect(line()).toBe(is);
+        unmount();
+      }
+    });
+
+    it("with only Favorites, and none pinned, is on a phone alone", () => {
+      const pins = { ...data, instances: { b: { type: "favorites" }, c: { type: "apps", title: "", filter: { group: "", tag: "", private: "show" } } }, apps: [{ id: "tv", name: "TV", url: "https://tv.example", icon: "", group: "", tags: [], private: false }] } as unknown as HomeData;
+      const board = (withApps: boolean) => (
+        <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+          <CustomizeProvider>
+            <Dashboard
+              boardId="home"
+              isHome
+              widgets={[
+                { id: "b", type: "favorites", span: 24, hidden: false, area: "s" },
+                { id: "c", type: "apps", span: 24, hidden: false, ...(withApps ? { area: "s" } : {}) },
+              ]}
+              areas={films}
+              data={pins}
+            />
+          </CustomizeProvider>
+        </PrefsProvider>
+      );
+      const { unmount } = render(board(false));
+      expect(document.querySelector("[data-area-id]")!.className).toContain("off-phone:hidden");
+      expect(screen.getAllByRole("heading", { name: "Favorites" }).map((h) => h.tagName)).toEqual(["H3"]);
+      unmount();
+      render(board(true));
+      expect(document.querySelector("[data-area-id]")!.className).not.toContain("off-phone:hidden");
+    });
+
+    it("isn't there with none of its cards on show, and is where the first on show is", () => {
+      const { unmount } = render(ui({ off: "bc" }));
+      expect(screen.queryByText("Films")).toBeNull();
+      unmount();
+      render(ui({ inIt: "ad", off: "a" }));
+      expect(read()).toBe("bc[d]");
+    });
+
+    it("goes as one on a phone with an order of its own", () => {
+      screenIs(false);
+      const { unmount } = render(ui({ phone: [{ widget: "d" }, { widget: "c" }, { widget: "b", hidden: true }, { widget: "a" }] }));
+      expect(read()).toBe("d[cb]a");
+      const frame = document.querySelector<HTMLElement>("[data-area-id]")!;
+      expect(frame.style.getPropertyValue("--phone-order")).toBe("1");
+      expect(frame.style.getPropertyValue("--wide-order")).toBe("2");
+      expect(frame.className).not.toContain("max-lg:hidden");
+      fireEvent.click(screen.getByRole("button", { name: /^Films/ }));
+      expect(screen.getByRole("button", { name: /^Films/ }).textContent).toBe("Films 1 card");
+      unmount();
+      render(ui({ phone: [{ widget: "b", hidden: true }, { widget: "c", hidden: true }] }));
+      expect(document.querySelector("[data-area-id]")!.className).toContain("max-lg:hidden");
+    });
+
+    // #1173: every card had a tablet's whole width, a third of it used.
+    it("puts cards side by side on a tablet held upright, by the order it shows them in", () => {
+      screenIs(false);
+      const across = (over: Over) => {
+        const { unmount } = render(ui(over));
+        const of = (el: Element): [string, string][] => {
+          const span = /md:max-lg:col-span-(\d)/.exec(el.className)?.[1] ?? "?";
+          if (el.hasAttribute("data-area-id")) return [["s", span], ...[...el.querySelector("[data-area-grid]")!.children].flatMap(of)];
+          return [[/Words of (.)/.exec(el.textContent ?? "")![1], span]];
+        };
+        const all = Object.fromEntries([...document.querySelector("[style*='--cell-bleed']")!.children].flatMap(of));
+        unmount();
+        return all;
+      };
+      expect(across({ inIt: "" })).toEqual({ a: "1", b: "1", c: "1", d: "1" });
+      // A section has the whole row, so a and d have nothing beside them.
+      expect(across({})).toEqual({ a: "2", s: "2", b: "1", c: "1", d: "2" });
+      // A phone's own order, less what it leaves out, is a tablet's too.
+      expect(across({ phone: [{ widget: "a" }, { widget: "d" }, { widget: "b", hidden: true }, { widget: "c" }] })).toMatchObject({ a: "1", d: "1", s: "2", c: "2" });
+    });
+  });
+
+  describe("in the editor", () => {
+    it("is made of the cards selected, with its title ready to type", () => {
+      render(ui({ editing: true, areas: [], inIt: "" }));
+      pick("b");
+      pick("d", true);
+      fireEvent.click(sections().getByRole("button", { name: "New section" }));
+      expect(read()).toBe("a[bd]c");
+      expect(said()).toBe("New section with 2 cards");
+      const title = screen.getByRole<HTMLInputElement>("textbox", { name: "Section title" });
+      expect(document.activeElement).toBe(title);
+      expect([title.selectionStart, title.selectionEnd]).toEqual([0, "New section".length]);
+      fireEvent.change(title, { target: { value: "Cinema" } });
+      fireEvent.keyDown(title, { key: "Enter" });
+      expect(said()).toBe("Section named Cinema");
+      expect(screen.getByRole("group", { name: "Cinema, section" })).toBeTruthy();
+    });
+
+    it("keeps its title when what's typed is given up, or is nothing, and the editor stays", () => {
+      render(ui({ editing: true }));
+      const title = screen.getByRole<HTMLInputElement>("textbox", { name: "Section title" });
+      title.focus();
+      fireEvent.change(title, { target: { value: "Cin" } });
+      fireEvent.keyDown(title, { key: "Escape" });
+      expect(title.value).toBe("Films");
+      expect(screen.getByRole("toolbar", { name: "Layout editor" })).toBeTruthy();
+      fireEvent.change(title, { target: { value: "  " } });
+      expect(screen.queryByRole("alert")).toBeNull();
+      fireEvent.blur(title);
+      expect(title.value).toBe("Films");
+      expect(screen.getByRole("button", { name: "Undo" })).toHaveProperty("disabled", true);
+      // Said why, until it's typed in again (#1325).
+      expect(screen.getByRole("alert").textContent).toBe("A section needs a title to open it by, so it’s still Films.");
+      fireEvent.change(title, { target: { value: "Cinema" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("is made of all of another's cards, which is said to be gone", () => {
+      render(ui({ editing: true }));
+      pick("b");
+      pick("c", true);
+      fireEvent.click(sections().getByRole("button", { name: "New section" }));
+      expect(read()).toBe("a[bc]d");
+      expect(said()).toBe("New section with 2 cards. Films had no other card, and is gone");
+    });
+
+    it("moves past a card, and a card past it, when its first has nothing to show", () => {
+      render(ui({ editing: true, blank: "b" }));
+      expect(read()).toBe("a[c]d");
+      fireEvent.click(screen.getByRole("button", { name: "Move Films down" }));
+      expect(read()).toBe("ad[c]");
+      pick("d");
+      fireEvent.click(screen.getByRole("button", { name: "Move Card d later" }));
+      expect(read()).toBe("a[c]d");
+      fireEvent.click(screen.getByRole("button", { name: "Move Card d earlier" }));
+      expect(read()).toBe("ad[c]");
+    });
+
+    it("is in the tray with nothing to show, to take apart", () => {
+      render(ui({ editing: true, blank: "bc", off: "c" }));
+      const tray = () => screen.getByRole("group", { name: "Films, hidden section" });
+      fireEvent.click(within(tray()).getByRole("button", { name: "Show Films and its cards" }));
+      const empty = screen.getByRole("group", { name: "Films, section with nothing to show" });
+      expect(document.activeElement).toBe(empty);
+      expect(within(empty).queryByRole("button", { name: "Show Films and its cards" })).toBeNull();
+      fireEvent.click(within(empty).getByRole("button", { name: "Ungroup Films" }));
+      expect(screen.queryByText("Films")).toBeNull();
+      expect(document.activeElement?.getAttribute("data-widget-id")).toBe("b");
+    });
+
+    it("can have the id of one of the cards", () => {
+      render(ui({ editing: true, areas: [{ id: "d", title: "Films" }] }));
+      expect(read()).toBe("a[bc]d");
+      fireEvent.click(screen.getByRole("button", { name: "Move Films down" }));
+      expect(read()).toBe("ad[bc]");
+      fireEvent.click(within(screen.getByRole("group", { name: "Films, section" })).getByRole("button", { name: "Hide" }));
+      expect(read()).toBe("ad");
+      const outlined = [...document.querySelectorAll("[data-widget-id], [data-area-id]")].filter((el) => el.className.includes("ring-violet-400/60"));
+      expect(outlined.map((el) => el.getAttribute("aria-label"))).toEqual(["Films, hidden section"]);
+    });
+
+    it("keeps the keyboard through an Undo and a Redo", async () => {
+      render(ui({ editing: true }));
+      const frame = () => screen.getByRole("group", { name: "Films, section" });
+      fireEvent.click(within(frame()).getByRole("button", { name: "Hide" }));
+      const show = within(screen.getByRole("group", { name: "Films, hidden section" })).getByRole("button", { name: "Show Films and its cards" });
+      show.focus();
+      fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+      await waitFor(() => expect(document.activeElement).toBe(frame()));
+      within(frame()).getByRole("button", { name: "Hide" }).focus();
+      fireEvent.keyDown(window, { key: "y", ctrlKey: true });
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("group", { name: "Films, hidden section" })));
+    });
+
+    it("goes with its cards that are selected with others in the Phone view", () => {
+      render(ui({ editing: true }));
+      fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+      pick("c");
+      pick("a", true);
+      const press = (key: string) => fireEvent.keyDown(screen.getByRole("group", { name: "Card a" }), { key });
+      press("ArrowDown");
+      expect(read()).toBe("da[bc]");
+      expect(said()).toBe("2 cards moved down, with their sections");
+      press("ArrowDown");
+      expect(read()).toBe("da[bc]");
+      expect(said()).toBe("2 cards are already at the end, with their sections");
+      press("ArrowUp");
+      expect(read()).toBe("a[bc]d");
+      expect(said()).toBe("2 cards moved up, with their sections");
+    });
+
+    it("moves as one, and a card beside it steps over it", () => {
+      render(ui({ editing: true }));
+      fireEvent.click(screen.getByRole("button", { name: "Move Films up" }));
+      expect(read()).toBe("[bc]ad");
+      expect(said()).toBe("Films moved to position 1 of 3");
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Films down" }));
+      pick("a");
+      fireEvent.click(screen.getByRole("button", { name: "Move Card a earlier" }));
+      expect(read()).toBe("a[bc]d");
+      expect(said()).toBe("Card a moved to position 1 of 3");
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(said()).toBe("Undid: Films and Card a have swapped back");
+    });
+
+    it("keeps a card within it that's moved by its keys and buttons", () => {
+      render(ui({ editing: true }));
+      pick("b");
+      expect(screen.getByRole("button", { name: "Move Card b earlier" })).toHaveProperty("disabled", true);
+      fireEvent.click(screen.getByRole("button", { name: "Move Card b later" }));
+      expect(read()).toBe("a[cb]d");
+      expect(said()).toBe("Card b moved to position 2 of 2 in Films");
+      expect(screen.getByRole("button", { name: "Move Card b later" })).toHaveProperty("disabled", true);
+    });
+
+    it("takes a card in and out by its menu, and goes with its last", () => {
+      render(ui({ editing: true }));
+      pick("a");
+      expect(sections().getByRole("button", { name: "None" }).getAttribute("aria-pressed")).toBe("true");
+      fireEvent.click(sections().getByRole("button", { name: "Films" }));
+      expect(read()).toBe("[bca]d");
+      expect(said()).toBe("Card a moved into Films");
+      expect(sections().getByRole("button", { name: "Films" }).getAttribute("aria-pressed")).toBe("true");
+      fireEvent.click(sections().getByRole("button", { name: "None" }));
+      expect(read()).toBe("[bc]ad");
+      expect(said()).toBe("Card a moved out of Films");
+      pick("b");
+      pick("c", true);
+      fireEvent.click(sections().getByRole("button", { name: "None" }));
+      expect(read()).toBe("bcad");
+      expect(said()).toBe("2 cards moved out of Films. Films had no other card, and is gone");
+    });
+
+    it("brings cards selected in and out of it together where the last one picked is", () => {
+      render(ui({ editing: true }));
+      pick("a");
+      pick("b", true);
+      fireEvent.keyDown(screen.getByRole("group", { name: "Card b" }), { key: "ArrowDown" });
+      expect(read()).toBe("[abc]d");
+    });
+
+    it("moves with the arrow keys once it's named, and says so", () => {
+      render(ui({ editing: true }));
+      const frame = () => screen.getByRole("group", { name: "Films, section" });
+      fireEvent.keyDown(screen.getByRole("textbox", { name: "Section title" }), { key: "Enter" });
+      expect(document.activeElement).toBe(frame());
+      expect(document.getElementById(frame().getAttribute("aria-describedby")!)?.textContent).toBe("The up and down arrow keys move it.");
+      fireEvent.keyDown(frame(), { key: "ArrowDown" });
+      expect(read()).toBe("ad[bc]");
+      expect(said()).toBe("Films moved to position 3 of 3");
+      // The keyboard stays with it, and there's nowhere further.
+      expect(document.activeElement).toBe(frame());
+      fireEvent.keyDown(frame(), { key: "ArrowDown" });
+      expect(read()).toBe("ad[bc]");
+      // A card's own keys are its own.
+      pick("c");
+      fireEvent.keyDown(screen.getByRole("group", { name: "Card c" }), { key: "ArrowUp" });
+      expect(read()).toBe("ad[cb]");
+    });
+
+    it("hides whole into the tray, and is shown whole from there", () => {
+      render(ui({ editing: true }));
+      fireEvent.click(within(screen.getByRole("group", { name: "Films, section" })).getByRole("button", { name: "Hide" }));
+      expect(read()).toBe("ad");
+      expect(said()).toBe("Films hidden, with its 2 cards");
+      const tray = screen.getByRole("group", { name: "Films, hidden section" });
+      expect(within(tray).getByRole("button", { name: "Show Card b" })).toBeTruthy();
+      expect(document.activeElement).toBe(tray);
+      fireEvent.click(within(tray).getByRole("button", { name: "Show Films and its cards" }));
+      expect(read()).toBe("a[bc]d");
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Films, section" }));
+    });
+
+    it("starts closed for others, open here, and comes apart", () => {
+      localStorage.setItem(FOLDS_KEY, '{"home/s":true,"home/t":true}');
+      window.dispatchEvent(new StorageEvent("storage", { key: FOLDS_KEY }));
+      render(ui({ editing: true }));
+      const frame = () => within(screen.getByRole("group", { name: "Films, section" }));
+      fireEvent.click(frame().getAllByRole("button", { name: "Starts closed" })[0]);
+      expect(frame().getAllByRole("button", { name: "Starts closed" })[0].getAttribute("aria-pressed")).toBe("true");
+      expect(said()).toBe("Films starts closed");
+      // On this device too, which remembered it open.
+      expect(JSON.parse(localStorage.getItem(FOLDS_KEY)!)).toEqual({ "home/t": true });
+      expect(read()).toBe("a[bc]d");
+      fireEvent.click(frame().getAllByRole("button", { name: "Ungroup" })[0]);
+      expect(read()).toBe("abcd");
+      expect(said()).toBe("Films taken apart. Its cards keep their order");
+    });
+
+    it("says when a title is as long as it can be", () => {
+      render(ui({ editing: true }));
+      const title = screen.getByRole<HTMLInputElement>("textbox", { name: "Section title" });
+      fireEvent.change(title, { target: { value: "x".repeat(59) } });
+      expect(screen.queryByText("It takes up to 60 characters.")).toBeNull();
+      fireEvent.change(title, { target: { value: "x".repeat(60) } });
+      expect(screen.getByText("It takes up to 60 characters.")).toBeTruthy();
+      fireEvent.keyDown(title, { key: "Enter" });
+      expect(screen.queryByText("It takes up to 60 characters.")).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: `${"x".repeat(60)}, section` }));
+    });
+
+    it("goes past a whole row of cards, not between two of them", () => {
+      // Three cards side by side, then the section.
+      render(ui({ editing: true, inIt: "d" }));
+      expect(read()).toBe("abc[d]");
+      fireEvent.click(screen.getByRole("button", { name: "Move Films up" }));
+      expect(read()).toBe("[d]abc");
+      expect(said()).toBe("Films moved to position 1 of 4");
+      fireEvent.click(screen.getByRole("button", { name: "Move Films down" }));
+      expect(read()).toBe("abc[d]");
+    });
+
+    it("says what its heading's button does, and no more", () => {
+      render(ui({ editing: true }));
+      pick("a");
+      fireEvent.click(screen.getByRole("button", { name: "Hide heading" }));
+      const button = screen.getByRole("button", { name: "Show heading" });
+      expect(button.hasAttribute("aria-pressed")).toBe(false);
+    });
+
+    it("says when an arrow key has nowhere to take a card", () => {
+      render(ui({ editing: true }));
+      pick("c");
+      fireEvent.keyDown(screen.getByRole("group", { name: "Card c" }), { key: "ArrowRight" });
+      expect(said()).toBe("Card c can’t go further right in its section");
+      pick("d");
+      fireEvent.keyDown(screen.getByRole("group", { name: "Card d" }), { key: "ArrowRight" });
+      expect(said()).toBe("Card d can’t go further right");
+      expect(read()).toBe("a[bc]d");
+    });
+
+    it("is made from the Phone view, under Wide screen", () => {
+      render(ui({ editing: true, areas: [], inIt: "", phone: [{ widget: "d" }] }));
+      fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+      expect(read()).toBe("dabc");
+      pick("b");
+      fireEvent.click(sections().getByRole("button", { name: "New section" }));
+      expect(screen.getByRole("button", { name: "Wide screen" }).getAttribute("aria-pressed")).toBe("true");
+      expect(read()).toBe("a[b]cd");
+      expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Section title" }));
+      expect(said()).toBe("New section with 1 card, under Wide screen");
+    });
+
+    it("lists one of its cards it hides with this board's, though another board has it", () => {
+      render(ui({ editing: true, off: "c", elsewhere: { c: ["Media"] } }));
+      expect(screen.getByText("Hidden in Films")).toBeTruthy();
+      expect(screen.queryByText(/widgets? on your other boards/)).toBeNull();
+    });
+
+    it("is moved and left out in the Phone view, and no more", () => {
+      render(ui({ editing: true }));
+      fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+      const frame = () => within(screen.getByRole("group", { name: "Films, section" }));
+      expect(screen.queryByRole("textbox", { name: "Section title" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Ungroup" })).toBeNull();
+      // Where those are, and the way there (#1325).
+      expect(frame().getByText(/are under Wide screen/)).toBeTruthy();
+      fireEvent.click(frame().getByRole("button", { name: "Open it under Wide screen" }));
+      expect(screen.getByRole("button", { name: "Wide screen" }).getAttribute("aria-pressed")).toBe("true");
+      expect(document.activeElement).toBe(screen.getByRole("group", { name: "Films, section" }));
+      expect(frame().getAllByRole("button", { name: "Ungroup" }).length).toBeGreaterThan(0);
+      fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+      fireEvent.click(screen.getByRole("button", { name: "Move Films down" }));
+      expect(read()).toBe("ad[bc]");
+      // Which cards are in it isn't a phone's to say: a new one is made under
+      // Wide screen, where its title is typed.
+      pick("a");
+      expect(sections().getAllByRole("button").map((b) => b.textContent)).toEqual(["New section"]);
+      expect(sections().getByText(/made under Wide screen/)).toBeTruthy();
+      fireEvent.click(frame().getByRole("button", { name: "Hide on phones" }));
+      expect(read()).toBe("ad");
+      expect(said()).toBe("Films hidden on phones and most upright tablets, with its 2 cards");
+      fireEvent.click(screen.getByRole("button", { name: "Wide screen" }));
+      expect(read()).toBe("a[bc]d");
+    });
+  });
+});
+
+// #831: a card's own look, on its place on the board.
+describe("Dashboard's cards with a look of their own", () => {
+  const look = { fill: "none", accent: "sky" } as const;
+  const notes = (id: string, own?: object) => ({ id, type: "notes", title: `Card ${id}`, content: id, ...(own ? { look: own } : {}) });
+  const data = { ...DATA, instances: { a: notes("a", look), b: notes("b") }, labels: { a: "Card a", b: "Card b" }, names: { a: "Card a", b: "Card b" } } as unknown as HomeData;
+  const ui = (editing = false) => (
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+      <EditModeProvider isAdmin initialEditing={editing}>
+        <CustomizeProvider>
+          <Dashboard
+            boardId="home"
+            isHome
+            widgets={["a", "b"].map((id) => ({ id, type: "notes" as const, span: 12, hidden: false, ...(id === "a" ? { height: 240 } : {}) }))}
+            data={data}
+          />
+        </CustomizeProvider>
+      </EditModeProvider>
+    </PrefsProvider>
+  );
+  // The heading the card draws: the editor's own chip says its name too.
+  const heading = (card: string) => [...document.querySelectorAll("h2.card-title")].find((h) => h.textContent === card);
+  const looks = (card: string) => [...(heading(card)?.closest(".card-look")?.classList ?? [])].filter((c) => /^(card-)?look/.test(c));
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = () => {};
+  });
+
+  it("wear it on their cell, at a set height too, and leave the others alone", () => {
+    render(ui());
+    expect(looks("Card a")).toEqual(["card-look", "look-fill-none", "look-accent", "look-accent-sky"]);
+    // The cell a set height is found by, with no box between it and the card.
+    expect(heading("Card a")!.closest(".card-look")!.classList).toContain("widget-sized");
+    expect(document.querySelectorAll(".card-look")).toHaveLength(1);
+    expect(looks("Card b")).toEqual([]);
+  });
+
+  it("wear it in the editor, and a choice in the panel before it's saved", async () => {
+    const user = userEvent.setup();
+    const api = await import("./admin/settingsApi");
+    vi.mocked(api.fetchWidgetForEditing).mockResolvedValue({ widget: notes("b"), groups: [], tags: [], integrations: [], boards: ["Home"] } as never);
+    render(ui(true));
+    expect(looks("Card a")).toContain("look-fill-none");
+    await user.click(screen.getByRole("group", { name: "Card b" }));
+    await user.click(screen.getByRole("button", { name: /^Configure/ }));
+    const panel = await screen.findByRole("region", { name: "Look" });
+    const choose = (group: string, name: string) => user.click(within(within(panel).getByRole("group", { name: group })).getByRole("button", { name }));
+    await choose("Border", "None");
+    expect(looks("Card b")).toContain("look-borderless");
+    expect(api.saveWidget).not.toHaveBeenCalled();
+    await choose("Border", "As themed");
+    expect(looks("Card b")).toEqual([]);
+    // Its heading is this board's to hide: the layout's own label toggle.
+    await choose("Heading", "Hidden");
+    expect(heading("Card b")).toBeUndefined();
+    await choose("Heading", "Large");
+    expect(looks("Card b")).toContain("look-title-large");
+  });
+
+  // The board went on showing a look that was never saved.
+  it("drop a choice that couldn't be saved, once the panel closes", async () => {
+    const user = userEvent.setup();
+    const api = await import("./admin/settingsApi");
+    vi.mocked(api.fetchWidgetForEditing).mockResolvedValue({ widget: notes("b"), groups: [], tags: [], integrations: [], boards: ["Home"] } as never);
+    vi.mocked(api.saveWidget).mockRejectedValue(new Error("Couldn't save"));
+    render(ui(true));
+    await user.click(screen.getByRole("group", { name: "Card b" }));
+    await user.click(screen.getByRole("button", { name: /^Configure/ }));
+    const panel = await screen.findByRole("region", { name: "Look" });
+    await user.click(within(within(panel).getByRole("group", { name: "Border" })).getByRole("button", { name: "None" }));
+    await user.click(screen.getByRole("button", { name: "Save now" }));
+    await screen.findByText(/Couldn't save/);
+    // Still what the panel says, while it's open.
+    expect(looks("Card b")).toContain("look-borderless");
+    await user.click(within(screen.getByRole("dialog", { name: /Card b/ })).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(looks("Card b")).toEqual([]));
+    vi.mocked(api.saveWidget).mockReset();
+  });
+
+  it("say a hidden heading is shown again from the wide screen, beside a phone's view", async () => {
+    const user = userEvent.setup();
+    const api = await import("./admin/settingsApi");
+    vi.mocked(api.fetchWidgetForEditing).mockResolvedValue({ widget: notes("b"), groups: [], tags: [], integrations: [], boards: ["Home"] } as never);
+    render(ui(true));
+    await user.click(screen.getByRole("group", { name: "Card b" }));
+    await user.click(screen.getByRole("button", { name: /^Configure/ }));
+    const chips = async () => within(await screen.findByRole("group", { name: "Heading" }));
+    await user.click((await chips()).getByRole("button", { name: "Hidden" }));
+    await user.click(screen.getByRole("button", { name: "Phone" }));
+    expect((await chips()).queryByRole("button", { name: "Hidden" })).toBeNull();
+    screen.getByText(/Under Wide screen it can be shown again/);
   });
 });

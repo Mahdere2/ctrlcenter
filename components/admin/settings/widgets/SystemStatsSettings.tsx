@@ -1,7 +1,7 @@
 "use client";
 
 import { MAX_STAT_DISKS } from "@/lib/schema";
-import { AddButton, Hint, ListPanel, MoveButtons, RemoveButton, TextField, controlClasses } from "../../ui";
+import { AddButton, Hint, ListPanel, ListRow, MoveButtons, RemoveButton, TextField, controlClasses } from "../../ui";
 import { useKeyedRows } from "../useKeyedRows";
 import type { InstanceEditorProps } from "./index";
 
@@ -23,26 +23,29 @@ export default function SystemStatsSettings({ w, label, onChange }: InstanceEdit
       />
       <ListPanel label="Extra disks">
         {w.disks.map((disk, i) => (
-          <div key={rows.keys[i] ?? i} className="flex items-center gap-2">
-            {w.disks.length > 1 && (
-              <MoveButtons index={i} count={w.disks.length} label={`${label} disk ${i + 1}`} onMove={rows.move} />
-            )}
-            <input
-              value={disk.label}
-              onChange={(e) => updateDisk(i, { label: e.target.value })}
-              placeholder="Label (optional)"
-              aria-label={`${label} disk ${i + 1} label`}
-              className={`${controlClasses} min-w-0 flex-1`}
-            />
-            <input
-              value={disk.path}
-              onChange={(e) => updateDisk(i, { path: e.target.value })}
-              placeholder="/mnt/media"
-              aria-label={`${label} disk ${i + 1} path`}
-              className={`${controlClasses} min-w-0 flex-1`}
-            />
-            <RemoveButton label={`Remove ${label} disk ${i + 1}`} onClick={() => rows.removeAt(i)} />
-          </div>
+          <ListRow
+            key={rows.keys[i] ?? i}
+            move={w.disks.length > 1 && <MoveButtons index={i} count={w.disks.length} label={`${label} disk ${i + 1}`} onMove={rows.move} />}
+            first={
+              <input
+                value={disk.label}
+                onChange={(e) => updateDisk(i, { label: e.target.value })}
+                placeholder="Label (optional)"
+                aria-label={`${label} disk ${i + 1} label`}
+                className={`${controlClasses} min-w-0 flex-1`}
+              />
+            }
+            second={
+              <input
+                value={disk.path}
+                onChange={(e) => updateDisk(i, { path: e.target.value })}
+                placeholder="/mnt/media"
+                aria-label={`${label} disk ${i + 1} path`}
+                className={`${controlClasses} min-w-0 flex-1`}
+              />
+            }
+            remove={<RemoveButton label={`Remove ${label} disk ${i + 1}`} onClick={() => rows.removeAt(i)} />}
+          />
         ))}
         {w.disks.length < MAX_STAT_DISKS && (
           <AddButton onClick={() => rows.add({ label: "", path: "" })}>+ Add disk</AddButton>

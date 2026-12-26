@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import type { AppItem } from "@/lib/schema";
+import type { PushReading } from "@/lib/push";
 import { isOutage, passingOnGateway, type AppStatus } from "@/lib/status";
+import { useNow } from "@/components/useNow";
+import { PushTimes } from "../apps/PushTimes";
 import { StateDot } from "@/components/StatusTimeline";
-import { stateDetail, stateWord } from "../apps/appDraft";
+import { stateDetail, stateWord, type Loaded } from "../apps/appDraft";
 import { checkHref, everyText as everyWords, intervalOf, methodLabel, upRule } from "./checksView";
 
 // Every app's check in one table (#589): how it is checked, what counts as
@@ -14,16 +17,20 @@ export default function ChecksTable({
   apps,
   statuses,
   loaded,
+  pushes = {},
   checksOn,
   siteInterval,
 }: {
   apps: AppItem[];
   statuses: Map<string, AppStatus>;
   // Whether the statuses have come (#1074).
-  loaded: boolean;
+  loaded: Loaded;
+  // When each push check was last pinged and is next due (#1192).
+  pushes?: Record<string, PushReading>;
   checksOn: boolean;
   siteInterval: number;
 }) {
+  const now = useNow(15_000);
   const checked = apps.filter((a) => a.monitor);
   const down = checked.filter((a) => {
     const s = statuses.get(a.id);
@@ -98,7 +105,7 @@ export default function ChecksTable({
                     <span className="block text-xs font-normal text-ink-50 [overflow-wrap:anywhere] @[46rem]:hidden">
                       {/* A number keeps its unit on its line ("every 5" over
                           "min" read apart). */}
-                      {app.monitor ? `${methodLabel(app)} · ${upRule(app)} · ${everyText.toLowerCase().replace(/(\d) /g, "$1\u00a0")}` : "Not checked"}
+                      {app.monitor ? `${methodLabel(app)} · ${upRule(app)} · ${everyText.toLowerCase().replace(/(\d) /g, "$1\u00a0")}${every.own ? "" : " (site)"}` : "Not checked"}
                     </span>
                     {gateway && <span className="block text-xs font-normal text-status-warning @[46rem]:hidden">{gateway}</span>}
                   </th>
@@ -116,7 +123,7 @@ export default function ChecksTable({
                     </>
                   ) : (
                     <td colSpan={3} className="hidden px-2 py-2.5 text-ink-50 @[46rem]:table-cell">
-                      Not checked: no status dot, no row on the status page, no alerts.
+                      Not checked: no status on the boards, no row on the status page, no alerts.
                     </td>
                   )}
                   {/* The detail ("HTTP 200 · 103 ms", or why it's down) wraps
@@ -140,6 +147,8 @@ export default function ChecksTable({
                         {stateDetail(status) && (
                           <span className="text-xs text-ink-50 [overflow-wrap:anywhere] @[46rem]:pl-[1.125rem]">{stateDetail(status)}</span>
                         )}
+                        {/* Under why it's down, as its editor has it. */}
+                        {pushes[app.id] && <PushTimes reading={pushes[app.id]} now={now} className="flex-col @[46rem]:pl-[1.125rem]" />}
                       </span>
                     )}
                   </td>
@@ -149,12 +158,15 @@ export default function ChecksTable({
           </tbody>
         </table>
       )}
-      <p className="text-xs text-ink-50">
-        Press an app to change how it is checked.
-        {/* Only while the site's interval is on the page: with checks off it
-            isn't, so a (site) one has nothing above to follow (#967). */}
-        {checksOn && " An interval marked (site) follows the one above."}
-      </p>
+      {apps.length > 0 && (
+        <p className="text-xs text-ink-50">
+          Press an app to change how it is checked.
+          {/* Only with one marked (site) in the table (#1098), and while the
+              site's interval is on the page: with checks off it isn't, so it
+              has nothing above to follow (#967). */}
+          {checksOn && checked.some((a) => !intervalOf(a, siteInterval).own) && " An interval marked (site) follows the one above."}
+        </p>
+      )}
     </section>
   );
 }

@@ -7,17 +7,22 @@
 // widget simply degrades or fills in client-side. Widgets are instances since
 // 3.0 (#297): a loader works through every instance of its type.
 //
-// A calendar, a feed or an integration's tile that hasn't answered within
-// BOARD_WAIT_MS doesn't hold the board (#955, #1171): the page is drawn with
+// A calendar, a feed, a media card or an integration's tile that hasn't
+// answered within BOARD_WAIT_MS doesn't hold the board (#955, #1171): the page is drawn with
 // its card saying it's loading, and the card streams in when the source
 // answers.
-import { Suspense, type ReactNode } from "react";
+import { Suspense, type CSSProperties, type ReactNode } from "react";
 import CalendarWidget from "@/components/CalendarWidget";
 import FeedWidget from "@/components/widgets/FeedWidget";
+import MediaWidget, { MediaWidgetOff } from "@/components/widgets/MediaWidget";
 import SectionTitle from "@/components/SectionTitle";
-import { asCalendar, readCalendar, readCalendarRange } from "../calendar-fetch";
-import { fetchFeeds } from "../feed";
-import { fetchWeather } from "../weather";
+import { asCalendar, lastReadFailed, readCalendar, readCalendarRange } from "../calendar-fetch";
+import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
+import { readCalendarExtras } from "../calendar-page-load";
+import { fetchFeeds, knownFeedTitle } from "../feed";
+import { pictureSrc } from "../feed-picture";
+import { cardForecast, fetchForecast, fetchWeather } from "../weather";
+import { readSky } from "../sky-load";
 import { collectSystemStats, type SystemStats } from "../system-stats";
 import { greetingFor, hourIn, shortDate } from "../datetime";
 import { getCalendarAuth, getSiteConfig } from "../config";
@@ -25,6 +30,7 @@ import { integrationTiles, tileShownTo, type IntegrationTile, type Who } from ".
 import Complication from "@/components/monitor/Complication";
 import { integrationLabels } from "../services/ids";
 import { getApiView, type ApiResult } from "../api-widget";
+import { statusMatches } from "../groups";
 import {
   feedUrls,
   monitoredApps,
@@ -35,11 +41,15 @@ import {
   type Group,
   type WidgetInstance,
 } from "../schema";
-import type { LayoutWidget } from "../layout";
+import { WIDGET_LABELS, type LayoutWidget } from "../layout";
+import { readMediaCard, type MediaRow } from "../media";
+import { MEDIA_CARD_TYPES, mediaCardAudiences, mediaCardShownTo, type MediaCardType } from "../media-access";
 import type { HomeData } from "./data";
-import { instanceLabels } from "./labels";
+import { cardNames, instanceLabels } from "./labels";
 import { publicInstance } from "./public";
 import { within } from "../within";
+import { isValidTimeZone } from "../datetime";
+import type { Viewing } from "../visibility";
 
 const DAY = 86_400_000;
 
@@ -60,6 +70,9 @@ type LoadContext = {
   // Who's looking, for an integration tile set to signed-in people
   // (#1165); without it, the admin or a visitor.
   who?: Who;
+  // The account looking, for what goes by the boards it can open (a
+  // calendar's countdowns, #1224); without it, nobody's.
+  viewer?: Viewing | null;
   now: Date;
 };
 
@@ -82,22 +95,24 @@ async function Arrives<T>({ read, children }: { read: Promise<T>; children: (val
 // Its place meanwhile: the card's heading, as the board will show it, and
 // a line saying it's coming, about as tall as the card will be: the board
 // packs its cards by their heights, and a short one moved the cards around
-// it when the real one came. Not role="status": every card on a slow board
-// would speak at once.
-function Pending({ title, showTitle, height }: { title: string; showTitle: boolean; height: string }) {
+// it when the real one came. `mid` and `wide` where it's another height
+// with room for more beside it, or to spread. Not role="status": every card on a slow board would speak at once.
+function Pending({ title, showTitle, height, mid = height, wide = mid }: { title: string; showTitle: boolean; height: string; mid?: string; wide?: string }) {
   return (
     <section aria-busy="true">
       {showTitle && <SectionTitle>{title}</SectionTitle>}
-      <div className="glass-card p-6" style={{ minHeight: height }}>
-        <p className="text-sm text-ink-50">Loading…</p>
+      <div className="glass-card @container p-6">
+        <div className="min-h-[calc(var(--narrow)-3rem)] @sm:min-h-[calc(var(--mid)-3rem)] @2xl:min-h-[calc(var(--wide)-3rem)]" style={{ "--narrow": height, "--mid": mid, "--wide": wide } as CSSProperties}>
+          <p className="text-sm text-ink-50">Loading…</p>
+        </div>
       </div>
     </section>
   );
 }
 
-// The board applies a card's heading on its side (registry.tsx's withTitle),
-// which can't reach into a late one: its own row says, from the layout.
-const showsTitle = (ctx: LoadContext, id: string) => !ctx.widgets.some((w) => w.id === id && w.hideLabel);
+// Whether a late card has its heading, from the layout, for its place and
+// for it. The board hides one too (registry.tsx's serverCard).
+const showsTitle = (ctx: Pick<LoadContext, "widgets">, id: string) => !ctx.widgets.some((w) => w.id === id && w.hideLabel);
 
 // The instances of `type` worth loading: shown on the board, or (for the admin
 // previewing the editor) placed at all.
@@ -111,68 +126,131 @@ function shownOf<T extends WidgetInstance["type"]>(
   return ctx.instances.filter((i): i is InstanceOf<T> => i.type === type && visible.has(i.id));
 }
 
+// The most of a calendar's coming events its card is made from, and the
+// source they're from: the first colour, as the calendar page's first is.
+const CARD_EVENTS = 150;
+const CARD_SOURCE: CalendarSource = { id: "calendar", kind: "feed", label: "Calendar", color: FEED_COLORS[0] };
+// What a card is sent: the next seven days whole, a day more for a reader's
+// zone, and past them as many as it lists, whatever else is coming: its own
+// aren't cut short by a month of films.
+function cardEntries(entries: CalendarEntry[], now: number, count: number): CalendarEntry[] {
+  const soon = entries.filter((e) => e.start < now + 8 * DAY);
+  const after = entries.slice(soon.length);
+  const own = after.filter((e) => e.source === CARD_SOURCE.id).slice(0, Math.max(count, LATER_LISTED));
+  return [...soon.slice(0, CARD_EVENTS), ...after.filter((e) => e.source !== CARD_SOURCE.id || own.includes(e)).slice(0, CARD_EVENTS)];
+}
+
+// What a card has room for, as it's drawn from two thirds of the board's
+// width or under it, in the site's zone: so what it shows beside its own
+// events isn't on the next calendar's card as well.
+const WIDE_SPAN = 16;
+function cardShows(entries: CalendarEntry[], sources: CalendarSource[], now: number, zone: string, count: number, span: number): CalendarEntry[] {
+  if (span < WIDE_SPAN) return listPicks(aheadRows(entries, now, zone), count).rows.map((r) => r.entry);
+  const { days, later } = weekPicks(entries, sources, now, zone);
+  return [...days.flatMap((d) => d.picks), ...later.map((r) => r.entry)];
+}
+
 const LOADERS: Loader[] = [
   // The month view needs every event across the current month grid (a range),
-  // the agenda the next N upcoming. A ~40-day window either side of now covers
+  // the agenda the next upcoming. A ~40-day window either side of now covers
   // the current month plus its leading/trailing neighbour days in any zone.
   // One fetch per calendar widget; the credentials come from the server-only
   // accessor, since the public config has them redacted.
   async (ctx) => {
     const t = ctx.now.getTime();
+    const zone = isValidTimeZone(ctx.settings.timezone) ? ctx.settings.timezone : "UTC";
     const nodes: Record<string, ReactNode> = {};
-    await Promise.all(
-      shownOf(ctx, "calendar")
-        .filter((cal) => cal.url.trim() !== "")
-        .map(async (cal) => {
-          const read = (async () => {
-            const auth = await getCalendarAuth(cal.id);
-            // null: the calendar couldn't be read, which the card says (#954).
-            return asCalendar(cal.id, () =>
-              cal.homeView === "month"
-                ? readCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth)
-                : readCalendar(cal.url, cal.count, auth)
-            );
-          })().catch(() => null);
-          const card = (events: Awaited<typeof read>, showTitle?: boolean) => (
-            <CalendarWidget
-              events={events ?? []}
-              unreadable={events === null}
-              now={t}
-              enabled
-              view={cal.homeView}
-              hideWhenEmpty={cal.hideWhenEmpty}
-              {...(showTitle === undefined ? {} : { showTitle })}
-            />
-          );
-          const answer = await within(read, BOARD_WAIT_MS);
-          if (answer.late) {
-            // One set to hide when empty stays hidden while it's slow: it
-            // may have nothing to show (#955).
-            if (cal.hideWhenEmpty) return;
-            const showTitle = showsTitle(ctx, cal.id);
-            nodes[cal.id] = (
-              <Suspense
-                fallback={
-                  // Its heading as CalendarWidget's, and its height: an
-                  // agenda's rows, or a month.
-                  <Pending
-                    title={cal.homeView === "month" ? "Calendar" : "Upcoming"}
-                    showTitle={showTitle}
-                    height={cal.homeView === "month" ? "19rem" : `${3 + cal.count * 3.4}rem`}
-                  />
-                }
-              >
-                <Arrives read={read}>{(events) => card(events, showTitle)}</Arrives>
-              </Suspense>
-            );
-            return;
-          }
-          // Rendered only when the widget will actually show (CalendarWidget's
-          // own guards), so its layout cell isn't left empty when it won't.
-          if (cal.hideWhenEmpty && (answer.value ?? []).length === 0) return;
-          nodes[cal.id] = card(answer.value);
-        })
+    const place = (id: string) => ctx.widgets.findIndex((w) => w.id === id);
+    const calendars = shownOf(ctx, "calendar")
+      .filter((cal) => cal.url.trim() !== "")
+      .sort((a, b) => place(a.id) - place(b.id));
+    const answers = await Promise.all(
+      calendars.map(async (cal) => {
+        const month = cal.homeView === "month";
+        const own = (async () => {
+          const auth = await getCalendarAuth(cal.id);
+          // null: the calendar couldn't be read, which the card says (#954).
+          return asCalendar(cal.id, () => (month ? readCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth) : readCalendar(cal.url, CARD_EVENTS, auth)));
+        })().catch(() => null);
+        // What it shows beside the calendar's own (#1224), to the people
+        // the calendar page shows it to. Its slow ones are left for the
+        // next drawing, which says so: they don't hold the calendar.
+        const beside = readCalendarExtras(cal.sources, ctx.viewer ?? null, t, { waitMs: BOARD_WAIT_MS * 0.8, ...(month ? { backDays: 40, aheadDays: 40 } : {}) }).catch(() => ({
+          sources: [],
+          entries: [],
+        }));
+        const read = Promise.all([own, beside]);
+        const answer = await within(read, BOARD_WAIT_MS);
+        // One set to hide when empty stays hidden while it's slow, as it may
+        // have nothing to show (#955), but not from the admin when it couldn't
+        // be read the last time (#1322).
+        const hides = answer.late && cal.hideWhenEmpty && !(ctx.isAdmin && (await asCalendar(cal.id, async () => lastReadFailed(cal.url, await getCalendarAuth(cal.id)))));
+        return { read, answer, hides };
+      })
     );
+    // In the board's order: each thing beside a calendar's own is listed once
+    // on it, on the first card with room, so Christmas isn't there three times
+    // over for three people's calendars, nor on none of them behind a busy
+    // one. A month only marks days, so it has them all.
+    const listed = new Set<string>();
+    const keyOf = (e: CalendarEntry) => `${e.source}|${e.start}|${e.title}|${e.detail ?? ""}`;
+    calendars.forEach((cal, i) => {
+      const { read, answer, hides } = answers[i];
+      const month = cal.homeView === "month";
+      const title = cal.name?.trim() ?? "";
+      const made = ([events, extras]: Awaited<typeof read>) => {
+        const beside = month ? extras.entries : extras.entries.filter((e) => !listed.has(keyOf(e)));
+        const all = [...eventEntries(events ?? [], CARD_SOURCE.id), ...beside].sort((a, b) => a.start - b.start);
+        return { unreadable: events === null, sources: [CARD_SOURCE, ...extras.sources], entries: month ? all : cardEntries(all, t, cal.count) };
+      };
+      const card = (value: ReturnType<typeof made>, showTitle?: boolean) => (
+        <CalendarWidget
+          {...value}
+          title={title}
+          now={t}
+          enabled
+          view={cal.homeView}
+          count={cal.count}
+          // A late one has its place already.
+          hideWhenEmpty={cal.hideWhenEmpty && showTitle === undefined}
+          {...(showTitle === undefined ? {} : { showTitle })}
+        />
+      );
+      if (answer.late) {
+        if (hides) return;
+        const showTitle = showsTitle(ctx, cal.id);
+        nodes[cal.id] = (
+          <Suspense
+            fallback={
+              // Its heading as CalendarWidget's, and its height: an
+              // agenda's rows, a week side by side, or a month.
+              <Pending
+                title={title || (month ? "Calendar" : "Upcoming")}
+                showTitle={showTitle}
+                height={month ? "19rem" : `${3 + cal.count * 3.4}rem`}
+                wide={month ? undefined : "14rem"}
+              />
+            }
+          >
+            <Arrives read={read}>{(value) => card(made(value), showTitle)}</Arrives>
+          </Suspense>
+        );
+        return;
+      }
+      const value = made(answer.value);
+      // Rendered only when the widget will actually show (CalendarWidget's
+      // own guards), so its layout cell isn't left empty when it won't.
+      // What's beside its own counts within the week, and not once it's
+      // over: a holiday a month off, or a month ago in a month's view,
+      // would never let it hide. One that can't be read isn't known to be
+      // empty: the admin, who can put it right, is told (#1322).
+      const counts = (e: CalendarEntry) => e.source === CARD_SOURCE.id || (e.start < t + 7 * DAY && !entryOver(e, t, zone));
+      if (cal.hideWhenEmpty && !value.entries.some(counts) && !(ctx.isAdmin && value.unreadable)) return;
+      nodes[cal.id] = card(value);
+      const row = ctx.widgets[place(cal.id)];
+      if (month || row.hidden) return;
+      for (const e of cardShows(value.entries, value.sources, t, zone, cal.count, row.span)) if (e.source !== CARD_SOURCE.id) listed.add(keyOf(e));
+    });
     return { nodes };
   },
 
@@ -192,8 +270,10 @@ const LOADERS: Loader[] = [
         const card = (value: Awaited<typeof read>, showTitle?: boolean) => (
           <FeedWidget
             feed={value}
+            readingCard={feed.reading === "hidden" ? null : feed.id}
             titleOverride={feed.title}
             showSummaries={feed.summaries}
+            pictureOf={feed.pictures ? (image) => pictureSrc(feed.id, image) : undefined}
             {...(showTitle === undefined ? {} : { showTitle })}
           />
         );
@@ -205,8 +285,13 @@ const LOADERS: Loader[] = [
         // Streamed in when it answers (#955), under the name it's given,
         // or "Feed" until its own comes.
         const showTitle = showsTitle(ctx, feed.id);
+        // A headline, and under it two lines of summary and its feed's name;
+        // with pictures, every row is at least one's height (FeedStory).
+        const row = 2.3 + (feed.summaries ? 2 : 0) + (urls.length > 1 ? 1 : 0);
+        const height = `${2 + feed.count * row}rem`;
+        const mid = feed.pictures ? `${2 + feed.count * Math.max(4.6, row)}rem` : undefined;
         nodes[feed.id] = (
-          <Suspense fallback={<Pending title={feed.title.trim() || "Feed"} showTitle={showTitle} height={`${3 + feed.count * 2.1}rem`} />}>
+          <Suspense fallback={<Pending title={feed.title.trim() || "Feed"} showTitle={showTitle} height={height} mid={mid} />}>
             <Arrives read={read}>{(value) => card(value, showTitle)}</Arrives>
           </Suspense>
         );
@@ -215,16 +300,31 @@ const LOADERS: Loader[] = [
     return { nodes };
   },
 
-  // Seeds both the Weather widget and the combined header card.
-  async ({ settings }) => {
-    const w = settings.weather;
-    if (!w.enabled) return {};
+  // The weather, for the weather cards and the header card. With a weather
+  // card (#1226) it's the forecast the weather page reads, whose cache they
+  // share, and the header card's reading is from it too: one request either
+  // way. So with a card for the sky (#1229), whose times are by the clock of
+  // the site's place, which the forecast says; with the weather off, or no
+  // answer, they're by the site's.
+  async (ctx) => {
+    const w = ctx.settings.weather;
+    const cards = shownOf(ctx, "weather").length > 0;
+    const sky = shownOf(ctx, "sky").length > 0;
+    const skyBy = (zone?: string | null) => (sky ? { sky: readSky(ctx.settings, ctx.now.getTime(), zone) } : {});
+    if (!w.enabled) return skyBy();
+    if (cards || sky) {
+      const read = await fetchForecast(w.latitude, w.longitude, w.units);
+      if (!read) return skyBy();
+      const { temperature, humidity, code, isDay } = read.current;
+      return { ...skyBy(read.timeZone), ...(cards ? { initialForecast: cardForecast(read) } : {}), initialWeather: { temperature, humidity, code, isDay } };
+    }
     return { initialWeather: await fetchWeather(w.latitude, w.longitude, w.units) };
   },
 
   loadSystemStats,
   loadApiViews,
   loadBoardIntegrationTiles,
+  loadMediaCards,
 ];
 
 // These three are also what a kiosk's ambient view reads its numbers with
@@ -295,7 +395,7 @@ function PendingTile({ label }: { label: string }) {
     <div role="group" aria-label={label} aria-busy="true" className="glass-card flex min-h-[7rem] w-full items-center gap-4 p-4">
       <span aria-hidden className="h-16 w-16 shrink-0 rounded-full border-[2.5px] border-fg/10" />
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-[11px] font-medium tracking-wide text-ink-40 uppercase">{label}</span>
+        <span className="truncate text-[11px] font-medium tracking-wide text-ink-40 section-label">{label}</span>
         <span className="text-sm text-ink-50">Loading…</span>
       </span>
     </div>
@@ -346,6 +446,66 @@ async function loadBoardIntegrationTiles(ctx: NumbersContext): Promise<Partial<H
   return { integrationTiles: tiles, nodes, labels };
 }
 
+// The Media page's rows as cards (#1202), read through the page's cache,
+// each waiting for its own sources alone: the page's audience and what
+// feeds it are the site's settings, read as stored. Nobody but an admin gets one that
+// isn't theirs (lib/board-rows.ts leaves its row out; held to it here too),
+// and an admin gets one that's for nobody saying why. Which integration
+// couldn't be read, and why, is the page's to say, behind View all.
+async function loadMediaCards(ctx: NumbersContext): Promise<Partial<HomeData>> {
+  const who = ctx.who ?? (ctx.isAdmin ? "admin" : "visitor");
+  const placed = MEDIA_CARD_TYPES.flatMap((type) => shownOf(ctx, type));
+  if (placed.length === 0) return {};
+  const { settings, integrations } = await getSiteConfig();
+  const audiences = mediaCardAudiences(settings.media, integrations);
+  const nodes: Record<string, ReactNode> = {};
+  const live = new Map<MediaCardType, typeof placed>();
+  for (const w of placed) {
+    const audience = audiences[w.type];
+    if (!mediaCardShownTo(audience, who)) continue;
+    if (audience === "off" || audience === "unfed") nodes[w.id] = <MediaWidgetOff type={w.type} title={WIDGET_LABELS[w.type]} reason={audience} />;
+    else live.set(w.type, [...(live.get(w.type) ?? []), w]);
+  }
+  const card = (type: MediaCardType, row: MediaRow | null, showTitle?: boolean) => (
+    <MediaWidget
+      type={type}
+      title={WIDGET_LABELS[type]}
+      cards={row?.cards ?? []}
+      more={row?.more ?? 0}
+      unread={!row || row.unread}
+      notes={row?.notes ?? []}
+      {...(showTitle === undefined ? {} : { showTitle })}
+    />
+  );
+  await Promise.all(
+    [...live].map(async ([type, cards]) => {
+      const read = readMediaCard(type, settings.media, integrations, { zone: settings.timezone }).catch(() => null);
+      const answer = await within(read, BOARD_WAIT_MS);
+      for (const w of cards) {
+        if (!answer.late) {
+          nodes[w.id] = card(type, answer.value);
+          continue;
+        }
+        const showTitle = showsTitle(ctx, w.id);
+        nodes[w.id] = (
+          <Suspense fallback={<Pending title={WIDGET_LABELS[type]} showTitle={showTitle} height="19rem" />}>
+            <Arrives read={read}>{(row) => card(type, row, showTitle)}</Arrives>
+          </Suspense>
+        );
+      }
+    })
+  );
+  return { nodes };
+}
+
+// The checked apps each status card is about (#1227), of the viewer's own.
+export function statusAppsOf(instances: readonly WidgetInstance[], apps: AppItem[]): Record<string, string[]> {
+  const checked = monitoredApps(apps);
+  return Object.fromEntries(
+    instances.flatMap((w) => (w.type === "status" ? [[w.id, checked.filter((a) => statusMatches(a, w.filter)).map((a) => a.id)]] : []))
+  );
+}
+
 export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
   const { settings, apps, bookmarks, instances, now } = ctx;
   // Server-computed seeds (admin default tz/location) so the SSR'd widgets
@@ -359,23 +519,28 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
     initialDate: shortDate(now, timeZone),
     initialGreeting: greetingFor(hourIn(now, timeZone)),
     initialWeather: null,
+    initialForecast: null,
+    sky: null,
     initialNow: now.toISOString(),
     weatherEnabled: settings.weather.enabled,
     // One poller wraps both the status widgets and the per-app dots; only on
     // when status checks are on and there are apps to monitor.
     statusEnabled: settings.statusChecks && monitoredApps(apps).length > 0,
+    statusApps: statusAppsOf(instances, apps),
     // A visitor's page carries only what each widget shows (#380), never the
     // settings behind it: a calendar's address, feed URLs, disk paths, an API
     // widget's request (#302). The loaders below read ctx.instances, so the
     // fetches still have them.
     instances: Object.fromEntries(instances.map((i) => [i.id, ctx.isAdmin ? i : publicInstance(i)])),
     labels: instanceLabels(instances),
+    names: {},
     nodes: {},
     systemStats: {},
     integrationTiles: {},
     apiViews: {},
   };
   const parts = await Promise.all(LOADERS.map((load) => load(ctx)));
+  const tiles: Record<string, string> = {};
   // Merge, combining the per-instance maps rather than letting one loader's
   // map replace another's.
   for (const part of parts) {
@@ -385,7 +550,19 @@ export async function loadHomeData(ctx: LoadContext): Promise<HomeData> {
     if (systemStats) Object.assign(base.systemStats, systemStats);
     // An integration tile goes by its integration's name in the editor,
     // a late one too.
-    if (labels) Object.assign(base.labels, labels);
+    if (labels) {
+      Object.assign(base.labels, labels);
+      Object.assign(tiles, labels);
+    }
   }
+  // Two tiles of one integration are numbered in the editor, as the rest are.
+  base.labels = instanceLabels(instances, Object.fromEntries(instances.flatMap((w) => (w.type === "integration" && tiles[w.id] ? [[w.integration, tiles[w.id]]] : []))));
+  // Once the feeds are read, whose own titles head a card without one.
+  base.names = cardNames(instances, {
+    weather: settings.weather.enabled,
+    holidays: settings.calendarPage.holidays !== "",
+    tile: (w) => tiles[w.id],
+    feed: (w) => knownFeedTitle(feedUrls(w)),
+  });
   return base;
 }

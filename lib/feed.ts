@@ -177,6 +177,17 @@ function textContent(fragment: string): string {
   return decodeEntities(stripTags(unwrapCdata(fragment))).replace(/\s+/g, " ").trim();
 }
 
+// A title's text. A feed often escapes a title's entities once more for the
+// XML ("AT&amp;amp;T", "It&amp;#8217;s"), which read as "AT&amp;T" and
+// "It&#8217;s" on the card and the reading page (#1147): what's still an
+// entity after the first pass is decoded too. Once more only, and as text
+// all the same, never as markup.
+const ENTITY = /&(?:#\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos);/;
+function titleText(fragment: string): string {
+  const once = textContent(fragment);
+  return ENTITY.test(once) ? decodeEntities(once).replace(/\s+/g, " ").trim() : once;
+}
+
 // Each <script>…</script> and <style>…</style> dropped with what's in it,
 // which is code, not words. One left open drops the rest.
 function dropCode(html: string): string {
@@ -271,26 +282,52 @@ function pictureUrl(raw: string, base: string): string {
 const isImageType = (type: string) => /^image\//i.test(type.trim());
 
 // An XML entry's picture: a Media RSS picture or thumbnail, an image
-// enclosure (RSS's <enclosure>, Atom's <link rel="enclosure">), else the
-// first <img> in its body. "" when it has none.
+// enclosure (RSS's <enclosure>, Atom's <link rel="enclosure">), a podcast
+// episode's own artwork (<itunes:image>, #1147), else the first <img> in
+// its body. "" when it has none.
 function entryImage(body: string, bodyLower: string, isAtom: boolean, link: string, html: string | null): string {
   let found = "";
   const take = (src: string) => {
     found = pictureUrl(src, link);
     return found !== "";
   };
-  eachStartTag(body, bodyLower, "media:content", (attrs) => {
-    const medium = attrOf(attrs, "medium");
-    if (medium === "image" || isImageType(attrOf(attrs, "type"))) return take(attrOf(attrs, "url"));
-  });
-  if (!found) eachStartTag(body, bodyLower, "media:thumbnail", (attrs) => take(attrOf(attrs, "url")));
+  // A feed often gives one picture at several sizes, the smallest first (a
+  // 140px thumbnail, then 460px): the widest by its `width` is taken, for
+  // the reading page to set large (#1147), or the first when none says.
+  // One that doesn't say its width is often the original, so once taken it
+  // stays, as the first always did.
+  const widest = (tag: string, counts: (attrs: string) => boolean) => {
+    // The width of the one taken: null for none yet, 0 for one unsaid.
+    let width: number | null = null;
+    eachStartTag(body, bodyLower, tag, (attrs) => {
+      if (!counts(attrs)) return;
+      const src = pictureUrl(attrOf(attrs, "url"), link);
+      if (!src) return;
+      const wide = Number(attrOf(attrs, "width")) || 0;
+      if (width === null || (width > 0 && wide > width)) [found, width] = [src, wide];
+    });
+  };
+  widest("media:content", (attrs) => attrOf(attrs, "medium") === "image" || isImageType(attrOf(attrs, "type")));
+  if (!found) widest("media:thumbnail", () => true);
   if (!found && !isAtom)
     eachStartTag(body, bodyLower, "enclosure", (attrs) => (isImageType(attrOf(attrs, "type")) ? take(attrOf(attrs, "url")) : undefined));
   if (!found && isAtom)
     eachStartTag(body, bodyLower, "link", (attrs) =>
       attrOf(attrs, "rel") === "enclosure" && isImageType(attrOf(attrs, "type")) ? take(attrOf(attrs, "href")) : undefined
     );
+  if (!found) found = artwork(body, bodyLower, link);
   if (!found && html) found = firstImg(html, link);
+  return found;
+}
+
+// The first <itunes:image href="…"> in a fragment: an episode's artwork,
+// or in a feed's own head the podcast's.
+function artwork(xml: string, lower: string, base: string): string {
+  let found = "";
+  eachStartTag(xml, lower, "itunes:image", (attrs) => {
+    found = pictureUrl(attrOf(attrs, "href"), base);
+    return found !== "";
+  });
   return found;
 }
 
@@ -368,7 +405,7 @@ export function parseFeed(xml: string): Feed {
     const body = xml.slice(open[1], close[0]);
     const bodyLower = lower.slice(open[1], close[0]);
     pos = close[1];
-    const title = textContent(firstTag(body, bodyLower, "title") ?? "");
+    const title = titleText(firstTag(body, bodyLower, "title") ?? "");
     if (!title) continue;
     const url = isAtom
       ? atomLink(body, bodyLower)
@@ -402,9 +439,13 @@ export function parseFeed(xml: string): Feed {
   }
   // The feed's own title: the first <title> that appears before any entry
   // (entries have titles too, so position matters).
-  const title = textContent(
-    firstTag(xml.slice(0, firstEntryIndex), lower.slice(0, firstEntryIndex), "title") ?? ""
-  );
+  const head = xml.slice(0, firstEntryIndex);
+  const headLower = lower.slice(0, firstEntryIndex);
+  const title = titleText(firstTag(head, headLower, "title") ?? "");
+  // A podcast's artwork stands in for an episode with no picture of its
+  // own (#1147), as a podcast app shows it.
+  const show = artwork(head, headLower, "");
+  if (show) for (const item of items) item.image ??= show;
   return { title, items };
 }
 
@@ -579,6 +620,16 @@ type FeedFetchResult = {
   // feed — used by the admin probe to offer to fill the row.
   discovered?: string[];
 };
+// Whether an RSS or Atom document never closes its root element. One look
+// for each tag, never a scan from every opening one (#393): the text is
+// outside text, up to FEED_MAX_BYTES of it.
+function cutShort(text: string): boolean {
+  if (/<\/(rss|feed|rdf:RDF)\s*>/i.test(text)) return false;
+  const root = text.search(/<(rss|feed|rdf:RDF)[\s>]/i);
+  const end = text.indexOf(">", root);
+  return end === -1 || text[end - 1] !== "/";
+}
+
 async function requestFeed(
   target: string,
   validators?: { etag?: string; lastModified?: string }
@@ -596,9 +647,8 @@ async function requestFeed(
     if (!res.ok) return { feed: null, error: `HTTP ${res.status}` };
     const text = await readCapped(res, FEED_MAX_BYTES);
     if (text === null) return { feed: null, error: "Response too large" };
-    const feed =
-      parseJsonFeed(text) ??
-      (/<(rss|feed|rdf:RDF)[\s>]/i.test(text) ? parseFeed(text) : null);
+    const json = parseJsonFeed(text);
+    const feed = json ?? (/<(rss|feed|rdf:RDF)[\s>]/i.test(text) ? parseFeed(text) : null);
     if (!feed)
       return {
         feed: null,
@@ -606,7 +656,11 @@ async function requestFeed(
         discovered: discoverFeedLinks(text, target),
       };
     if (feed.items.length === 0)
-      return { feed, error: "Feed has no readable entries" };
+      // One cut short before its first entry ended isn't an empty feed: it
+      // couldn't be read (#1145).
+      return !json && cutShort(text)
+        ? { feed: null, error: "The feed was cut short" }
+        : { feed, error: "Feed has no readable entries" };
     return {
       feed,
       error: null,
@@ -750,18 +804,33 @@ export function mergeFeeds(
 // heading needn't be the feed's name (the kiosk's ambient view, #883): by
 // its own title, and not at all where it has none. With several, they're
 // labelled as mergeFeeds labels them. Never throws.
+// The addresses of a card that are read: trimmed, http(s) only, and no
+// more than MAX_FEED_URLS, so a hand-edited or imported config can't make
+// the widget an unbounded per-render source of outbound requests.
+export function feedTargets(urls: readonly string[]): string[] {
+  return urls
+    .map((u) => u.trim())
+    .filter((u) => /^https?:\/\//i.test(u))
+    .slice(0, MAX_FEED_URLS);
+}
+
+// The title a card of these feeds is headed with when it has none of its
+// own, from what was last read of them; "" before anything was. Fetches
+// nothing.
+export function knownFeedTitle(urls: readonly string[]): string {
+  for (const target of feedTargets(urls)) {
+    const read = feeds.peek(target);
+    if (read) return read.value.feed.title.trim();
+  }
+  return "";
+}
+
 export async function fetchFeeds(
   urls: string[],
   count: number,
   { sources = "mixed" }: { sources?: "mixed" | "always" } = {}
 ): Promise<Feed | null> {
-  const targets = urls
-    .map((u) => u.trim())
-    .filter((u) => /^https?:\/\//i.test(u))
-    // Bound the fan-out even if a hand-edited or imported config exceeds the
-    // admin-path cap: the widget must never become an unbounded per-render
-    // source of outbound requests.
-    .slice(0, MAX_FEED_URLS);
+  const targets = feedTargets(urls);
   if (targets.length === 0) return null;
   const results = await Promise.all(
     targets.map(async (u) => {

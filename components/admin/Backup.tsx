@@ -102,20 +102,24 @@ export default function Backup({ checksOn = true, alertsOn = true }: { checksOn?
     if (!ok) return;
 
     try {
-      const res = await fetchWithReauth("/api/config", {
+      const res = await fetchWithReauth("/api/config/restore", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(config),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
-        toast(apiErrorMessage(data, "Import failed"), "error");
+        // CtrlCenter has no limit of its own on a backup (#1338), so this is
+        // the server in front of it, whose answer is a page of its own.
+        const tooLarge = "The reverse proxy in front of CtrlCenter refused the file as too large. Raise the size it allows (client_max_body_size in nginx), then import it again.";
+        toast(apiErrorMessage(data, res.status === 413 ? tooLarge : "Import failed"), "error");
         return;
       }
       toast("Config imported — reloading…");
       setTimeout(() => window.location.reload(), 700);
     } catch {
-      toast("Couldn't read that file", "error");
+      // Read already, so it's the way there that failed.
+      toast("Couldn't reach CtrlCenter to import the file", "error");
     }
   }
 
@@ -123,7 +127,7 @@ export default function Backup({ checksOn = true, alertsOn = true }: { checksOn?
     <>
       <Card
         title="Export"
-        intro="Apps, bookmarks, boards, settings, announcements, themes, accounts and their preferences, incident notes, and uploaded icons and wallpapers, as one JSON file."
+        intro="Apps, bookmarks, boards, settings, announcements, themes, accounts and their preferences, incident notes, and uploaded icons, wallpapers and fonts, as one JSON file."
       >
         <form onSubmit={handleExport} className="flex flex-col gap-4">
           <Hint>
@@ -142,7 +146,7 @@ export default function Backup({ checksOn = true, alertsOn = true }: { checksOn?
               Include secrets
               <span className="block text-xs text-ink-45">
                 Integration passwords and keys, calendar addresses and credentials, email credentials, webhook
-                tokens, and the accounts&apos; sign-in details. You may be asked to confirm it&apos;s you first. Store
+                tokens, push checks&apos; addresses, and the accounts&apos; sign-in details. You may be asked to confirm it&apos;s you first. Store
                 the file as you would any secret.
               </span>
             </span>

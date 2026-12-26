@@ -53,6 +53,18 @@ describe("a held account on a server page (#618)", () => {
 // skips only the static files in public/ (#618). Next matches the pattern
 // against the whole path.
 describe("the proxy's matcher (#618)", () => {
+  // Its body is a whole backup, which going through the proxy cuts off at
+  // 10 MB (#1338). Its route checks for an admin itself; nothing near its
+  // address goes with it.
+  it("leaves out a backup being restored, and nothing else of an admin's", async () => {
+    const { config } = await import("@/proxy");
+    const matches = (path: string) => new RegExp(`^${config.matcher[0]}$`).test(path);
+    expect(matches("/api/config/restore")).toBe(false);
+    for (const path of ["/api/config", "/api/config/restore/", "/api/config/restore/x", "/api/config/restores", "/api/config/import", "/api/settings", "/x/api/config/restore"]) {
+      expect(matches(path), path).toBe(true);
+    }
+  });
+
   it("covers dotted page paths and leaves the static files alone", async () => {
     const { config } = await import("@/proxy");
     const matches = (path: string) => new RegExp(`^${config.matcher[0]}$`).test(path);

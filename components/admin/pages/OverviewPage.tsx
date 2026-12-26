@@ -49,8 +49,10 @@ function Dot({ level, className = "" }: { level: keyof typeof DOT; className?: s
 function Stat({ stat }: { stat: OverviewStat }) {
   return (
     <Link href={stat.href} data-stat={stat.id} className="glass-card flex min-w-0 flex-col gap-1 px-[18px] py-4">
-      <span className="text-[11px] font-semibold tracking-wider text-ink-50 uppercase">{stat.label}</span>
-      <span className="text-2xl font-bold tracking-tight text-ink-90">{stat.value}</span>
+      <span className="text-[11px] font-semibold tracking-wider text-ink-50 section-label">{stat.label}</span>
+      {/* Words with figures in them ("6 of 7 healthy", "3 accounts"), so
+          in the text's font, not the theme's font for numbers (#824). */}
+      <span className="even-figures text-2xl font-bold tracking-tight text-ink-90">{stat.value}</span>
       <span className="flex items-start gap-2 text-[13px] text-ink-60">
         <Dot level={stat.level} className="mt-[5px] h-2 w-2" />
         <span className="min-w-0 break-words">{stat.detail}</span>
@@ -164,7 +166,7 @@ function VersionLine({ version }: { version: AppVersion }) {
       <p ref={text} data-version className="select-all">
         {line}
       </p>
-      <button type="button" aria-label="Copy the version" onClick={() => void copy()} className={`${buttonClasses("ghost", "sm")} min-h-11 md:min-h-0`}>
+      <button type="button" aria-label="Copy the version" onClick={() => void copy()} className={buttonClasses("ghost", "sm")}>
         Copy
       </button>
       {/* Beside Copy, whose word it is, not after the link. Always in the
@@ -204,9 +206,9 @@ export default function OverviewPage({
   const { attention, upcoming, stats } = overview;
   // A window's times in the admin's own zone, named where it isn't the
   // site's (#747); the server's words are the site's.
-  const { timezone, zoneTag } = useLocalePrefs();
+  const { timezone, zoneTag, timeFormat } = useLocalePrefs();
   const whenOf = (u: (typeof upcoming)[number]) =>
-    (u.window && withZone(announcementWindowLabel(u.window, u.window.state, timezone), zoneTag)) || u.when;
+    (u.window && withZone(announcementWindowLabel(u.window, u.window.state, timezone, timeFormat), zoneTag)) || u.when;
   // Every item, the folded ones included (#603).
   const items = attention.reduce((n, a) => n + (a.folded?.length ?? 1), 0);
 
@@ -217,10 +219,11 @@ export default function OverviewPage({
         // After mount: the server's clock and the browser's needn't agree on
         // how many seconds ago it was.
         mounted && (
-          <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-fg/10 bg-fg/5 px-3 py-1 text-xs whitespace-nowrap">
+          <span className="page-control inline-flex shrink-0 items-center gap-2 rounded-full border border-fg/10 bg-fg/5 px-3 py-1 text-xs whitespace-nowrap">
             <LiveDot state={now - overview.checkedAt > STALE_MS ? "stale" : "live"} />
-            <span className="font-medium text-ink-80">Live</span>
-            <span className="text-ink-50">· checked {sinceLabel(now - overview.checkedAt)}</span>
+            <span className="text-ink-50">
+              <span className="font-medium text-ink-80">Live</span> · checked {sinceLabel(now - overview.checkedAt)}
+            </span>
           </span>
         )
       }

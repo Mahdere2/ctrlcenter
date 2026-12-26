@@ -148,6 +148,37 @@ describe("themesInputSchema", () => {
     expect(themesInputSchema.safeParse([{ key: "custom-1", ...pack, name: "Mine", designLight: "paper", sceneLight: "none" }]).success).toBe(true);
   });
 
+  it("takes a theme's light fonts and its type settings per mode (#1265, #824)", () => {
+    const parsed = themesInputSchema.parse([
+      {
+        key: "custom-1",
+        ...pack,
+        font: "inter",
+        fontLight: "lora",
+        headingFont: "playfair",
+        headingFontLight: "outfit",
+        typography: { textSize: "large", headingWeight: "bold", headingSpacing: "wide", headingCase: "smallcaps", numberFont: "jetbrains" },
+        typographyLight: {},
+      },
+    ]);
+    expect(parsed[0]).toMatchObject({
+      fontLight: "lora",
+      headingFontLight: "outfit",
+      typography: { textSize: "large", headingWeight: "bold", headingSpacing: "wide", headingCase: "smallcaps", numberFont: "jetbrains" },
+      typographyLight: {},
+    });
+  });
+
+  it("drops a font or a type setting it doesn't know, and keeps the theme (#824)", () => {
+    const parsed = themesInputSchema.parse([
+      { ...pack, fontLight: "comic", headingFontLight: "papyrus", typography: { textSize: "huge", headingCase: "normal", numberFont: "comic" }, typographyLight: "large" },
+    ]);
+    expect(parsed[0].fontLight).toBeUndefined();
+    expect(parsed[0].headingFontLight).toBeUndefined();
+    expect(parsed[0].typography).toEqual({ headingCase: "normal" });
+    expect(parsed[0].typographyLight).toBeUndefined();
+  });
+
   it("rejects a reference to a built-in that doesn't exist, and an own theme missing its colors (#334)", () => {
     expect(themesInputSchema.safeParse([{ key: "x", builtin: "Nope" }]).success).toBe(false);
     expect(themesInputSchema.safeParse([{ key: "custom-1", name: "Mine", design: "flat" }]).success).toBe(false);
@@ -244,6 +275,54 @@ describe("configSchema defaults", () => {
     const config = configSchema.parse({ settings: { theme: { preset: "Mariana" } } });
     expect(config.settings.theme.preset).toBe("Mariana");
     expect(configSchema.parse({}).settings.theme.preset).toBeUndefined();
+  });
+
+  it("has no type settings until some are set, and reads them per mode (#824)", () => {
+    expect(configSchema.parse({}).settings.theme.typography).toBeUndefined();
+    expect(configSchema.parse({}).settings.theme.typographyLight).toBeUndefined();
+    const theme = configSchema.parse({
+      settings: { theme: { typography: { textSize: "large", numberFont: "jetbrains" }, typographyLight: { headingCase: "smallcaps" } } },
+    }).settings.theme;
+    expect(theme.typography).toEqual({ textSize: "large", numberFont: "jetbrains" });
+    expect(theme.typographyLight).toEqual({ headingCase: "smallcaps" });
+  });
+
+  it("reads a type setting it doesn't know as standard instead of failing (#824)", () => {
+    // A config from a later release, or one edited by hand: the rest of
+    // the theme, and of the settings, still loads.
+    const theme = configSchema.parse({
+      settings: { theme: { font: "inter", typography: { textSize: "enormous", headingWeight: "bold", numberFont: "comic" }, typographyLight: 3 } },
+    }).settings.theme;
+    expect(theme.font).toBe("inter");
+    expect(theme.typography).toEqual({ headingWeight: "bold" });
+    expect(theme.typographyLight).toBeUndefined();
+    // What the admin's pages send is checked, not forgiven.
+    expect(settingsInputSchema.safeParse({ theme: { ...theme, typography: { textSize: "enormous" } } }).success).toBe(false);
+    // Icon styles (#832): a part it doesn't know is left out of a file, and refused from a form.
+    const drawn = configSchema.parse({ settings: { theme: { icons: { color: "mono", shape: "star", size: "large" } } } }).settings.theme;
+    expect(drawn.icons).toEqual({ color: "mono", size: "large" });
+    expect(configSchema.parse({ settings: { theme: { icons: "mono" } } }).settings.theme.icons).toBeUndefined();
+    expect(settingsInputSchema.safeParse({ theme: { ...drawn, icons: { shape: "star" } } }).success).toBe(false);
+    expect(settingsInputSchema.safeParse({ theme: { ...drawn, icons: { shape: "squircle" } } }).success).toBe(true);
+    expect(settingsInputSchema.safeParse({ theme: { ...theme, typography: { textSize: "small" }, typographyLight: {} } }).success).toBe(true);
+  });
+
+  it("keeps the site's own fonts and type settings where they're recorded, through an export and back (#1289)", () => {
+    expect("ownType" in configSchema.parse({}).settings.theme).toBe(false);
+    const ownType = { font: "inter", headingFont: "lora", typography: { textSize: "small" }, typographyLight: {} };
+    const theme = configSchema.parse({ settings: { theme: { preset: "Mariana", font: "jetbrains", ownType } } }).settings.theme;
+    expect(theme.ownType).toEqual(ownType);
+    // What an export writes is what an import reads, and what Site look sends back.
+    expect(configSchema.parse(JSON.parse(JSON.stringify({ settings: { theme } }))).settings.theme.ownType).toEqual(ownType);
+    expect(settingsInputSchema.parse({ theme }).theme?.ownType).toEqual(ownType);
+    // One that can't be read is dropped, and the rest of the theme loads:
+    // the site's own are then worked out as they were before the record.
+    const broken = configSchema.parse({ settings: { theme: { font: "jetbrains", ownType: "inter" } } }).settings.theme;
+    expect(broken.font).toBe("jetbrains");
+    expect(broken.ownType).toBeUndefined();
+    expect(configSchema.parse({ settings: { theme: { ownType: { font: "comic", typography: { textSize: "huge" } } } } }).settings.theme.ownType).toEqual({ font: "jakarta", typography: {} });
+    // What the admin's pages send is checked, not forgiven.
+    expect(settingsInputSchema.safeParse({ theme: { ...theme, ownType: { font: "comic" } } }).success).toBe(false);
   });
 
   it("coerces a retired design/scene in the default theme instead of failing", () => {

@@ -35,7 +35,7 @@ import { serviceTrouble } from "./service-errors";
 import { resolveIntegration } from "./services/resolve";
 import { guardVerdict, sameAddress } from "./vpn-guard";
 import { activeChannels } from "./alert-channels";
-import { dispatchAlerts } from "./alerts";
+import { dispatchAlerts, forgetKept } from "./alerts";
 import { loadAlertState, readBook, writeBook } from "./alert-state";
 import { siteLink } from "./urls";
 import type { ReportFact } from "./webhooks";
@@ -784,6 +784,8 @@ export type HealthEvent = {
   tail?: string;
   // Its item's rank, the worst first in one message.
   rank?: number;
+  // The keys of the items one message about several names.
+  covers?: string[];
 };
 export type HealthReading = { integration: string; condition: string; reading: ConditionReading };
 
@@ -906,6 +908,7 @@ export function mergeEvents(events: HealthEvent[]): HealthEvent[] {
     return {
       ...group[0],
       key: healthKey(group[0].integration, group[0].condition, ""),
+      covers: group.map((e) => e.key),
       detail: lead + [...named, ...(rest > 0 ? [`and ${rest} more`] : [])].join("; ") + tail,
       facts,
       // A message that ends its own sentence (an alert's) doesn't end it twice.
@@ -1019,6 +1022,7 @@ export async function checkIntegrationAlerts(
     return watched.get(id)?.includes(condition) === true;
   };
   for (const key of prev.keys()) if (!isWatched(key)) prev.delete(key);
+  forgetKept((o) => o.subject.kind === "integration" && !isWatched(o.event.id));
   for (const key of seen) if (!isWatched(key)) seen.delete(key);
   for (const id of counted.keys()) if (!watched.has(id)) counted.delete(id);
   for (const id of listed.keys()) if (!watched.get(id)?.includes("container")) listed.delete(id);
@@ -1084,6 +1088,7 @@ export async function checkIntegrationAlerts(
             detail: ev.detail,
             ...(ev.facts ? { facts: ev.facts } : {}),
             ...(ev.headline ? { headline: ev.headline } : {}),
+            ...(ev.covers ? { covers: ev.covers } : {}),
           },
           subject: {
             kind: "integration" as const,
@@ -1095,6 +1100,6 @@ export async function checkIntegrationAlerts(
       ];
     }),
     now,
-    { title: config.settings.title, timeZone: config.settings.timezone }
+    { title: config.settings.title, timeZone: config.settings.timezone, timeFormat: config.settings.timeFormat }
   );
 }

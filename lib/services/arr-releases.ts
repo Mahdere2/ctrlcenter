@@ -138,6 +138,7 @@ export async function getArrReleases(kind: ArrKind, cfg: ArrConfig, now: number)
       const { res, text: body } = await serviceRequest(`${base}${path}`, { headers: { "X-Api-Key": cfg.apiKey } }, RELEASES_MAX_BYTES);
       throwForStatus(res, { 401: "Invalid API key" });
       const raw = parseJson<unknown>(body);
+      if (!Array.isArray(raw)) throw new Error("Not a calendar");
       const rows = kind === "sonarr" ? mapEpisodes(raw, from, to) : mapMovies(raw, from, to);
       releaseFailures.delete(key);
       return rows;

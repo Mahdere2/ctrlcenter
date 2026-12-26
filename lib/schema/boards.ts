@@ -7,7 +7,7 @@ import { z } from "zod";
 import { listPatchOf } from "./input";
 import { DEFAULT_SECTIONS } from "../layout";
 import { slugId } from "../slug";
-import { boardLayoutSchema, layoutRowInputSchema, MAX_BOARD_ROWS } from "./layout";
+import { areasInputSchema, boardLayoutSchema, hadLayoutsSchema, layoutRowInputSchema, phoneRowInputSchema, MAX_BOARD_ROWS } from "./layout";
 
 // Board ids are the URL slug (/b/<id>), so the same rules as instance ids.
 export const BOARD_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -103,7 +103,9 @@ export const newBoardId = (name: string, taken: readonly string[]): string =>
 
 // Admin input (PUT /api/boards): the whole list, in order. A board sent
 // without `layout` keeps its stored rows (a new one starts empty), so this
-// form can't overwrite an arrangement the editor saved meanwhile. `icon`
+// form can't overwrite an arrangement the editor saved meanwhile. With one,
+// its phone's own arrangement (#828) and its sections (#829) stay, unless
+// they're sent too. `icon`
 // works the same way: left out, the stored one stays; "" clears it. So does
 // `theme` (#337), and `kiosk` (#649), where "layout" clears it.
 export const boardsUpdateSchema = z
@@ -117,7 +119,14 @@ export const boardsUpdateSchema = z
       icon: z.string().trim().max(MAX_ICON_LENGTH).optional(),
       theme: z.string().trim().max(40).optional(),
       kiosk: kioskViewSchema.optional(),
-      layout: z.object({ sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS) }).optional(),
+      layout: z
+        .object({
+          sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS),
+          phone: z.array(phoneRowInputSchema).max(MAX_BOARD_ROWS).nullable().optional(),
+          areas: areasInputSchema.optional(),
+          was: hadLayoutsSchema,
+        })
+        .optional(),
     })
   )
   .min(1)

@@ -6,6 +6,112 @@ import type { WidgetType } from "@/lib/layout";
 import { A, P } from "./ui";
 
 export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: ReactNode }>> = {
+  headerCard: {
+    title: "Header card and clock",
+    body: (
+      <>
+        <P>
+          The <strong>header card</strong> has the weather now, the date and
+          the clock, and a line on how your apps are. Its settings can leave
+          the date and clock out. The <strong>clock</strong> is a card of
+          its own with the date and the time. On either, and on world clocks,
+          turn off <strong>Seconds</strong> for the hour and the minute alone.
+        </P>
+        <P>
+          Whether a time reads 9:00 PM or 21:00 isn&apos;t a card&apos;s to
+          say: <strong>Clock</strong>, on <strong>Admin → General</strong>{" "}
+          under Site, sets it everywhere at once, a kiosk&apos;s{" "}
+          <strong>Ambient view</strong> and the alerts you&apos;re sent
+          included, and anyone can choose the other in Preferences.
+        </P>
+      </>
+    ),
+  },
+  weather: {
+    title: "Weather card",
+    body: (
+      <>
+        <P>
+          The weather now, with today&apos;s high and low, what it feels
+          like and the humidity. Press it for the{" "}
+          <A href="/weather">weather page</A>. Its place and units are the
+          site&apos;s, on <strong>Admin → General</strong>, until someone
+          sets their own in Preferences.
+        </P>
+        <P>
+          <strong>Shows</strong>, in its settings, adds what&apos;s ahead
+          under it: the next 6 or 12 hours, with the chance of rain or
+          snow, or 3, 5 or 7 days from today, each with its high and low.
+          Where the card is wide (two thirds of the board on a large screen,
+          or the whole width of most tablets) it has room for the hours and
+          the days, and shows both. The header card keeps to the weather
+          now. A kiosk&apos;s <strong>Ambient view</strong> has the weather
+          now beside its clock and each day&apos;s in its week, whichever
+          the card shows.
+        </P>
+      </>
+    ),
+  },
+  sky: {
+    title: "Sun, moon & holidays card",
+    body: (
+      <>
+        <P>
+          Today&apos;s sunrise and sunset and how long the day is, the
+          moon&apos;s phase with the next full or new moon, and the next
+          three public holidays. It needs no calendar, and your server works
+          all of it out. Its settings say which of the three it has.
+        </P>
+        <P>
+          The place is the site&apos;s, under Weather on{" "}
+          <strong>Admin → General</strong>, whether the weather is on or
+          off. The times are by the clock there, which the weather&apos;s
+          forecast says, or with the weather off by the site&apos;s time
+          zone. The holidays are those
+          of the country chosen under Calendar page, on the same page; with
+          none chosen, the card has only the sun and the moon. A
+          kiosk&apos;s <strong>Ambient view</strong> has it as a panel, and
+          leaves the holidays to a calendar on the board while that has one
+          coming up.
+        </P>
+      </>
+    ),
+  },
+  status: {
+    title: "Status card",
+    body: (
+      <>
+        <P>
+          Whether your apps are up. As <strong>One line</strong> it says
+          what&apos;s down and since when, or that all&apos;s well. As{" "}
+          <strong>A list of apps</strong>, under <strong>Shows</strong> in
+          its settings, each app has a row: whether it&apos;s up, its uptime
+          over 24 hours, 7 days or 30 days, and how long its last answer
+          took. What&apos;s down comes first, then what&apos;s under
+          maintenance, then what needs a look. A list holds 12 apps, and
+          says how many more there are on the{" "}
+          <A href="/status">Status page</A>; press an app for its history.
+        </P>
+        <P>
+          Where the card is wide enough (half the board on a large screen)
+          each row also has 24 bars of its history, the newest on the right:
+          an hour each over 24 hours, 7 over 7 days, 30 over 30 days. A
+          green bar is time it was up, paler or amber where it missed some
+          checks and red where it missed most; blue is maintenance, and
+          gray is time it wasn&apos;t checked. An app checked for less time than
+          that says since when.
+        </P>
+        <P>
+          <strong>Which apps</strong> keeps either to a group or a tag, or
+          to the apps you pick, so a board can have one card for Media and
+          another for the servers. A title tells them apart. Everyone sees
+          the apps they see on the Status page, and a card with none of them
+          isn&apos;t there. On a kiosk&apos;s <strong>Ambient view</strong>{" "}
+          the ring counts the apps the board&apos;s status cards are about.
+        </P>
+      </>
+    ),
+  },
   notes: {
     title: "Notes card",
     body: (
@@ -17,6 +123,40 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           (headings, bold and italic, links, lists, quotes, and code
           blocks), then show the card from the home-page layout editor. Raw
           HTML is displayed as text, never rendered.
+        </P>
+      </>
+    ),
+  },
+  // All three of the Media page's cards (#1202).
+  mediaAdded: {
+    title: "The Media page's cards",
+    body: (
+      <>
+        <P>
+          Each row of the <A href="/media">Media</A> page can go on a board
+          as a card: Recently added as <strong>Added lately</strong>{" "}
+          (what&apos;s new on Plex and Jellyfin, and which has it), This week
+          on TV as <strong>This week&apos;s episodes</strong> (from Sonarr)
+          and Coming soon as <strong>Films coming</strong> (from Radarr).
+          <strong> View all</strong> opens that row on the Media page.
+        </P>
+        <P>
+          The card&apos;s width decides how it looks. Wide enough for about
+          four posters (half the board on a large screen), it&apos;s a row of
+          them, twelve at most, which scrolls sideways. Narrower, and on
+          every phone, it&apos;s a list of five with small posters. Past
+          those, either says how many more there are. A kiosk&apos;s{" "}
+          <strong>Ambient view</strong> has the titles in large letters,
+          without posters.
+        </P>
+        <P>
+          They have no settings of their own. Who sees them and what feeds
+          them are the{" "}
+          <A href="/help/integrations#the-media-page">Media page&apos;s</A>,
+          on <strong>Admin → General</strong>: while it&apos;s for members, a
+          visitor&apos;s board, and a kiosk, leaves them out. With the page
+          off, <strong>Add widget</strong> doesn&apos;t offer them, and one
+          already on a board shows only you a line saying why.
         </P>
       </>
     ),
@@ -35,17 +175,26 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           feed it links to), pick how many entries to show, then show the
           card from the home-page layout editor. Add several cards for
           topical sources — a News card and a Releases card, say — and
-          place each one separately on the dashboard. With several feeds each entry is labelled by its
+          place each one separately on the dashboard. With several feeds each entry is labeled by its
           source; entries are fetched server-side and cached for a few
           minutes, and a slow or unreachable feed drops out rather than
           emptying the card. A <strong>Show summaries</strong> toggle adds
-          a short snippet from each entry under its headline.
+          a short snippet from each entry under its headline, and{" "}
+          <strong>Show pictures</strong> a small picture beside each entry
+          that has one, where the card is wide enough: half the board on a
+          large screen.
         </P>
         <P>
           The <A href="/reading">Reading</A> page brings every feed card
-          together, with more of each feed, its summaries and its pictures.
-          It follows the boards: a feed card on a private board is read
-          there only for the people who can open that board. A
+          together, with more of each feed (a card&apos;s newest 30
+          stories), its summaries and its pictures, and a chip for each
+          feed. <strong>More in Reading</strong>, in a card&apos;s heading,
+          opens it on that card&apos;s feeds. A card&apos;s <strong>On the Reading page</strong>{" "}
+          setting keeps its pictures, or the whole card, off the page; the
+          card on its board stays as it is. What you&apos;ve read on this
+          device is set back on both: opening a story on a card marks it
+          read. It follows the boards: a feed
+          card on a private board is read there only for the people who can open that board. A
           feed&apos;s pictures come through CtrlCenter, from the
           public internet or the feed&apos;s own address (not another port
           on its machine); one the feed names anywhere else in your network
@@ -125,7 +274,8 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           the name you
           gave the integration, and only an admin&apos;s leads anywhere. To
           see a board as a member does, use <strong>View as</strong> under
-          their account; as a visitor does, <strong>Open as a kiosk</strong>.
+          their account; as a visitor does, <strong>View as a visitor</strong>{" "}
+          in the layout editor&apos;s <strong>Board</strong> menu.
         </P>
       </>
     ),

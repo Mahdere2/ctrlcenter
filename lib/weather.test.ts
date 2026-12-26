@@ -7,7 +7,13 @@ import {
   formatClock,
   unitSymbol,
   fetchWeather,
+  cardForecast,
+  cardForecastAt,
+  cardForecastIn,
+  type CardForecast,
   fetchForecast,
+  forecastAt,
+  hourLabel,
   locationMinuteOfDay, placeLine, placeName } from "./weather";
 
 describe("windDirectionLabel", () => {
@@ -140,6 +146,100 @@ describe("fetchForecast", () => {
     expect(f?.hourly.map((h) => h.time)).toEqual(hours.slice(1));
     expect(f?.current.uvIndex).toBe(2);
     expect(f?.current.precipProbability).toBe(20);
+  });
+
+  // A server that leaves something out: no reading, or none of that, rather
+  // than one of 0° (#1226).
+  it("is no reading without a temperature, and leaves out a day or an hour without one", async () => {
+    const answer = (current: object) => ({
+      current: { time: "2026-11-14T10:15", weather_code: 1, ...current },
+      hourly: { time: ["2026-11-14T10:00", "2026-11-14T11:00"], temperature_2m: [10, null], weather_code: [1, 1] },
+      daily: { time: ["2026-11-14", "2026-11-15"], weather_code: [1, 1], temperature_2m_max: [14, null], temperature_2m_min: [8, null] },
+    });
+    const read = async (current: object) => {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json(answer(current))));
+      return fetchForecast(0, 0, "metric");
+    };
+    expect(await read({ temperature_2m: null })).toBeNull();
+    expect(await read({ temperature_2m: 12, weather_code: null })).toBeNull();
+    const f = await read({ temperature_2m: 12 });
+    expect(f?.current.feelsLike).toBeNull();
+    expect(f?.hourly.map((h) => h.temperature)).toEqual([10]);
+    expect(f?.daily.map((d) => d.date)).toEqual(["2026-11-14"]);
+    expect((await read({ temperature_2m: 12, apparent_temperature: 9 }))?.current.feelsLike).toBe(9);
+  });
+});
+
+// What a weather card is sent (#1226).
+describe("cardForecast", () => {
+  const hour = (h: number) => ({ time: `2026-11-14T${String(h).padStart(2, "0")}:00`, temperature: 50 + h, code: 1, precipProbability: 0, isDay: true });
+  const day = (n: number) => ({ date: `2026-11-${n}`, code: 3, max: 59, min: 41, precipProbabilityMax: 10, uvIndexMax: 2, windMax: 9, sunrise: "", sunset: "" });
+  const current = { temperature: 50, humidity: 60, code: 3, isDay: true, feelsLike: 41, cloudCover: 1, pressure: 1, windSpeed: 1, windDirection: 1, windGusts: 1, precipitation: 0, precipProbability: 0, uvIndex: 1 };
+  const card = cardForecast({ current, hourly: Array.from({ length: 24 }, (_, h) => hour(h)), daily: [14, 15, 16, 17, 18, 19, 20].map(day), utcOffsetSeconds: 0 });
+
+  it("is the weather now, the day's hours and the week, and no more", () => {
+    expect(card.current).toEqual({ temperature: 50, humidity: 60, code: 3, isDay: true, feelsLike: 41 });
+    expect(card.hourly).toHaveLength(24);
+    expect(card.daily).toHaveLength(7);
+    expect(card.daily[0]).toEqual({ date: "2026-11-14", code: 3, max: 59, min: 41 });
+  });
+
+  it("is told whole in the other units", () => {
+    const c = cardForecastIn(card, "imperial", "metric");
+    expect([c.current.temperature, c.current.feelsLike, c.daily[0].max, c.daily[0].min, c.hourly[9].temperature]).toEqual([10, 5, 15, 5, 15]);
+    expect(cardForecastIn(card, "metric", "metric")).toBe(card);
+  });
+});
+
+describe("hourLabel", () => {
+  it("reads the hour as written, not in the browser's zone", () => {
+    expect(["00", "09", "12", "23"].map((h) => hourLabel(`2026-11-14T${h}:00`))).toEqual(["12 AM", "9 AM", "12 PM", "11 PM"]);
+  });
+});
+
+// A forecast by the place's clock (#1226).
+describe("forecastAt", () => {
+  type At = { hourly: { time: string }[]; daily: { date: string }[]; utcOffsetSeconds: number | null };
+  const f: At = {
+    hourly: ["2026-11-14T22:00", "2026-11-14T23:00", "2026-11-15T00:00", "2026-11-15T01:00"].map((time) => ({ time })),
+    daily: ["2026-11-14", "2026-11-15", "2026-11-16"].map((date) => ({ date })),
+    // Tokyo.
+    utcOffsetSeconds: 9 * 3600,
+  };
+  const at = (iso: string, from = f) => {
+    const g = forecastAt(from, Date.parse(iso));
+    return g && [g.hourly[0].time, g.daily[0].date];
+  };
+
+  it("starts at this hour and today there", () => {
+    expect(at("2026-11-14T13:40Z")).toEqual(["2026-11-14T22:00", "2026-11-14"]);
+    expect(at("2026-11-14T14:59Z")).toEqual(["2026-11-14T23:00", "2026-11-14"]);
+    expect(at("2026-11-14T15:00Z")).toEqual(["2026-11-15T00:00", "2026-11-15"]);
+  });
+
+  it("is nothing once every hour is past, and as it came for a place that doesn't say its time", () => {
+    expect(at("2026-11-14T17:00Z")).toBeNull();
+    expect(at("2026-11-20T17:00Z", { ...f, utcOffsetSeconds: null })).toEqual(["2026-11-14T22:00", "2026-11-14"]);
+  });
+});
+
+// #1226's second try-out: an hour into an outage the whole card went, with
+// days of forecast still good.
+describe("cardForecastAt", () => {
+  const f: CardForecast = {
+    current: { temperature: 50, humidity: 62, code: 3, isDay: true, feelsLike: 41 },
+    hourly: [9, 10, 11, 12].map((h) => ({ time: `2026-12-22T${String(h).padStart(2, "0")}:00`, temperature: 40 + h, code: 61, precipProbability: 5, isDay: false })),
+    daily: [{ date: "2026-12-22", code: 0, max: 59, min: 32 }],
+    utcOffsetSeconds: 0,
+  };
+  const now = (iso: string) => cardForecastAt(f, Date.parse(iso))?.current;
+  it("has the reading's own weather now, over the turn of an hour too", () => {
+    expect(now("2026-12-22T09:55Z")).toBe(f.current);
+    expect(now("2026-12-22T10:05Z")).toBe(f.current);
+  });
+  it("has this hour's forecast for it once it's old, and nothing once no hour's left", () => {
+    expect(now("2026-12-22T11:01Z")).toEqual({ temperature: 51, code: 61, isDay: false, humidity: null, feelsLike: null });
+    expect(now("2026-12-22T13:00Z")).toBeUndefined();
   });
 });
 

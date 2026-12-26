@@ -20,7 +20,10 @@ import {
 } from "@/lib/theme";
 import { DENSITY_IDS } from "@/lib/theme";
 import { FONT_IDS, type FontId } from "@/lib/fonts";
+import type { IconStyle } from "@/lib/icon-style";
+import type { TextSize, Typography } from "@/lib/typography";
 import { themePaint, type PaintIds } from "@/lib/theme-paint";
+import { knownTone, measureTone } from "./wallpaperTone";
 
 export type Theme = "system" | "light" | "dark";
 // The two resolved appearance modes a theme part can be chosen for independently.
@@ -63,6 +66,7 @@ export function applyFont(font: FontId): void {
   if (typeof document === "undefined") return;
   const el = document.documentElement;
   FONT_IDS.forEach((f) => el.classList.remove(`font-${f}`));
+  themePaint.dropUploaded(el, "font-");
   if (font !== "jakarta") el.classList.add(`font-${font}`);
 }
 
@@ -72,6 +76,7 @@ export function applyHeadingFont(font: FontId | null): void {
   if (typeof document === "undefined") return;
   const el = document.documentElement;
   FONT_IDS.forEach((f) => el.classList.remove(`heading-${f}`));
+  themePaint.dropUploaded(el, "heading-");
   if (font) el.classList.add(`heading-${font}`);
 }
 
@@ -116,6 +121,8 @@ export function variantFor(look: ModeColors | null, dark: boolean): ColorSet | n
 // accent is layered on last, so an accent-only override leaves the rest as-is.
 // `tune` is the fine-tune for the resolved mode (null = the design untouched).
 // The design/scene/font classes are left to applyDesign/applyScene/applyFont.
+let latest: Parameters<typeof applyAll>[0] | null = null;
+let awaited: ReturnType<typeof measureTone> | null = null;
 export function applyAll(opts: {
   theme: Theme;
   look: ModeColors | null;
@@ -124,11 +131,30 @@ export function applyAll(opts: {
   tune?: Tune | null;
   sceneFx?: SceneFx | null;
   reduceMotion?: boolean;
+  textSize?: TextSize | null;
   density?: Density | null;
+  typography?: Typography | null;
+  icons?: IconStyle | null;
   status?: SemanticColors | null;
   wallpaper?: Wallpaper | null;
 }): void {
   if (typeof document === "undefined") return;
+  // A wallpaper this browser hasn't looked at yet is drawn as if it were the
+  // hardest to read over, then again once it's known (#1367).
+  const wallpaper = opts.wallpaper ?? null;
+  const tone = wallpaper && knownTone(wallpaper);
+  latest = opts;
+  if (wallpaper && !tone) {
+    const look = measureTone(wallpaper);
+    // Once for a picture, however many changes are painted while it's looked at.
+    if (look !== awaited) {
+      awaited = look;
+      void look.then((found) => {
+        if (awaited === look) awaited = null;
+        if (found && latest?.wallpaper?.src === wallpaper.src) applyAll(latest);
+      });
+    }
+  }
   const dark = resolveDark(opts.theme);
   const cs = variantFor(opts.look, dark);
   const accent = resolveAccent(overrideFor(opts.accentOverride, dark), cs, opts.defaultAccent);
@@ -143,9 +169,13 @@ export function applyAll(opts: {
       tune: opts.tune ?? null,
       sceneFx: opts.sceneFx ?? null,
       reduceMotion: opts.reduceMotion ?? false,
+      textSize: opts.textSize ?? null,
       density: opts.density ?? null,
+      typography: opts.typography ?? null,
+      icons: opts.icons ?? null,
       status: opts.status ?? null,
-      wallpaper: opts.wallpaper ?? null,
+      wallpaper,
+      wallpaperTone: tone,
     }),
     IDS
   );

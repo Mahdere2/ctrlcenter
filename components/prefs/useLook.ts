@@ -15,8 +15,22 @@
 // of the theme rather than this render's closures (#395).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  type FirstLook,
+  beforeRef,
+  GONE_REF,
   loadActiveTheme,
   loadActiveThemeNames,
+  loadPutOn,
+  loadUnderPalettes,
+  loadAlong,
+  NO_ALONG,
+  packRef,
+  paletteChanged,
+  savedRef,
+  SITE_REF,
+  type Along,
+  type ColorParts,
+  type UnderPalettes,
   saveActiveTheme,
   loadThemes,
   loadAccentOverride,
@@ -33,10 +47,19 @@ import {
   saveSceneFx,
   loadReduceMotion,
   saveReduceMotion,
+  loadTextSize,
+  saveTextSize,
   loadHeadingFont,
   saveHeadingFont,
   loadDensity,
+  loadDensityBefore,
+  densityNow,
   saveDensity,
+  wearDensity,
+  loadTypography,
+  saveTypography,
+  loadIcons,
+  saveIcons,
   loadStatusColors,
   saveStatusColors,
   loadWallpaper,
@@ -51,13 +74,16 @@ import {
   type TuneChoice,
   type SceneFxChoice,
   type StatusChoice,
+  type TypographyChoice,
+  type IconsChoice,
   type CustomTheme,
   type AccentColors,
   type AccentOverrides,
   type LookNames,
   type ModePair,
+  type PutOn,
 } from "@/lib/prefs";
-import { colorSetsEqual, packByRef, packDesign, packKey, packScene } from "@/lib/theme";
+import { colorSetsEqual, hadBefore, packByColors, packByRef, packDesign, packKey, packScene, sceneFxEqual, semanticEqual, tunesEqual, wallpaperEqual } from "@/lib/theme";
 import type {
   ColorSet,
   Density,
@@ -73,6 +99,9 @@ import type {
   Wallpaper,
 } from "@/lib/theme";
 import type { FontId } from "@/lib/fonts";
+import { iconsEqual, sanitizeIcons, withIcons, type IconStyle } from "@/lib/icon-style";
+import { sanitizeTypography, typographyEqual, type TextSize, type Typography } from "@/lib/typography";
+import { wornType, type OwnType } from "@/lib/theme-schedule";
 import {
   applyAll as paintAll,
   applyDesign,
@@ -89,7 +118,7 @@ import {
   type Theme,
 } from "./themeApply";
 import { useSavedThemes } from "./useSavedThemes";
-import { forMode, initialLookState, NO_CHOICE, useLookState, type LookState } from "./lookState";
+import { forMode, initialLookState, NO_CHOICE, storeLook, useLookState, type LookState } from "./lookState";
 
 export const THEME_KEY = "ctrlcenter:theme";
 
@@ -129,6 +158,14 @@ export type DefaultTheme = {
   headingFontLight?: FontId;
   density?: Density;
   densityLight?: Density;
+  // The site default's type settings, per mode (#824).
+  typography?: Typography;
+  typographyLight?: Typography;
+  // How the site default draws icons (#832), in both modes.
+  icons?: IconStyle;
+  // The site's own fonts and type settings (#1289), where the ones above
+  // are its default theme's: what a theme with none of its own is worn in.
+  own?: OwnType;
   // The site default's semantic colors, per mode (#331).
   status?: SemanticColors;
   statusLight?: SemanticColors;
@@ -136,6 +173,28 @@ export type DefaultTheme = {
   wallpaper?: Wallpaper;
   wallpaperLight?: Wallpaper;
 };
+
+// The parts of a look a theme is matched by, for a mode.
+export type LookParts = Pick<
+  LookValue,
+  | "designFor"
+  | "sceneFor"
+  | "colorsFor"
+  | "tuneFor"
+  | "sceneFxFor"
+  | "fontFor"
+  | "headingFontFor"
+  | "typographyFor"
+  | "iconsFor"
+  | "iconsFromSite"
+  | "statusFor"
+  | "wallpaperFor"
+  | "densityFor"
+  | "ownFontFor"
+  | "ownHeadingFontFor"
+  | "ownTypographyFor"
+  | "ownIconsFor"
+>;
 
 export type LookValue = {
   theme: Theme;
@@ -152,10 +211,18 @@ export type LookValue = {
   designFor: (mode: Mode) => DesignId;
   sceneFor: (mode: Mode) => SceneId;
   fontFor: (mode: Mode) => FontId;
-  // The site default font and heading font for a mode: what a theme without
-  // its own falls back to (#373).
+  // The site's font and heading font for a mode: what it falls back to with
+  // none chosen (#373), the site's own under a whole theme (restOf).
   defaultFontFor: (mode: Mode) => FontId;
   defaultHeadingFontFor: (mode: Mode) => FontId | null;
+  // The site's own font, heading font, type settings and density (#1289): the
+  // default's, unless its default theme brought those. A theme with none
+  // of its own is worn, previewed and recognised in these.
+  ownFontFor: (mode: Mode) => FontId;
+  ownHeadingFontFor: (mode: Mode) => FontId | null;
+  ownTypographyFor: (mode: Mode) => Typography | null;
+  ownDensityFor: (mode: Mode) => Density;
+  ownIconsFor: (mode: Mode) => IconStyle | null;
   // The effective fine-tune for a mode (visitor's, else the admin default),
   // or null when the design is untouched (#326).
   tuneFor: (mode: Mode) => Tune | null;
@@ -170,6 +237,22 @@ export type LookValue = {
   // density (#330).
   headingFontFor: (mode: Mode) => FontId | null;
   densityFor: (mode: Mode) => Density;
+  // The reader's own density for a mode, whatever theme's is in its place,
+  // or null for the site's; and whether the one there was set as part of the
+  // look, in the theme builder, and isn't as it was before (#1371). (A theme
+  // that has its own stands in for it too.)
+  ownDensity: (mode: Mode) => Density | null;
+  densitySetInLook: (mode: Mode) => boolean;
+  // The effective type settings for a mode, or null when they're all
+  // standard (#824), and the site's: what the mode falls back to with none
+  // chosen, as the fonts above.
+  typographyFor: (mode: Mode) => Typography | null;
+  defaultTypographyFor: (mode: Mode) => Typography | null;
+  // How icons are drawn in a mode (#832), or null for as the app draws
+  // them, and whether that's the site's look's: not chosen here, nor left to
+  // the site by a theme that was.
+  iconsFor: (mode: Mode) => IconStyle | null;
+  iconsFromSite: (mode: Mode) => boolean;
   // The effective semantic colors for a mode, or null for the stylesheet's
   // defaults (#331).
   statusFor: (mode: Mode) => SemanticColors | null;
@@ -181,6 +264,10 @@ export type LookValue = {
   // at now: "off" when the switch is on, else the displayed mode's effects.
   reduceMotion: boolean;
   motion: MotionLevel;
+  // The reader's own text size (#824), or null for "As themed": theirs as
+  // the switch is, used in place of any theme's and no part of a look.
+  textSize: TextSize | null;
+  setTextSize: (size: TextSize | null) => void;
   // True once the stored look (saved themes included) has been read on
   // mount, so a consumer that writes the saved list from a link (#329) can
   // wait for it rather than clobber it with the empty SSR state.
@@ -189,8 +276,22 @@ export type LookValue = {
   // site's look as it is. A look of your own that no theme holds is lost
   // when a theme goes on over it, so the builder asks first (#760).
   chosenFor: (mode: Mode) => boolean;
+  // The site's own colors and scene effects for a mode, where those are all
+  // that was changed here, or null (#937): a palette over the site's look.
+  siteUnder: (mode: Mode) => { colors: ColorSet; sceneFx: SceneFx | null } | null;
+  // The site's look as it is with nothing chosen here, and whether it has a
+  // density of its own: what changes made straight over it started from.
+  siteParts: LookParts & { densitySet: (mode: Mode) => boolean };
+  // How many times each mode's look has changed as another device's was
+  // brought in (#1110): what's on it then wasn't all made here (#1353).
+  arrived: Record<Mode, number>;
+  // Whether a whole theme was put on a mode (restOf), rather than parts
+  // chosen one by one over the site's look.
+  wearsWhole: (mode: Mode) => boolean;
   // Whether the effective background reads as light (for theme-aware icons).
   surfaceIsLight: boolean;
+  // Whether the page draws its icons in two tones of one color (#832).
+  iconsToned: boolean;
   customThemes: CustomTheme[];
   // The active look's full light+dark pair, and the color set resolved for the
   // current mode (what the builder's pickers show).
@@ -198,6 +299,9 @@ export type LookValue = {
   // The saved theme each mode's colors were put on from, by name, where that
   // theme may be kept only in another browser (#1051).
   lookNames: LookNames;
+  // The theme last put on each mode, by its ref: which one it is, where
+  // several have its look (#1197).
+  putOn: PutOn;
   activeColors: ColorSet | null;
   // Per-mode standalone accent overrides, and the accent resolved for the
   // current display mode.
@@ -219,13 +323,39 @@ export type LookValue = {
   // A heading font for a mode: a face, "body" (follow the body font, even
   // over an admin default heading face), or null (not chosen).
   setHeadingFont: (font: HeadingChoice | null, mode: Mode) => void;
+  // The reader's own density, kept as themes come and go; and a look's, set
+  // in the theme builder, which goes when another is put on (#1371).
   setDensity: (density: Density | null, mode: Mode) => void;
+  setLookDensity: (density: Density, mode: Mode) => void;
+  // A mode's type settings: the ones that aren't standard, "none" (all
+  // standard, even over an admin default's), or null (not chosen).
+  setTypography: (typography: TypographyChoice | null, mode: Mode) => void;
+  // One part of how a mode's icons are drawn, which the other's then are too (#832).
+  setIconPart: (patch: IconStyle, mode: Mode) => void;
+  // A mode's icons as they're stored, null where nothing was chosen, and
+  // the setter for them alone: for putting back what a press changed.
+  iconsChosen: (mode: Mode) => IconsChoice | null;
+  setIcons: (icons: IconsChoice | null, mode: Mode) => void;
   setStatusColors: (status: StatusChoice | null, mode: Mode) => void;
   // A wallpaper for a mode: an image, "none" (no wallpaper, even over an
   // admin default), or null (not chosen).
   setWallpaper: (wallpaper: WallpaperChoice | null, mode: Mode) => void;
   applyPack: (pack: ThemePack, mode: Mode) => void;
-  applyThemeColors: (colors: ModeColors, mode?: Mode, name?: string) => void;
+  // `from`: the theme they're of, by its ref, and one of yours by name too.
+  applyThemeColors: (colors: ModeColors, mode?: Mode, from?: { ref: string; name?: string }) => void;
+  // What each mode wore under the palette on it (#937), the parts a palette
+  // changes as a mode has them stored, and the setter for them: a palette
+  // put on, with what it goes over, or taken off, with nothing under it.
+  under: UnderPalettes;
+  colorPartsFor: (mode: Mode) => ColorParts;
+  wearColorParts: (parts: Partial<Record<Mode, ColorParts>>, under?: UnderPalettes) => void;
+  // What the color-blind safe colors and the icons, which go on both modes
+  // with one press, took the place of in each (#1353), and the setter for it.
+  // A theme put on a mode ends that mode's.
+  along: Along;
+  setAlong: (along: Along) => void;
+  // A mode's scene effects as chosen, or the site's where they're not.
+  sceneFxAs: (choice: SceneFxChoice | null, mode: Mode) => SceneFx | null;
   setBaseColors: (
     background: string,
     foreground: string,
@@ -233,27 +363,33 @@ export type LookValue = {
   ) => void;
   // Set or clear one mode's standalone accent (light and dark are independent).
   setAccentOverride: (accent: AccentColors | null, mode: Mode) => void;
-  // Returns false when the theme couldn't be persisted (storage unavailable).
+  // The theme as saved, or null when it couldn't be persisted (storage unavailable).
   // With `overwriteId`, replaces that saved theme in place (same id and list
-  // position) instead of appending a second copy.
-  saveNamedTheme: (name: string, overwriteId?: string) => boolean;
-  applyNamedTheme: (id: string) => void;
-  // The current look as a theme object under `name`, without saving it — for
-  // "Copy as code" (#329).
-  captureTheme: (name: string, id: string) => CustomTheme;
+  // position) instead of appending a second copy; with `mode`, in that look
+  // alone, which is then the one it's worn in. Where that theme was changed in
+  // another tab since, it's left as it is there, and this one is kept beside it
+  // with an id and a name of its own (#1371).
+  saveNamedTheme: (name: string, overwriteId?: string, mode?: Mode) => CustomTheme | null;
+  // On both looks, or on one alone.
+  applyNamedTheme: (id: string, mode?: Mode) => void;
   // Save (unless already saved) and apply a theme from a code or link; null
-  // when it couldn't be stored.
-  adoptTheme: (theme: CustomTheme) => CustomTheme | null;
+  // when it couldn't be stored. `beside`: as for an import, below.
+  adoptTheme: (theme: CustomTheme) => { theme: CustomTheme; beside: string[] } | null;
   // Rename a saved theme in place. Returns false for an empty name, an unknown
   // id, or a failed write.
   renameNamedTheme: (id: string, name: string) => boolean;
-  deleteNamedTheme: (id: string) => void;
+  // False where the browser couldn't store it, and it's still there.
+  deleteNamedTheme: (id: string) => boolean;
   // Append already-sanitized imported themes, skipping any that duplicate an
-  // existing or just-imported one. Returns the number added (0 when all were
-  // duplicates), or null when the write couldn't be persisted.
-  importNamedThemes: (themes: CustomTheme[]) => number | null;
+  // existing or just-imported one. Returns those added, and how many
+  // kept here were given the whole of a name they had cut (#1094), with the cut
+  // names kept beside a whole one (`beside`), or null when the write couldn't
+  // be persisted.
+  importNamedThemes: (themes: CustomTheme[]) => { added: CustomTheme[]; renamed: number; beside: string[] } | null;
   clearCustomTheme: () => void;
   resetTheme: () => void;
+  // One mode back to the site's look, following it again (#1353).
+  clearMode: (mode: Mode) => void;
 };
 
 // The admin default parts for a mode, from a site default theme: light
@@ -278,6 +414,48 @@ function defHeading(dt: DefaultTheme, dark: boolean): FontId | null {
 }
 function defDensity(dt: DefaultTheme, dark: boolean): Density {
   return (dark ? dt.density : dt.densityLight ?? dt.density) ?? "comfortable";
+}
+// The site default with its own fonts, type settings and density in place of the
+// ones its default theme brought (#1289). `own` stands whole: a part it
+// leaves out is none, not the default's.
+function ownOf(dt: DefaultTheme): DefaultTheme {
+  const own = dt.own;
+  if (!own) return dt;
+  return {
+    ...dt,
+    font: own.font,
+    fontLight: own.fontLight,
+    headingFont: own.headingFont,
+    headingFontLight: own.headingFontLight,
+    typography: own.typography,
+    typographyLight: own.typographyLight,
+    density: own.density,
+    densityLight: own.densityLight,
+    icons: own.icons,
+  };
+}
+// The site default a mode's font, heading font, type settings and density
+// (#1297) fall back to where it chose none (#1289). Wearing a whole theme, that's the site's
+// own: a theme picked before leaves its fonts to the site, and isn't given
+// the fonts of whichever theme becomes the default later. Otherwise it's
+// the default as it is, its theme's fonts included, for someone who changed
+// a color. Putting a theme on stores every other part of the look, "none"
+// included, which changing one doesn't: that's how the two are told apart,
+// for themes picked before this too. The scene effects aren't asked after:
+// a palette that turned the scene down clears them as it goes.
+// themePaint.readStored goes by the same.
+type ThemeParts = Pick<LookState, "designs" | "scenes" | "tunes" | "statuses" | "wallpapers">;
+const wearsWhole = (s: ThemeParts, dark: boolean) => [s.designs, s.scenes, s.tunes, s.statuses, s.wallpapers].every((pair) => forMode<unknown>(pair, dark) !== null);
+function restOf(s: ThemeParts, dt: DefaultTheme, dark: boolean): DefaultTheme {
+  return wearsWhole(s, dark) ? ownOf(dt) : dt;
+}
+// Null when the mode's are all standard: light's own, else dark's.
+function defTypography(dt: DefaultTheme, dark: boolean): Typography | null {
+  return sanitizeTypography(dark ? dt.typography : dt.typographyLight ?? dt.typography);
+}
+// Null when they're as the app draws them.
+function defIcons(dt: DefaultTheme): IconStyle | null {
+  return sanitizeIcons(dt.icons);
 }
 function defStatus(dt: DefaultTheme, dark: boolean): SemanticColors | null {
   return (dark ? dt.status : dt.statusLight ?? dt.status) ?? null;
@@ -341,6 +519,16 @@ function headingOf(pair: ModePair<HeadingChoice | null>, dt: DefaultTheme, dark:
   if (v === "body") return null;
   return v ?? defHeading(dt, dark);
 }
+function typographyOf(pair: ModePair<TypographyChoice | null>, dt: DefaultTheme, dark: boolean): Typography | null {
+  const v = forMode(pair, dark);
+  if (v === "none") return null;
+  return v ?? defTypography(dt, dark);
+}
+function iconsOf(pair: ModePair<IconsChoice | null>, dt: DefaultTheme, dark: boolean): IconStyle | null {
+  const v = forMode(pair, dark);
+  if (v === "none") return null;
+  return v ?? defIcons(dt);
+}
 function wallpaperOf(pair: ModePair<WallpaperChoice | null>, dt: DefaultTheme, dark: boolean): Wallpaper | null {
   const v = forMode(pair, dark);
   if (v === "none") return null;
@@ -361,6 +549,69 @@ function seedFor(override: AccentOverrides, dt: DefaultTheme, dark: boolean): Co
     accentFrom: a.from,
     accentTo: a.to,
   };
+}
+
+// What's kept beside a look once a mode of it is changed by hand, or null
+// where that's as it was. It's no longer the saved theme it was put on from,
+// so it forgets that theme's name (#1051), but not which theme it was
+// changed from, nor that it was the site's look (#1353): Undo goes back
+// there. The look a deleted theme left is from nowhere: changed, it's yours.
+// Under a palette, the theme's name goes too, or taking the palette off gave
+// it back to a look that wasn't that theme's any more, which was then lost
+// with nothing asked (#1353); but not for a `part` the palette changed as
+// well, which goes back with it.
+function changedByHand(s: LookState, mode: Mode, packs: readonly ThemePack[], part?: "colors" | "sceneFx" | "status"): Pick<LookState, "lookNames" | "putOn" | "under"> | null {
+  const { lookNames, putOn, under } = s;
+  const beneath = under[mode];
+  const [ref, name] = [putOn[mode], lookNames[mode]];
+  // From before the theme was kept with the look, it's known by its name:
+  // one of yours, or one that isn't here. Else a site theme by its colors,
+  // while it has them (#1381), unless one of yours has the same.
+  const before = () => {
+    const known = name ?? beneath?.was.name;
+    if (known !== undefined) return savedRef(loadThemes().find((t) => t.name === known)?.id ?? "");
+    if (!wearsWhole(s, mode === "dark")) return SITE_REF;
+    const colors = beneath?.was.colors ?? s.activeLook?.[mode];
+    const pack = colors && !s.accentOverride[mode] ? packByColors(packs, colors, mode) : undefined;
+    if (!pack || loadThemes().some((t) => colorSetsEqual(t[mode], pack[mode]))) return undefined;
+    // Put on back then, it's that theme as it was: Undo has that back.
+    return (hadBefore(pack, forMode(s.designs, mode === "dark"), mode === "dark") ? beforeRef : packRef)(packKey(pack));
+  };
+  const from = ref === GONE_REF ? undefined : (ref ?? beneath?.theme ?? before());
+  const forgets = beneath?.was.name !== undefined && part !== "colors" && !(part && paletteChanged(beneath, part));
+  if (name === undefined && from === ref && !forgets) return null;
+  return {
+    lookNames: { ...lookNames, [mode]: undefined },
+    putOn: { ...putOn, [mode]: from },
+    under: forgets ? { ...under, [mode]: { ...beneath, was: { ...beneath.was, name: undefined } } } : under,
+  };
+}
+
+// What went on along with the other mode's, once a mode has a theme of its
+// own put on.
+const withoutMode = ({ status, icons }: Along, mode: Mode): Along => ({
+  status: { ...status, [mode]: undefined },
+  icons: { ...icons, [mode]: undefined },
+});
+
+// Whether a mode's look is chosen alike in two states: by value, as what's
+// read from the browser is made anew each time.
+function chosenAlike(a: LookState, b: LookState, mode: Mode): boolean {
+  const same = <T extends object>(of: (s: LookState) => T | "none" | null | undefined, equal: (x: T, y: T) => boolean) => {
+    const [x, y] = [of(a) ?? null, of(b) ?? null];
+    return x === y || (x !== null && y !== null && x !== "none" && y !== "none" && equal(x, y));
+  };
+  return (
+    (["designs", "scenes", "fonts", "headings", "densities"] as const).every((part) => a[part][mode] === b[part][mode]) &&
+    same<ColorSet>((s) => s.activeLook?.[mode], colorSetsEqual) &&
+    same<AccentColors>((s) => s.accentOverride[mode], (x, y) => x.from === y.from && x.to === y.to) &&
+    same<Tune>((s) => s.tunes[mode], tunesEqual) &&
+    same<SceneFx>((s) => s.sceneFxs[mode], sceneFxEqual) &&
+    same<Typography>((s) => s.typographies[mode], typographyEqual) &&
+    same<IconStyle>((s) => s.icons[mode], iconsEqual) &&
+    same<SemanticColors>((s) => s.statuses[mode], semanticEqual) &&
+    same<Wallpaper>((s) => s.wallpapers[mode], wallpaperEqual)
+  );
 }
 
 // Whether the visitor chose an appearance mode of their own, which a site
@@ -390,7 +641,9 @@ export function useLook(
   gate: { policy: VisitorTheming; packs: ThemePack[]; unscheduled?: DefaultTheme | null } = {
     policy: "all",
     packs: [],
-  }
+  },
+  // What the server read of the account's look, for the first render.
+  first: FirstLook = {}
 ): {
   look: LookValue;
   resetLook: () => void;
@@ -398,15 +651,19 @@ export function useLook(
   // schedule (the default), or keep its usual theme under their own choices.
   followSchedule: boolean;
   setFollowSchedule: (follow: boolean) => void;
+  // Reads what's stored again and shows it, after another device's changes
+  // are put there (#1110).
+  reread: () => void;
 } {
   const policy = gate.policy;
+  const sitePacks = gate.packs;
   const unscheduled = gate.unscheduled ?? null;
   // The look state, with the live mirror the paints read (`latest`) and the
   // one way to write it (`update`). The per-mode parts are visitor overrides:
   // a null per mode means "use the admin default". `previewMode` is a
   // non-persisted appearance-mode preview for the theme builder: lets the
   // visitor see a mode while editing it without changing their saved choice.
-  const { state, latest, update } = useLookState(initialLookState(defaultTheme.mode));
+  const { state, latest, update } = useLookState(initialLookState(defaultTheme.mode, policy === "none" ? { ...first, mode: undefined } : first));
   const {
     theme,
     previewMode,
@@ -416,13 +673,20 @@ export function useLook(
     tunes,
     sceneFxs,
     reduceMotion,
+    textSize,
     headings,
     densities,
+    densityBefore,
+    typographies,
+    icons,
     statuses,
     wallpapers,
     activeLook,
     lookNames,
+    putOn,
     accentOverride,
+    under,
+    along,
     followSchedule,
   } = state;
   // The site default in force for a state: the page's, or the site's usual
@@ -437,6 +701,7 @@ export function useLook(
   const defaultAccent = useMemo(() => defAccent(site), [site]);
   const adminLook = useMemo(() => adminLookOf(site), [site]);
   const [hydrated, setHydrated] = useState(false);
+  const [arrived, setArrived] = useState<Record<Mode, number>>({ dark: 0, light: 0 });
   // Tracks the OS color scheme so "system" mode resolves its surface lightness.
   const [systemDark, setSystemDark] = useState(false);
 
@@ -460,9 +725,14 @@ export function useLook(
     (dark: boolean): SceneId => forMode(scenes, dark) ?? defScene(site, dark),
     [scenes, site]
   );
+  // What a mode's type falls back to: see restOf.
+  const rest = useCallback(
+    (dark: boolean) => restOf({ designs, scenes, tunes, statuses, wallpapers }, site, dark),
+    [designs, scenes, tunes, statuses, wallpapers, site]
+  );
   const resolveFont = useCallback(
-    (dark: boolean): FontId => forMode(fonts, dark) ?? defFont(site, dark),
-    [fonts, site]
+    (dark: boolean): FontId => forMode(fonts, dark) ?? defFont(rest(dark), dark),
+    [fonts, rest]
   );
   const resolveTune = useCallback((dark: boolean): Tune | null => tuneOf(tunes, site, dark), [tunes, site]);
   const resolveSceneFx = useCallback(
@@ -470,12 +740,20 @@ export function useLook(
     [sceneFxs, site]
   );
   const resolveHeading = useCallback(
-    (dark: boolean): FontId | null => headingOf(headings, site, dark),
-    [headings, site]
+    (dark: boolean): FontId | null => headingOf(headings, rest(dark), dark),
+    [headings, rest]
   );
   const resolveDensity = useCallback(
-    (dark: boolean): Density => forMode(densities, dark) ?? defDensity(site, dark),
-    [densities, site]
+    (dark: boolean): Density => forMode(densities, dark) ?? defDensity(rest(dark), dark),
+    [densities, rest]
+  );
+  const resolveTypography = useCallback(
+    (dark: boolean): Typography | null => typographyOf(typographies, rest(dark), dark),
+    [typographies, rest]
+  );
+  const resolveIcons = useCallback(
+    (dark: boolean): IconStyle | null => iconsOf(icons, rest(dark), dark),
+    [icons, rest]
   );
   const resolveStatus = useCallback(
     (dark: boolean): SemanticColors | null => statusOf(statuses, site, dark),
@@ -487,7 +765,7 @@ export function useLook(
   );
 
   // The two paints, and the only two: the colors, tune, effects, density,
-  // status colors and wallpaper (drawLook), and the design/scene/font/
+  // type settings, status colors and wallpaper (drawLook), and the design/scene/font/
   // heading classes (drawChrome), each resolved for the mode on screen from
   // the LATEST state — what the setters have written so far in this handler
   // — never from this render's, so no setter has to hand a paint the part it
@@ -509,7 +787,10 @@ export function useLook(
       tune: tuneOf(s.tunes, dt, dark),
       sceneFx: sceneFxOf(s.sceneFxs, dt, dark),
       reduceMotion: s.reduceMotion,
-      density: forMode(s.densities, dark) ?? defDensity(dt, dark),
+      textSize: s.textSize,
+      density: forMode(s.densities, dark) ?? defDensity(restOf(s, dt, dark), dark),
+      typography: typographyOf(s.typographies, restOf(s, dt, dark), dark),
+      icons: iconsOf(s.icons, restOf(s, dt, dark), dark),
       status: statusOf(s.statuses, dt, dark),
       wallpaper: wallpaperOf(s.wallpapers, dt, dark),
     });
@@ -520,8 +801,9 @@ export function useLook(
     const dark = resolveDark(s.previewMode ?? s.theme);
     applyDesign(forMode(s.designs, dark) ?? defDesign(dt, dark));
     applyScene(forMode(s.scenes, dark) ?? defScene(dt, dark));
-    applyFont(forMode(s.fonts, dark) ?? defFont(dt, dark));
-    applyHeadingFont(headingOf(s.headings, dt, dark));
+    const rest = restOf(s, dt, dark);
+    applyFont(forMode(s.fonts, dark) ?? defFont(rest, dark));
+    applyHeadingFont(headingOf(s.headings, rest, dark));
   }, [latest, siteOf]);
 
   // A setter asks for a paint; it runs at once, or, inside `batch`, once
@@ -602,18 +884,14 @@ export function useLook(
     [update, paintLook, paintChrome]
   );
 
-  // A mode's look changed by hand is no longer the saved theme it was put
-  // on from, so it forgets that theme's name (#1051).
+  // A mode's look is about to be changed by hand (changedByHand).
   const forgetName = useCallback(
-    (mode: Mode) => {
+    (mode: Mode, part?: "colors" | "sceneFx" | "status") => {
       const s = latest();
-      if (!s.lookNames[mode]) return;
-      const lookNames = { ...s.lookNames };
-      delete lookNames[mode];
-      update({ lookNames });
-      saveActiveTheme(s.activeLook, lookNames);
+      const kept = changedByHand(s, mode, sitePacks, part);
+      if (kept) storeLook(update(kept));
     },
-    [latest, update]
+    [latest, update, sitePacks]
   );
 
   // Set one mode's design/scene/font. Persists the per-mode pair and applies the
@@ -660,7 +938,7 @@ export function useLook(
   // the colors come from, kept with them (#1051); a mode filled without one
   // forgets the name it had.
   const applyThemeColors = useCallback(
-    (colors: ModeColors, mode?: Mode, name?: string) => {
+    (colors: ModeColors, mode?: Mode, from?: { ref: string; name?: string }) => {
       const s = latest();
       const look: ModeColors = mode
         ? { ...(s.activeLook ?? seedLook()), [mode]: colors[mode] }
@@ -668,17 +946,66 @@ export function useLook(
       const accentOverride: AccentOverrides = mode
         ? { ...s.accentOverride, [mode]: null }
         : NO_ACCENT_OVERRIDES;
-      const lookNames: LookNames = mode ? { ...s.lookNames } : {};
+      const lookNames: LookNames = { ...s.lookNames };
+      const putOn: PutOn = { ...s.putOn };
+      // A whole theme's colors, with no palette over them (#937), and nothing
+      // that went on along with the other mode's (#1353).
+      const under: UnderPalettes = { ...s.under };
+      let along = s.along;
       for (const m of mode ? [mode] : (["dark", "light"] as const)) {
-        if (name) lookNames[m] = name;
+        if (from?.name) lookNames[m] = from.name;
         else delete lookNames[m];
+        putOn[m] = from?.ref;
+        delete under[m];
+        along = withoutMode(along, m);
       }
-      update({ activeLook: look, lookNames, accentOverride });
-      saveActiveTheme(look, lookNames);
+      const next = update({ activeLook: look, lookNames, putOn, accentOverride, under, along });
+      storeLook(next);
       saveAccentOverride(accentOverride);
+      saveStatusColors(next.statuses, along.status);
+      saveIcons(next.icons, along.icons);
       paintLook();
     },
     [latest, seedLook, update, paintLook]
+  );
+
+  // A palette on or off (#937): the parts it changes, all at once and as
+  // stored, so what a mode had not chosen is not chosen again once it's off,
+  // and follows the site as before. Colors are stored as a pair: a mode with
+  // none beside one that has some is given the site's.
+  const wearColorParts = useCallback(
+    (parts: Partial<Record<Mode, ColorParts>>, put: UnderPalettes = {}) => {
+      const s = latest();
+      const dt = siteOf(s);
+      const lookNames = { ...s.lookNames };
+      const under = { ...s.under };
+      const accentOverride = { ...s.accentOverride };
+      const sceneFxs = { ...s.sceneFxs };
+      const statuses = { ...s.statuses };
+      const colors: Record<Mode, ColorSet | null> = { dark: s.activeLook?.dark ?? null, light: s.activeLook?.light ?? null };
+      for (const m of ["dark", "light"] as const) {
+        const next = parts[m];
+        if (!next) continue;
+        colors[m] = next.colors;
+        accentOverride[m] = next.accent;
+        sceneFxs[m] = next.sceneFx;
+        statuses[m] = next.status;
+        if (next.name) lookNames[m] = next.name;
+        else delete lookNames[m];
+        if (put[m]) under[m] = put[m];
+        else delete under[m];
+      }
+      const activeLook =
+        colors.dark || colors.light
+          ? { dark: colors.dark ?? seedFor(accentOverride, dt, true), light: colors.light ?? seedFor(accentOverride, dt, false) }
+          : null;
+      storeLook(update({ activeLook, lookNames, accentOverride, sceneFxs, statuses, under }));
+      saveAccentOverride(accentOverride);
+      saveSceneFx(sceneFxs);
+      saveStatusColors(statuses, s.along.status);
+      paintLook();
+    },
+    [latest, siteOf, update, paintLook]
   );
 
   // Set one mode's fine-tune over its design ("none" = the design as drawn,
@@ -710,20 +1037,112 @@ export function useLook(
   const setDensity = useCallback(
     (next: Density | null, mode: Mode) => {
       forgetName(mode);
-      const { densities } = update((s) => ({ densities: { ...s.densities, [mode]: next } }));
-      saveDensity(densities);
+      const { densities, densityBefore } = update((s) => {
+        // Chosen by hand, so there's nothing to go back to in this mode.
+        const now = densityNow(s);
+        const before = { ...now.densityBefore };
+        delete before[mode];
+        return { densities: { ...now.densities, [mode]: next }, densityBefore: before };
+      });
+      saveDensity(densities, densityBefore);
       if (onScreen(mode)) paintLook();
     },
     [forgetName, update, onScreen, paintLook]
+  );
+  // A look's density in a mode, over what was there, or null: that again.
+  const wearLookDensity = useCallback(
+    (density: Density | null, mode: Mode) => {
+      const { densities, densityBefore } = update((s) => {
+        const now = densityNow(s);
+        const { pair, before } = wearDensity(now.densities, now.densityBefore, { [mode]: density });
+        return { densities: pair, densityBefore: before };
+      });
+      saveDensity(densities, densityBefore);
+      if (onScreen(mode)) paintLook();
+    },
+    [update, onScreen, paintLook]
+  );
+  // Set in the theme builder, as part of the look that's edited (#1371): the
+  // reader's own was changed, and the next theme with none was worn at it.
+  const setLookDensity = useCallback(
+    (density: Density, mode: Mode) => {
+      forgetName(mode);
+      wearLookDensity(density, mode);
+    },
+    [forgetName, wearLookDensity]
+  );
+
+  // A theme's density put on for a mode (#1297), or null for a theme that
+  // has none: back to the one the mode had before a theme brought its own.
+  // Under "themes only" a density of the visitor's own isn't read, so it's
+  // the site's, and what's stored is kept for when it is.
+  const wearPackDensity = useCallback(
+    (density: Density | null, mode: Mode) => {
+      if (policy !== "packs") return wearLookDensity(density, mode);
+      const worn = wearDensity(loadDensity(), loadDensityBefore(), { [mode]: density });
+      saveDensity(worn.pair, worn.before);
+      update((s) => ({ densities: { ...s.densities, [mode]: density } }));
+      if (onScreen(mode)) paintLook();
+    },
+    [policy, wearLookDensity, update, onScreen, paintLook]
+  );
+
+  // Set one mode's type settings, like setTune ("none" = all standard).
+  const setTypography = useCallback(
+    (next: TypographyChoice | null, mode: Mode) => {
+      forgetName(mode);
+      const { typographies } = update((s) => ({ typographies: { ...s.typographies, [mode]: next } }));
+      saveTypography(typographies);
+      if (onScreen(mode)) paintLook();
+    },
+    [forgetName, update, onScreen, paintLook]
+  );
+
+  // Set one mode's icons, like setTypography ("none" = as the app draws
+  // them).
+  const setIcons = useCallback(
+    (next: IconsChoice | null, mode: Mode) => {
+      forgetName(mode);
+      const { icons, along } = update((s) => ({ icons: { ...s.icons, [mode]: next } }));
+      saveIcons(icons, along.icons);
+      if (onScreen(mode)) paintLook();
+    },
+    [forgetName, update, onScreen, paintLook]
+  );
+
+  // Change one part of how icons are drawn, in the mode being edited, and
+  // give the other mode the same (#832): they're one set for light and dark,
+  // and two site themes can have made them differ. Once that leaves them as
+  // the app draws them it's "none", which holds over a site default's; where
+  // the site's are too, it's no choice at all.
+  const setIconPart = useCallback(
+    (patch: IconStyle, edited: Mode) => {
+      const s = latest();
+      const dt = siteOf(s);
+      const next = withIcons(iconsOf(s.icons, restOf(s, dt, edited === "dark"), edited === "dark"), patch);
+      batch(() => {
+        for (const mode of ["dark", "light"] as const) setIcons(next ?? (defIcons(restOf(s, dt, mode === "dark")) ? "none" : null), mode);
+      });
+    },
+    [latest, siteOf, batch, setIcons]
+  );
+
+  const setAlong = useCallback(
+    (along: Along) => {
+      const { statuses, icons } = update({ along });
+      saveStatusColors(statuses, along.status);
+      saveIcons(icons, along.icons);
+    },
+    [update]
   );
 
   // Set one mode's semantic colors, like setTune ("none" = the standard
   // colors).
   const setStatusColors = useCallback(
     (next: StatusChoice | null, mode: Mode) => {
-      forgetName(mode);
-      const { statuses } = update((s) => ({ statuses: { ...s.statuses, [mode]: next } }));
-      saveStatusColors(statuses);
+      forgetName(mode, "status");
+      const { statuses, along } = update((s) => ({ statuses: { ...s.statuses, [mode]: next } }));
+      saveStatusColors(statuses, along.status);
       if (onScreen(mode)) paintLook();
     },
     [forgetName, update, onScreen, paintLook]
@@ -744,7 +1163,7 @@ export function useLook(
   // Set one mode's scene effects, like setTune ("none" = as designed).
   const setSceneFx = useCallback(
     (next: SceneFxChoice | null, mode: Mode) => {
-      forgetName(mode);
+      forgetName(mode, "sceneFx");
       const { sceneFxs } = update((s) => ({ sceneFxs: { ...s.sceneFxs, [mode]: next } }));
       saveSceneFx(sceneFxs);
       if (onScreen(mode)) paintLook();
@@ -763,14 +1182,27 @@ export function useLook(
     [update, paintLook]
   );
 
+  // The reader's own text size (#824): a preference as the switch is, so
+  // it's no part of a theme and survives "Reset theme" (the global reset
+  // clears it).
+  const setTextSize = useCallback(
+    (size: TextSize | null) => {
+      update({ textSize: size });
+      saveTextSize(size);
+      paintLook();
+    },
+    [update, paintLook]
+  );
+
   // Apply a curated pack to one mode: its design + scene + that mode's
   // colorset, and the parts it carries. A pack is a whole look, so what it
   // doesn't carry is cleared outright, not left to the site default (#395):
   // without a tune the design is as drawn, the scene runs as designed,
   // without status colors the stylesheet's apply, without a wallpaper there
-  // is none. The fonts are the exception: a pack without them takes the
-  // site default's (#373). The no-flash script resolves a chosen pack the
-  // same way, so a reload paints what this click painted.
+  // is none. The fonts are the exception, and the type settings (#824): a
+  // pack without them takes the site default's (#373), and one with light
+  // mode's own puts those on in light (#1265). The no-flash script resolves
+  // a chosen pack the same way, so a reload paints what this click painted.
   const applyPack = useCallback(
     (pack: ThemePack, mode: Mode) => {
       const dark = mode === "dark";
@@ -783,11 +1215,19 @@ export function useLook(
         setScene(packScene(pack, dark), mode);
         setTune(pack.tune ?? "none", mode);
         setSceneFx("none", mode);
-        setFont(pack.font ?? null, mode);
-        setHeadingFont(pack.headingFont ?? null, mode);
+        // Its own fonts and type settings, else none, which under a whole
+        // theme is the site's own (#1289, restOf), not the ones the site's
+        // default theme brought.
+        const worn = wornType(pack, dark);
+        setFont(worn.font, mode);
+        setHeadingFont(worn.headingFont, mode);
+        setTypography(worn.typography, mode);
+        // Its icons too (#832): `{}` is a theme's choice of the app's own.
+        setIcons(pack.icons ? (sanitizeIcons(pack.icons) ?? "none") : null, mode);
+        wearPackDensity(pack.density ?? null, mode);
         setStatusColors(status, mode);
         setWallpaper(wallpaper, mode);
-        applyThemeColors({ dark: pack.dark, light: pack.light }, mode);
+        applyThemeColors({ dark: pack.dark, light: pack.light }, mode, { ref: ("earlier" in pack ? beforeRef : packRef)(packKey(pack)) });
       });
       // Under "themes only" (#335) the choice is the pack's gallery key
       // (stable across a rename, #395): the parts above are what this visit
@@ -804,6 +1244,9 @@ export function useLook(
       setSceneFx,
       setFont,
       setHeadingFont,
+      setTypography,
+      setIcons,
+      wearPackDensity,
       setStatusColors,
       setWallpaper,
       applyThemeColors,
@@ -821,9 +1264,14 @@ export function useLook(
       // the non-active mode without changing what the app shows.
       const s = latest();
       const dark = targetDark ?? resolveDark(liveTheme());
+      // With no custom look yet, seed each mode with ITS OWN defaults (admin
+      // default colors, else the CSS :root / .theme-light values) so editing one
+      // mode never overwrites the other, and light keeps the site's own light
+      // accent, where it has one (#1270).
+      const base = s.activeLook ?? seedLook();
       const accent = resolveAccent(
         overrideFor(s.accentOverride, dark),
-        variantFor(s.activeLook, dark),
+        variantFor(base, dark),
         defAccent(siteOf(s))
       );
       const cs: ColorSet = {
@@ -832,31 +1280,25 @@ export function useLook(
         accentFrom: accent.from,
         accentTo: accent.to,
       };
-      // With no custom look yet, seed each mode with ITS OWN defaults (admin
-      // default colors, else the CSS :root / .theme-light values) so editing one
-      // mode never overwrites the other.
-      const base = s.activeLook ?? seedLook();
       const next: ModeColors = dark ? { ...base, dark: cs } : { ...base, light: cs };
-      const lookNames = { ...s.lookNames };
-      delete lookNames[dark ? "dark" : "light"];
-      update({ activeLook: next, lookNames });
-      saveActiveTheme(next, lookNames);
+      storeLook(update({ activeLook: next, ...changedByHand(s, dark ? "dark" : "light", sitePacks, "colors") }));
       // Display follows the on-screen mode (the saved `theme`, or a live builder
       // preview), so editing the previewed mode shows immediately.
       paintLook();
     },
-    [latest, liveTheme, siteOf, seedLook, update, paintLook]
+    [latest, liveTheme, siteOf, seedLook, update, paintLook, sitePacks]
   );
 
   // Set or clear one mode's accent on its own, leaving the background/foreground
   // (and the other mode's accent) as-is.
   const setAccentOverride = useCallback(
     (next: AccentColors | null, mode: Mode) => {
+      // First, while the look still has the theme's own colors to tell it by.
+      forgetName(mode, "colors");
       const { accentOverride } = update((s) => ({
         accentOverride: { ...s.accentOverride, [mode]: next },
       }));
       saveAccentOverride(accentOverride);
-      forgetName(mode);
       paintLook();
     },
     [update, paintLook, forgetName]
@@ -868,24 +1310,28 @@ export function useLook(
     (from: string, to: string | null) => {
       const s = latest();
       const lookNames = { ...s.lookNames };
+      const under = { ...s.under };
       let changed = false;
       for (const m of ["dark", "light"] as const) {
+        // Under a palette too (#937), for when it comes off.
+        const beneath = under[m];
+        if (beneath?.was.name === from) {
+          under[m] = { ...beneath, was: { ...beneath.was, name: to ?? undefined } };
+          changed = true;
+        }
         if (lookNames[m] !== from) continue;
         if (to) lookNames[m] = to;
         else delete lookNames[m];
         changed = true;
       }
-      if (!changed) return;
-      update({ lookNames });
-      saveActiveTheme(s.activeLook, lookNames);
+      if (changed) storeLook(update({ lookNames, under }));
     },
     [latest, update]
   );
 
   const {
     customThemes,
-    setCustomThemes,
-    captureTheme,
+    loadList,
     saveNamedTheme,
     applyNamedTheme,
     adoptTheme,
@@ -908,12 +1354,14 @@ export function useLook(
     renameLook,
     resolveHeading,
     resolveDensity,
+    resolveTypography,
+    resolveIcons,
     resolveStatus,
     resolveWallpaper,
   });
 
   const clearCustomTheme = useCallback(() => {
-    update({ activeLook: null, lookNames: {}, accentOverride: NO_ACCENT_OVERRIDES });
+    update({ activeLook: null, lookNames: {}, putOn: {}, accentOverride: NO_ACCENT_OVERRIDES, under: {} });
     saveActiveTheme(null);
     saveAccentOverride(null);
     paintLook();
@@ -921,11 +1369,14 @@ export function useLook(
 
   // Every part back to the admin default — what both resets share. The
   // mode and the Reduce motion switch are the global reset's own.
-  const clearParts = useCallback(() => {
+  const clearParts = useCallback((keepsDensity = false) => {
     update({
       activeLook: null,
       lookNames: {},
+      putOn: {},
       accentOverride: NO_ACCENT_OVERRIDES,
+      under: {},
+      along: NO_ALONG,
       designs: NO_CHOICE,
       scenes: NO_CHOICE,
       fonts: NO_CHOICE,
@@ -933,6 +1384,9 @@ export function useLook(
       sceneFxs: NO_CHOICE,
       headings: NO_CHOICE,
       densities: NO_CHOICE,
+      densityBefore: {},
+      typographies: NO_CHOICE,
+      icons: NO_CHOICE,
       statuses: NO_CHOICE,
       wallpapers: NO_CHOICE,
     });
@@ -944,7 +1398,11 @@ export function useLook(
     saveTune(null);
     saveSceneFx(null);
     saveHeadingFont(null);
-    saveDensity(null);
+    // One the reader chose waits while it isn't read (wearPackDensity).
+    const own = keepsDensity ? wearDensity(loadDensity(), loadDensityBefore(), { dark: null, light: null }) : null;
+    saveDensity(own && own.pair, own?.before);
+    saveTypography(null);
+    saveIcons(null);
     saveStatusColors(null);
     saveWallpaper(null);
     savePackChoice(null);
@@ -954,10 +1412,60 @@ export function useLook(
   // to the admin defaults, leaving mode/location/greeting alone — the theme
   // builder's own reset, distinct from the global `reset`.
   const resetTheme = useCallback(() => {
-    clearParts();
+    clearParts(policy === "packs");
     paintLook();
     paintChrome();
-  }, [clearParts, paintLook, paintChrome]);
+  }, [policy, clearParts, paintLook, paintChrome]);
+
+  // One mode back to the site's look, chosen parts and all, so it follows
+  // the site as it did before it was changed (#1353): a theme put on in its
+  // place would keep that look for good. A density chosen beside it stays,
+  // as it does when a theme goes on (#1297), unless the site's look has its
+  // own; one set in the theme builder was part of the changes (#1371).
+  // Colors are stored as a pair, so the other mode keeps its own.
+  const clearMode = useCallback(
+    (mode: Mode) => {
+      const s = latest();
+      const dt = siteOf(s);
+      const none = <T,>(pair: ModePair<T | null>): ModePair<T | null> => ({ ...pair, [mode]: null });
+      const own = (mode === "dark" ? dt.density : dt.densityLight ?? dt.density) !== undefined;
+      const now = densityNow(s);
+      const density = wearDensity(now.densities, now.densityBefore, { [mode]: null });
+      const next = update({
+        along: withoutMode(s.along, mode),
+        designs: none(s.designs),
+        scenes: none(s.scenes),
+        fonts: none(s.fonts),
+        tunes: none(s.tunes),
+        headings: none(s.headings),
+        densities: own ? none(density.pair) : density.pair,
+        densityBefore: density.before,
+        typographies: none(s.typographies),
+        icons: none(s.icons),
+        wallpapers: none(s.wallpapers),
+        putOn: { ...s.putOn, [mode]: undefined },
+      });
+      saveDesign(next.designs);
+      saveScene(next.scenes);
+      saveFont(next.fonts);
+      saveTune(next.tunes);
+      saveHeadingFont(next.headings);
+      saveDensity(next.densities, next.densityBefore);
+      saveTypography(next.typographies);
+      saveIcons(next.icons, next.along.icons);
+      saveWallpaper(next.wallpapers);
+      // The other mode was given the site's colors when this one's were
+      // changed: with nothing else to keep them for, it follows them too.
+      const other: Mode = mode === "dark" ? "light" : "dark";
+      const given = !s.under[other] && (s.putOn[other] ?? SITE_REF) === SITE_REF && s.activeLook !== null && colorSetsEqual(s.activeLook[other], seedFor(NO_ACCENT_OVERRIDES, dt, other === "dark"));
+      wearColorParts({
+        [mode]: { colors: null, accent: null, sceneFx: null, status: null },
+        ...(given ? { [other]: { colors: null, accent: s.accentOverride[other], name: s.lookNames[other], sceneFx: s.sceneFxs[other], status: s.statuses[other] } } : {}),
+      });
+      paintChrome();
+    },
+    [latest, siteOf, update, wearColorParts, paintChrome]
+  );
 
   const resetLook = useCallback(() => {
     // Drop all theme customizations so the visitor falls back to the admin
@@ -971,8 +1479,9 @@ export function useLook(
     // The day/night schedule switch (#336) is a setting too, so it goes
     // back to following the site (#395).
     clearParts();
-    update({ theme: defaultTheme.mode, previewMode: null, reduceMotion: false, followSchedule: true });
+    update({ theme: defaultTheme.mode, previewMode: null, reduceMotion: false, textSize: null, followSchedule: true });
     saveReduceMotion(false);
+    saveTextSize(null);
     saveFollowSchedule(true);
     paintLook();
     paintChrome();
@@ -1008,10 +1517,9 @@ export function useLook(
     paintSystemRef.current = paintSystem;
   });
 
-  // Load the stored theme + custom themes on mount and keep "system" in sync
-  // with OS changes. Anything the visitor hasn't set falls back to the admin
-  // default theme.
-  useEffect(() => {
+  // Reads the stored look and paints it. Anything the visitor hasn't set
+  // falls back to the admin default theme.
+  const readStored = () => {
     // What this visitor may change (#335): under "packs" the stored look is
     // the chosen pack per mode, resolved against the site's themes, and the
     // mode; under "none" nothing but the Reduce motion switch. The rest of
@@ -1057,14 +1565,23 @@ export function useLook(
     const overrideAccent = gated ? NO_ACCENT_OVERRIDES : loadAccentOverride();
     const storedDesigns = gated ? fromPacks(packDesign) : loadDesign();
     const storedScenes = gated ? fromPacks(packScene) : loadScene();
-    const storedFonts = gated ? fromPacks((p) => p.font ?? null) : loadFont();
+    const storedFonts = gated ? fromPacks((p, dark) => wornType(p, dark).font) : loadFont();
     // A chosen pack lands exactly as applyPack lands it (#395): the parts
-    // it doesn't carry cleared, the fonts and the density the site's.
+    // it doesn't carry cleared, the fonts and the density the site's own.
     const storedTunes: ModePair<TuneChoice | null> = gated ? fromPacks((p) => p.tune ?? "none") : loadTune();
     const storedFx: ModePair<SceneFxChoice | null> = gated ? fromPacks(() => "none") : loadSceneFx();
     const storedReduce = loadReduceMotion();
-    const storedHeadings: ModePair<HeadingChoice | null> = gated ? fromPacks((p) => p.headingFont ?? null) : loadHeadingFont();
-    const storedDensities: ModePair<Density | null> = gated ? { dark: null, light: null } : loadDensity();
+    const storedTextSize = loadTextSize();
+    const storedHeadings: ModePair<HeadingChoice | null> = gated
+      ? fromPacks((p, dark) => wornType(p, dark).headingFont)
+      : loadHeadingFont();
+    const storedDensities: ModePair<Density | null> = gated ? fromPacks((p) => p.density ?? null) : loadDensity();
+    const storedTypographies: ModePair<TypographyChoice | null> = gated
+      ? fromPacks((p, dark) => wornType(p, dark).typography)
+      : loadTypography();
+    const storedIcons: ModePair<IconsChoice | null> = gated
+      ? fromPacks((p) => (p.icons ? (sanitizeIcons(p.icons) ?? "none") : null))
+      : loadIcons();
     const storedStatuses: ModePair<StatusChoice | null> = gated
       ? fromPacks((p, dark) => (dark ? p.status : p.statusLight ?? p.status) ?? "none")
       : loadStatusColors();
@@ -1080,26 +1597,48 @@ export function useLook(
       tunes: storedTunes,
       sceneFxs: storedFx,
       reduceMotion: storedReduce,
+      textSize: storedTextSize,
       headings: storedHeadings,
       densities: storedDensities,
+      densityBefore: gated ? {} : loadDensityBefore(),
+      typographies: storedTypographies,
+      icons: storedIcons,
       statuses: storedStatuses,
       wallpapers: storedWallpapers,
       activeLook: active,
       lookNames: gated ? {} : loadActiveThemeNames(),
+      putOn: gated ? { ...(dp ? { dark: packRef(packKey(dp)) } : {}), ...(lp ? { light: packRef(packKey(lp)) } : {}) } : loadPutOn(),
+      under: gated ? {} : loadUnderPalettes(),
+      along: gated ? NO_ALONG : loadAlong(),
       accentOverride: overrideAccent,
     });
-    /* eslint-disable react-hooks/set-state-in-effect */
-    setCustomThemes(gated ? [] : loadThemes());
-    setSystemDark(
-      window.matchMedia("(prefers-color-scheme: dark)").matches
-    );
-    setHydrated(true);
-    /* eslint-enable react-hooks/set-state-in-effect */
+    loadList(gated ? [] : loadThemes());
     // The inline script already applied these; re-apply for consistency —
     // from the latest state, which the update above just made the stored
     // look (the React state hasn't committed yet).
     paintLook();
     paintChrome();
+  };
+  const readStoredRef = useRef(readStored);
+  useEffect(() => {
+    readStoredRef.current = readStored;
+  });
+  const reread = useCallback(() => {
+    const was = latest();
+    readStoredRef.current();
+    const [dark, light] = (["dark", "light"] as const).map((mode) => Number(!chosenAlike(was, latest(), mode)));
+    if (dark || light) setArrived((n) => ({ dark: n.dark + dark, light: n.light + light }));
+  }, [latest]);
+
+  // The stored look on mount, and "system" kept in sync with OS changes.
+  useEffect(() => {
+    readStored();
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setSystemDark(
+      window.matchMedia("(prefers-color-scheme: dark)").matches
+    );
+    setHydrated(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
 
     // Re-apply on OS scheme change. Only "system" mode tracks the OS; the
     // repaint itself comes from the latest render (paintSystem above), not
@@ -1163,12 +1702,23 @@ export function useLook(
       designFor: (mode: Mode) => resolveDesign(mode === "dark"),
       sceneFor: (mode: Mode) => resolveScene(mode === "dark"),
       fontFor: (mode: Mode) => resolveFont(mode === "dark"),
-      defaultFontFor: (mode: Mode) => defFont(site, mode === "dark"),
-      defaultHeadingFontFor: (mode: Mode) => defHeading(site, mode === "dark"),
+      defaultFontFor: (mode: Mode) => defFont(rest(mode === "dark"), mode === "dark"),
+      defaultHeadingFontFor: (mode: Mode) => defHeading(rest(mode === "dark"), mode === "dark"),
+      ownFontFor: (mode: Mode) => defFont(ownOf(site), mode === "dark"),
+      ownHeadingFontFor: (mode: Mode) => defHeading(ownOf(site), mode === "dark"),
+      ownTypographyFor: (mode: Mode) => defTypography(ownOf(site), mode === "dark"),
+      ownDensityFor: (mode: Mode) => defDensity(ownOf(site), mode === "dark"),
+      ownIconsFor: () => defIcons(ownOf(site)),
       tuneFor: (mode: Mode) => resolveTune(mode === "dark"),
       sceneFxFor: (mode: Mode) => resolveSceneFx(mode === "dark"),
       headingFontFor: (mode: Mode) => resolveHeading(mode === "dark"),
       densityFor: (mode: Mode) => resolveDensity(mode === "dark"),
+      ownDensity: (mode: Mode) => (densityBefore[mode] === undefined ? densities[mode] : densityBefore[mode]),
+      densitySetInLook: (mode: Mode) => densityBefore[mode] !== undefined && (densityBefore[mode] ?? defDensity(rest(mode === "dark"), mode === "dark")) !== resolveDensity(mode === "dark"),
+      typographyFor: (mode: Mode) => resolveTypography(mode === "dark"),
+      defaultTypographyFor: (mode: Mode) => defTypography(rest(mode === "dark"), mode === "dark"),
+      iconsFor: (mode: Mode) => resolveIcons(mode === "dark"),
+      iconsFromSite: (mode: Mode) => icons[mode] === null && !wearsWhole({ designs, scenes, tunes, statuses, wallpapers }, mode === "dark"),
       statusFor: (mode: Mode) => resolveStatus(mode === "dark"),
       wallpaperFor: (mode: Mode) => resolveWallpaper(mode === "dark"),
       visitorTheming: policy,
@@ -1180,6 +1730,8 @@ export function useLook(
       },
       reduceMotion,
       motion: reduceMotion ? "off" : (resolveSceneFx(displayDark)?.motion ?? "normal"),
+      textSize,
+      setTextSize,
       hydrated,
       // Colors are stored as a pair, the other mode seeded from the site's
       // when one is set, so a mode's colors count only where they differ.
@@ -1189,13 +1741,53 @@ export function useLook(
         return (
           (colors !== null && !colorSetsEqual(colors, seedColorSet(dark))) ||
           overrideFor(accentOverride, dark) !== null ||
-          [designs, scenes, fonts, tunes, sceneFxs, headings, densities, statuses, wallpapers].some((pair) => pair[mode] !== null)
+          [designs, scenes, fonts, tunes, sceneFxs, headings, densities, typographies, icons, statuses, wallpapers].some((pair) => pair[mode] !== null)
         );
       },
+      siteUnder: (mode: Mode) => {
+        const dark = mode === "dark";
+        if ([designs, scenes, fonts, tunes, headings, densities, typographies, icons, statuses, wallpapers].some((pair) => pair[mode] !== null)) return null;
+        return { colors: seedFor(NO_ACCENT_OVERRIDES, site, dark), sceneFx: sceneFxOf({ dark: null, light: null }, site, dark) };
+      },
+      siteParts: {
+        designFor: (mode: Mode) => defDesign(site, mode === "dark"),
+        sceneFor: (mode: Mode) => defScene(site, mode === "dark"),
+        colorsFor: (mode: Mode) => seedFor(NO_ACCENT_OVERRIDES, site, mode === "dark"),
+        tuneFor: (mode: Mode) => defTune(site, mode === "dark"),
+        sceneFxFor: (mode: Mode) => defSceneFx(site, mode === "dark"),
+        fontFor: (mode: Mode) => defFont(site, mode === "dark"),
+        headingFontFor: (mode: Mode) => defHeading(site, mode === "dark"),
+        typographyFor: (mode: Mode) => defTypography(site, mode === "dark"),
+        iconsFor: () => defIcons(site),
+        iconsFromSite: () => true,
+        statusFor: (mode: Mode) => defStatus(site, mode === "dark"),
+        wallpaperFor: (mode: Mode) => defWallpaper(site, mode === "dark"),
+        densityFor: (mode: Mode) => defDensity(site, mode === "dark"),
+        densitySet: (mode: Mode) => (mode === "dark" ? site.density : site.densityLight ?? site.density) !== undefined,
+        ownFontFor: (mode: Mode) => defFont(ownOf(site), mode === "dark"),
+        ownHeadingFontFor: (mode: Mode) => defHeading(ownOf(site), mode === "dark"),
+        ownTypographyFor: (mode: Mode) => defTypography(ownOf(site), mode === "dark"),
+        ownIconsFor: () => defIcons(ownOf(site)),
+      },
+      arrived,
+      wearsWhole: (mode: Mode) => wearsWhole({ designs, scenes, tunes, statuses, wallpapers }, mode === "dark"),
+      under,
+      along,
+      setAlong,
+      colorPartsFor: (mode: Mode) => ({
+        colors: activeLook?.[mode] ?? null,
+        accent: accentOverride[mode],
+        name: lookNames[mode],
+        sceneFx: sceneFxs[mode],
+        status: statuses[mode],
+      }),
+      sceneFxAs: (choice: SceneFxChoice | null, mode: Mode) => sceneFxOf({ dark: choice, light: choice }, site, mode === "dark"),
       surfaceIsLight,
+      iconsToned: ["mono", "accent"].includes(resolveIcons(displayDark)?.color ?? ""),
       customThemes,
       activeLook,
       lookNames,
+      putOn,
       activeColors,
       accentOverride,
       activeAccent: resolveAccent(
@@ -1213,21 +1805,27 @@ export function useLook(
       setReduceMotion,
       setHeadingFont,
       setDensity,
+      setLookDensity,
+      setTypography,
+      setIconPart,
+      iconsChosen: (mode: Mode) => icons[mode],
+      setIcons,
       setStatusColors,
       setWallpaper,
       applyPack,
       applyThemeColors,
+      wearColorParts,
       setBaseColors,
       setAccentOverride,
       saveNamedTheme,
       applyNamedTheme,
-      captureTheme,
       adoptTheme,
       renameNamedTheme,
       deleteNamedTheme,
       importNamedThemes,
       clearCustomTheme,
       resetTheme,
+      clearMode,
     };
   }, [
     defaultAccent,
@@ -1237,12 +1835,17 @@ export function useLook(
     displayTheme,
     resolveDesign,
     resolveScene,
+    rest,
     resolveFont,
     resolveTune,
     resolveSceneFx,
     reduceMotion,
+    textSize,
+    setTextSize,
     resolveHeading,
     resolveDensity,
+    resolveTypography,
+    resolveIcons,
     resolveStatus,
     resolveWallpaper,
     policy,
@@ -1254,6 +1857,9 @@ export function useLook(
     sceneFxs,
     headings,
     densities,
+    densityBefore,
+    typographies,
+    icons,
     statuses,
     wallpapers,
     seedColorSet,
@@ -1261,7 +1867,12 @@ export function useLook(
     customThemes,
     activeLook,
     lookNames,
+    putOn,
     accentOverride,
+    under,
+    along,
+    arrived,
+    setAlong,
     setTheme,
     setPreviewMode,
     setDesign,
@@ -1272,22 +1883,27 @@ export function useLook(
     setReduceMotion,
     setHeadingFont,
     setDensity,
+    setLookDensity,
+    setTypography,
+    setIconPart,
+    setIcons,
     setStatusColors,
     setWallpaper,
     applyPack,
     applyThemeColors,
+    wearColorParts,
     setBaseColors,
     setAccentOverride,
     saveNamedTheme,
     applyNamedTheme,
-    captureTheme,
     adoptTheme,
     renameNamedTheme,
     deleteNamedTheme,
     importNamedThemes,
     clearCustomTheme,
     resetTheme,
+    clearMode,
   ]);
 
-  return { look, resetLook, followSchedule, setFollowSchedule };
+  return { look, resetLook, followSchedule, setFollowSchedule, reread };
 }

@@ -6,10 +6,8 @@ import { MOON_PHASES } from "@/lib/moon";
 import { unitSymbol, weatherCodeLabel, weatherCodeToIcon } from "@/lib/weather";
 import { SiteLink } from "@/components/SiteHref";
 import MoonGlyph from "./MoonGlyph";
-import { EntryRow, PartHeading, shownOnly, sunTimes, useCalendar, useDegrees } from "./parts";
-
-// How many of today's entries the header lists before it counts the rest.
-export const TODAY_LISTED = 4;
+import SunGlyph from "./SunGlyph";
+import { EntryRow, PartHeading, shownOnly, useCalendar, useDegrees, useHeaderEntries, useSunTimes } from "./parts";
 
 // The page's header for today (#839): the date set large, what's on, and
 // the sky over the site's place: the weather, the sun's rising and setting,
@@ -19,7 +17,7 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
   const degrees = useDegrees();
   const headingId = useId();
   const entries = byDay.get(today) ?? [];
-  const listed = entries.slice(0, TODAY_LISTED);
+  const listed = useHeaderEntries();
   const more = entries.length - listed.length;
 
   // With nothing on today, the next day something is, and the first of it.
@@ -30,7 +28,7 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
   // today's list without it isn't the whole of today.
   const missing = missingWords(data.sources);
   const sun = data.sun[today];
-  const times = sunTimes(data, today);
+  const times = useSunTimes()(today);
   const moon = data.moon[today];
   const weather = data.weather;
   const todayWeather = weather?.days[today];
@@ -39,7 +37,10 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
   const nextMoonDay = new Intl.DateTimeFormat("en-US", { timeZone: data.placeZone, weekday: "long", month: "long", day: "numeric" }).format(new Date(nextMoon.at));
 
   return (
-    <section aria-labelledby={headingId} className="grid gap-4 lg:grid-cols-3">
+    // One column that keeps the page's width: left to itself it grew to its
+    // longest line, the place's name, and took both cards past a phone's
+    // edge instead of cutting the name short.
+    <section aria-labelledby={headingId} className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="glass-card relative overflow-hidden p-6 lg:col-span-2">
         {/* A wash of the theme's accent behind the date, as the weather
             page's hero has behind the temperature. */}
@@ -54,14 +55,17 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
               and the year under them. */}
           <h2 id={headingId} className="shrink-0" aria-label={formatDay(today, { weekday: "long", month: "long", day: "numeric", year: "numeric" })} suppressHydrationWarning>
             <time dateTime={today} className="flex flex-col" suppressHydrationWarning>
-              <span className="text-lg font-medium text-ink-70" suppressHydrationWarning>
+              <span className="type-heading text-lg font-medium text-ink-70" suppressHydrationWarning>
                 {formatDay(today, { weekday: "long" })}
               </span>
-              <span className="flex items-baseline gap-3">
-                <span className="text-2xl leading-tight font-semibold" suppressHydrationWarning>
+              {/* The numeral goes under its month where they don't fit
+                  side by side: a 320px phone with large text or a wide
+                  font, where it ran past the card (#824, #1267). */}
+              <span className="flex flex-wrap items-baseline gap-x-3">
+                <span className="type-heading text-2xl leading-tight font-semibold" suppressHydrationWarning>
                   {formatDay(today, { month: "long" })}
                 </span>
-                <span className="text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl" suppressHydrationWarning>
+                <span className="type-heading text-7xl leading-none font-bold tracking-tight tabular-nums sm:text-8xl" suppressHydrationWarning>
                   {Number(today.slice(8))}
                 </span>
               </span>
@@ -73,7 +77,7 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
 
           <div className="min-w-0 flex-1 md:border-l md:border-fg/10 md:pl-8">
             <PartHeading>On today</PartHeading>
-            {missing && <p className="mt-2 text-sm text-ink-70">{missing}</p>}
+            {missing && <p role="status" className="mt-2 text-sm text-ink-70">{missing}</p>}
             {entries.length > 0 ? (
               <>
                 <ul className="-mx-2 mt-2 flex flex-col">
@@ -87,7 +91,7 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
                   <button
                     type="button"
                     onClick={onSeeToday}
-                    className="mt-1 flex min-h-11 items-center rounded-lg px-2 text-sm text-ink-60 underline underline-offset-2 hover:text-ink-90 md:min-h-0 md:py-1"
+                    className="mt-1 -ml-2 flex min-h-11 items-center rounded-lg px-2 text-sm text-ink-60 underline underline-offset-2 hover:text-ink-90 md:min-h-0 md:py-1"
                   >
                     {more === 1 ? "And 1 more today" : `And ${more} more today`}
                   </button>
@@ -136,16 +140,24 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
           <SunGlyph />
           <div className="min-w-0 flex-1 text-sm">
             {times ? (
-              <p className="tabular-nums">
-                <span className="text-ink-55">Sunrise</span> <span className="font-medium">{times.rise}</span>
-                <span className="mx-2 text-ink-40" aria-hidden>
-                  /
+              // Each keeps its line: a narrow card wrapped "PM" by itself.
+              // The times are numbers, in the theme's font for them, as
+              // they are in the day's panel (#824); their names are words.
+              <p className="flex flex-wrap gap-x-4 even-figures">
+                <span className="whitespace-nowrap">
+                  <span className="text-ink-55">Sunrise</span> <span className="font-medium tabular-nums">{times.rise}</span>
+                </span>{" "}
+                <span className="whitespace-nowrap">
+                  <span className="text-ink-55">Sunset</span> <span className="font-medium tabular-nums">{times.set}</span>
                 </span>
-                <span className="text-ink-55">Sunset</span> <span className="font-medium">{times.set}</span>
               </p>
             ) : null}
             {sun && <p className="text-ink-60">{typeof sun === "string" ? dayLength(sun) : `${dayLength(sun)} of daylight`}</p>}
-            {data.place && <p className="truncate text-xs text-ink-55">{data.place}</p>}
+            {(data.place || times?.zone) && (
+              <p className="truncate text-xs text-ink-55" suppressHydrationWarning>
+                {[data.place === times?.zone ? "" : data.place, times?.zone && `${times.zone} time`].filter(Boolean).join(", ")}
+              </p>
+            )}
           </div>
         </div>
 
@@ -165,15 +177,5 @@ export default function TodayHeader({ onSeeToday }: { onSeeToday: () => void }) 
         )}
       </div>
     </section>
-  );
-}
-
-// The sun over a horizon, drawn in the theme's accent.
-function SunGlyph() {
-  return (
-    <svg viewBox="0 0 36 36" width="36" height="36" className="shrink-0" aria-hidden fill="none" stroke="var(--scene-from)" strokeWidth="2" strokeLinecap="round">
-      <path d="M9 25a9 9 0 0 1 18 0" />
-      <path d="M3 25h30M18 6v4M6.5 11.5l2.8 2.8M29.5 11.5l-2.8 2.8M9 30h18" />
-    </svg>
   );
 }

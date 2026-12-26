@@ -23,7 +23,8 @@ vi.mock("./StatusProvider", () => ({
   useStatuses: () => statuses.map,
   useActiveIncidents: () => statuses.incidents,
   // Answered a moment ago, unless a test says otherwise.
-  useStatusHealth: () => ({ ...statuses.health, at: statuses.health.at ?? Date.now() }),
+  // With statuses there's been an answer; with none, only where a test says.
+  useStatusHealth: () => ({ ...statuses.health, at: statuses.health.at ?? (statuses.map.size > 0 ? Date.now() : null) }),
 }));
 vi.mock("./usePolling", () => ({ usePolling: () => {} }));
 vi.mock("./Icon", () => ({ default: () => null }));
@@ -82,6 +83,8 @@ describe("Ambient", () => {
     render(<Ambient data={data()} apps={APPS} />);
     expect(screen.getByText("10:00")).toBeTruthy();
     expect(screen.getByText("AM")).toBeTruthy();
+    // Part of the time: in the font for numbers with it (#824).
+    expect(screen.getByText("AM").className).toMatch(/(^|\s)numbers(\s|$)/);
     expect(screen.getByText("Saturday, December 5")).toBeTruthy();
   });
 
@@ -183,7 +186,7 @@ describe("Ambient", () => {
       cleanup();
       statuses.health = { at: null, failing: true };
       render(<Ambient data={data()} apps={APPS} />);
-      expect(words()).toBe("Can't check the apps right now");
+      expect(words()).toBe("Can’t check the apps right now");
       cleanup();
       // Known, and last answered three minutes ago: what it shows is
       // said with when it was checked, in place of since when.
@@ -197,6 +200,18 @@ describe("Ambient", () => {
     } finally {
       statuses.health = { at: null, failing: false };
     }
+  });
+
+  // The review of #1227: a ring about a push app that hasn't pinged, which
+  // /api/status answers nothing for, said it was checking for good.
+  it("says the apps it's about are waiting for their first check", () => {
+    statuses.map = new Map([["plex", up]]);
+    render(<Ambient data={data({ statusApps: ["nas"] })} apps={APPS} />);
+    expect(screen.getByText("Waiting for its first check")).toBeTruthy();
+    expect(document.querySelector("[data-ambient-ring]")!.getAttribute("data-ambient-ring")).toBe("waiting");
+    cleanup();
+    render(<Ambient data={data({ statusApps: ["plex"] })} apps={APPS} />);
+    expect(screen.getByText("of 1 up")).toBeTruthy();
   });
 
   // #767: an incident in force is the ring's headline while nothing is down.
@@ -695,7 +710,7 @@ describe("Ambient: the rest of the board (#847)", () => {
       items: [
         { name: "Sonarr", value: "6", unit: "upcoming", detail: "6 upcoming" },
         { name: "Power", value: "412", unit: "W", detail: "Now" },
-        { name: "Sonarr 4K", value: "!", unit: "offline", detail: "Can’t reach", tone: "critical" as const },
+        { name: "Sonarr 4K", value: "!", unit: "out of reach", detail: "CtrlCenter can’t reach it", tone: "critical" as const },
       ],
     };
     render(<Ambient data={bare({ panels: [numbers] })} apps={APPS} />);
@@ -705,7 +720,7 @@ describe("Ambient: the rest of the board (#847)", () => {
     const rows = within(panel).getAllByRole("listitem");
     // The name first for a screen reader, then its number, a space before
     // its unit (#883: it heard "6upcoming").
-    expect(rows.map((li) => li.textContent)).toEqual(["Sonarr6 upcoming6 upcoming", "PowerNow412 W", "Sonarr 4KCan’t reach! offline"]);
+    expect(rows.map((li) => li.textContent)).toEqual(["Sonarr6 upcoming6 upcoming", "PowerNow412 W", "Sonarr 4KCtrlCenter can’t reach it! out of reach"]);
     expect(within(rows[2]).getByText("!").parentElement!.className).toMatch(/text-status-down/);
     // Nothing of either is cut for the other (#892: "20 this …"): on a
     // wall the name stands under its number, every one the same (#905: a

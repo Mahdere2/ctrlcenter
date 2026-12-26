@@ -6,10 +6,14 @@ const calls: string[] = [];
 let settings: {
   statusChecks: boolean;
   statusInterval?: number;
+  siteUrl?: string;
   alerts: object;
   statusAnnouncements: object[];
 };
-let apps: { id: string; interval?: number; monitor?: boolean; url?: string }[];
+let apps: { id: string; interval?: number; monitor?: boolean; url?: string; checkType?: string }[];
+// How each app last read, as the history says, and what its check answers.
+let reads: Record<string, boolean> = {};
+let pending: Set<string> = new Set();
 
 // The open outages the history reports, by app.
 let outageStarts: [string, number][] = [];
@@ -25,8 +29,14 @@ vi.mock("./status-check", () => ({
     calls.push(`check:${app.id}`);
     if (app.id === "boom") throw new Error("socket hang up");
     if (app.id === "slow") await new Promise<void>((r) => (releaseSlow = r));
+    if (pending.has(app.id)) return { up: false, status: null, ms: 0, pending: true };
     return { up: true, status: 200, ms: 5 };
   }),
+}));
+// Its apps have no address, which a real one always does.
+vi.mock("./status", async (original) => ({
+  ...(await original<typeof import("./status")>()),
+  checkQuestion: (app: { id: string }) => app.id,
 }));
 vi.mock("./status-history", () => ({
   loadHistory: vi.fn(async () => {}),
@@ -35,12 +45,15 @@ vi.mock("./status-history", () => ({
     calls.push("prior");
     return new Map();
   }),
+  noteChecks: vi.fn(),
+  lastRead: vi.fn((id: string) => (id in reads ? { up: reads[id] } : null)),
   recordResults: vi.fn(() => calls.push("record")),
   pruneHistory: vi.fn((ids: string[]) => calls.push(`prune:${ids.join(",")}`)),
   flush: vi.fn(async () => calls.push("flush")),
 }));
 vi.mock("./alerts", () => ({
   processAlerts: vi.fn(async () => calls.push("alerts")),
+  forgetUnchecked: vi.fn(async () => {}),
 }));
 const warn = vi.fn();
 vi.mock("./log", () => ({
@@ -56,6 +69,8 @@ beforeEach(async () => {
   vi.setSystemTime(new Date("2026-10-09T12:00:00Z"));
   calls.length = 0;
   outageStarts = [];
+  reads = {};
+  pending = new Set();
   warn.mockClear();
   settings = { statusChecks: true, statusInterval: 5, alerts: {}, statusAnnouncements: [] };
   apps = [{ id: "a" }, { id: "b" }];
@@ -109,6 +124,16 @@ describe("status poller tick", () => {
     expect(calls).toContain("prune:a,b");
   });
 
+  // With none left to check, the round ends before the alerts' own look.
+  it("says which apps are checked, none with status checks off, so what a channel missed about another goes (#875)", async () => {
+    const { forgetUnchecked } = await import("./alerts");
+    await tick();
+    expect(vi.mocked(forgetUnchecked).mock.lastCall?.[0]).toEqual(new Set(["a", "b"]));
+    settings.statusChecks = false;
+    await tick();
+    expect(vi.mocked(forgetUnchecked).mock.lastCall?.[0]).toEqual(new Set());
+  });
+
   it("records apps under maintenance as such and keeps them out of alerting (#293)", async () => {
     const { recordResults } = await import("./status-history");
     const { processAlerts } = await import("./alerts");
@@ -119,6 +144,59 @@ describe("status poller tick", () => {
     expect(vi.mocked(recordResults).mock.lastCall?.[2]).toEqual(new Set(["b"]));
     const alerted = vi.mocked(processAlerts).mock.lastCall?.[0] as { id: string }[];
     expect(alerted.map((r) => r.id)).toEqual(["a"]);
+  });
+
+  // #766: no reading, so nothing recorded or alerted on.
+  it("leaves out a push check waiting for its first ping, and checks it again next tick", async () => {
+    const { recordResults } = await import("./status-history");
+    apps = [{ id: "a" }, { id: "job", checkType: "push", interval: 1440 }];
+    pending.add("job");
+    await tick();
+    const recorded = () => (vi.mocked(recordResults).mock.lastCall?.[0] as { id: string }[]).map((r) => r.id);
+    expect(recorded()).toEqual(["a"]);
+    calls.length = 0;
+    vi.advanceTimersByTime(60_000);
+    pending.clear();
+    await tick();
+    expect(calls.filter((c) => c.startsWith("check:"))).toEqual(["check:job"]);
+    expect(recorded()).toEqual(["job"]);
+  });
+
+  // #775: a call that said the job failed was only seen when the check was
+  // next due, up to an hour on, and lost if the server restarted meanwhile.
+  it("checks a push check at the next tick when its job calls to say it failed, or it's back", async () => {
+    const { recordPush, resetPushState } = await import("./push");
+    resetPushState();
+    apps = [{ id: "job", checkType: "push", interval: 1440 }];
+    reads = { job: true };
+    const checked = async () => {
+      calls.length = 0;
+      vi.advanceTimersByTime(60_000);
+      await tick();
+      return calls.includes("check:job");
+    };
+    await tick();
+    expect(await checked()).toBe(false);
+    // Up, and it calls as it should: no news.
+    recordPush("job");
+    expect(await checked()).toBe(false);
+    recordPush("job", Date.now(), true);
+    expect(await checked()).toBe(true);
+    reads = { job: false };
+    expect(await checked()).toBe(false);
+    recordPush("job", Date.now(), true);
+    expect(await checked()).toBe(false);
+    recordPush("job");
+    expect(await checked()).toBe(true);
+    resetPushState();
+  });
+
+  // #775: an app with no URL links to its page here.
+  it("hands the alerts the site's own address", async () => {
+    const { processAlerts } = await import("./alerts");
+    settings.siteUrl = "https://home.test";
+    await tick();
+    expect(vi.mocked(processAlerts).mock.lastCall?.[4]).toMatchObject({ url: "https://home.test" });
   });
 
   // #566: read before the round is recorded, which closes the outage.
@@ -193,14 +271,12 @@ describe("status poller tick", () => {
     expect(calls.filter((c) => c.startsWith("check:"))).toEqual(["check:b"]);
   });
 
-  it("passes each app's interval to the prior-state read", async () => {
+  it("reads how each app stood by the failed checks an alert takes", async () => {
     const { priorDownStreaks } = await import("./status-history");
+    settings.alerts = { confirmations: 3 };
     apps = [{ id: "a" }, { id: "b", interval: 1 }];
     await tick();
-    expect(vi.mocked(priorDownStreaks).mock.lastCall?.[0]).toEqual([
-      { id: "a", intervalMs: 5 * 60_000 },
-      { id: "b", intervalMs: 60_000 },
-    ]);
+    expect(vi.mocked(priorDownStreaks).mock.lastCall).toEqual([["a", "b"], 3]);
   });
 
   it("runs one round at a time: a tick during a slow round is skipped (#391)", async () => {

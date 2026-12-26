@@ -9,15 +9,20 @@ import {
   newBoardId,
   integrationSchema,
 } from "@/lib/schema";
-import { packByRef, packDesign, packKey, packLightAccents, packScene, type ThemePack } from "@/lib/theme";
+import { packByRef, type ThemePack } from "@/lib/theme";
+import { followGallery, galleryPacks, withDefaultTheme, withLightTheme, withLookBefore, withLookNow } from "@/lib/site-theme";
+import { OWN_TYPE_KEYS, editedOwnType, recordOwnType, siteOwnTypeFrom } from "@/lib/theme-schedule";
 import { newThemeId } from "@/lib/prefs";
 import { instanceLabels } from "@/lib/widgets/labels";
 import { useConfirm } from "../Confirm";
 import { useAutosave, type SaveOptions, type SaveState } from "../useAutosave";
 import { settingsPatch } from "../settingsPatch";
-import { saveBoards, saveIntegrations, saveSettingsPatch } from "../settingsApi";
+import { deleteBoardAndCards, saveBoards, saveIntegrations, saveSettingsPatch } from "../settingsApi";
+import { alsoTheirCards, onlyOn } from "../boards/boardView";
 import { diffList } from "@/lib/list-patch";
+import { withoutWidgets } from "@/lib/layout";
 import { remapWidgetGroups } from "@/lib/groups";
+import type { GalleryChange } from "../useAdminData";
 import type { GroupMerges } from "../useGroups";
 import type { ServiceId } from "@/lib/services/ids";
 import { reorder } from "../useReorder";
@@ -29,6 +34,9 @@ import { useKeyedRows } from "./useKeyedRows";
 
 type Row = Board["layout"]["sections"][number];
 
+// The settings the site's look is made of, and its bar's.
+const LOOK_KEYS = ["theme", "themeSchedule", "timezone", "weather", "siteBar", "search"] as const satisfies readonly (keyof Settings)[];
+
 export function useSettingsDraft(
   initialSettings: Settings,
   initialWidgets: WidgetInstance[],
@@ -36,7 +44,9 @@ export function useSettingsDraft(
   initialIntegrations: Integration[],
   themePacks: ThemePack[],
   // The group merges made since this draft was seeded (#398).
-  groupMerges: GroupMerges = { seq: 0, map: {} }
+  groupMerges: GroupMerges = { seq: 0, map: {} },
+  // Given the settings once a change to what the site looks like is stored.
+  onLook?: (stored: Settings) => void
 ) {
   const [settings, setSettings] = useState<Settings>(initialSettings);
   // The widget instances (#297), as stored. Nothing here saves them: a
@@ -56,11 +66,17 @@ export function useSettingsDraft(
   // starts as the initial state; useAutosave serializes saves, and a failed
   // save leaves it unchanged so its keys go out again with the next one.
   const saved = useRef<Settings>(settings);
+  const lookRef = useRef(onLook);
+  useEffect(() => {
+    lookRef.current = onLook;
+  });
+  const looked = () => lookRef.current?.(saved.current);
   const save = useCallback(async (next: Settings, opts?: SaveOptions) => {
     const patch = settingsPatch(saved.current, next);
     if (Object.keys(patch).length === 0) return;
     await saveSettingsPatch(patch as SettingsInput, { keepalive: opts?.keepalive });
     saved.current = next;
+    if (LOOK_KEYS.some((k) => k in patch)) looked();
   }, []);
   const settingsSave = useAutosave(settings, save);
   // A group merge, on any admin page, moved the widgets' filters on
@@ -80,6 +96,9 @@ export function useSettingsDraft(
   // change goes out again with the next one.
   const [boards, setBoards] = useState<Board[]>(initialBoards);
   const savedBoards = useRef<Board[]>(initialBoards);
+  // What a save that failed held: stored all the same, when only its answer
+  // was lost.
+  const unsureBoards = useRef<Board[]>([]);
   // Which boards exist on the server yet: a new board's page 404s until its
   // first save lands, so its Arrange link waits for this.
   const [savedBoardIds, setSavedBoardIds] = useState<ReadonlySet<string>>(
@@ -87,8 +106,9 @@ export function useSettingsDraft(
   );
   const boardsSave = useAutosave(boards, async (next, opts) => {
     // Each board as the API takes it, its layout only when this form changed
-    // it; the diff then keeps the boards this form didn't touch out of the
-    // save (#396).
+    // it, with the one it was changed from, so a change made on the board
+    // itself since isn't undone (#1314); the diff then keeps the boards this
+    // form didn't touch out of the save (#396).
     const item = (b: Board, withLayout: boolean) => ({
       id: b.id,
       name: b.name,
@@ -99,15 +119,25 @@ export function useSettingsDraft(
       theme: b.theme ?? "",
       kiosk: b.kiosk ?? "layout",
       audience: b.audience ?? null,
-      ...(withLayout ? { layout: { sections: b.layout.sections } } : {}),
+      ...(withLayout ? { layout: { sections: b.layout.sections, was: had(b.id) } } : {}),
     });
     const before = new Map(savedBoards.current.map((b) => [b.id, b]));
+    const had = (id: string) => {
+      const layouts = [before.get(id), unsureBoards.current.find((b) => b.id === id)].flatMap((b) => b?.layout ?? []);
+      return before.has(id) ? layouts : undefined;
+    };
     const patch = diffList(
       savedBoards.current.map((b) => item(b, false)),
       next.map((b) => item(b, JSON.stringify(before.get(b.id)?.layout) !== JSON.stringify(b.layout)))
     );
     if (!patch) return;
-    await saveBoards(patch, { keepalive: opts?.keepalive });
+    try {
+      await saveBoards(patch, { keepalive: opts?.keepalive });
+    } catch (e) {
+      unsureBoards.current = next;
+      throw e;
+    }
+    unsureBoards.current = [];
     savedBoards.current = next;
     setSavedBoardIds(new Set(next.map((b) => b.id)));
   });
@@ -136,20 +166,45 @@ export function useSettingsDraft(
   // Store a change to the settings at once, from an in-place editor (#589):
   // an alert channel, an announcement. The editor waits on it and shows its
   // own state. What was stored is then taken into the draft and the copy the
-  // autosave is diffed against alike, so nothing is sent twice. `change` is
-  // applied to whatever each holds by then, so it must only touch its own
-  // item.
-  const storeSettings = async (change: (s: Settings) => Settings, opts?: SaveOptions) => {
-    const patch = settingsPatch(saved.current, change(saved.current));
-    if (Object.keys(patch).length > 0) await saveSettingsPatch(patch as SettingsInput, { keepalive: opts?.keepalive });
+  // autosave is diffed against alike, so nothing is sent twice, and into a
+  // save that's waiting, so it isn't undone (#1336). `change` is applied to
+  // whatever each holds by then, so it must only touch its own item.
+  // Its turn comes after an autosave already on its way: sent beside one, it
+  // could land first, and the older settings over it.
+  const adoptSettings = (change: (s: Settings) => Settings) => {
     saved.current = change(saved.current);
+    settingsSave.rebase(change);
     setSettings(change);
   };
+  // As the page goes away there's no turn to wait for.
+  const inLine = <R,>(task: () => Promise<R>, opts?: SaveOptions): Promise<R> => (opts?.keepalive ? task() : settingsSave.queue(task));
+  const storeSettings = (change: (s: Settings) => Settings, opts?: SaveOptions) =>
+    inLine(async () => {
+      const patch = settingsPatch(saved.current, change(saved.current));
+      if (Object.keys(patch).length > 0) await saveSettingsPatch(patch as SettingsInput, { keepalive: opts?.keepalive });
+      adoptSettings(change);
+    }, opts);
   const confirm = useConfirm();
 
   const theme = settings.theme;
+  // The themes the site names, for its type: the default, and light mode's
+  // own where it has one.
+  const named = (t: Settings["theme"]) =>
+    [t.preset ? packByRef(themePacks, t.preset) : undefined, t.presetLight ? packByRef(themePacks, t.presetLight) : undefined] as const;
+  // An edit on Site look. One to a font or a type setting changes that one
+  // setting in both: what the site wears and its own (`ownType`, #1289),
+  // which is what a theme without the setting is worn in, and what comes
+  // back when the theme that brought the rest stops being the default.
+  // Without that, Text size set to Standard under a theme with a number
+  // font made the whole of its type settings the site's, for good.
   const updateTheme = (patch: Partial<Settings["theme"]>) =>
-    setSettings((s) => ({ ...s, theme: { ...s.theme, ...patch } }));
+    setSettings((s) => {
+      const next = { ...s.theme, ...patch };
+      if (!OWN_TYPE_KEYS.some((k) => k in patch)) return { ...s, theme: next };
+      const [dark, light] = named(s.theme);
+      const own = editedOwnType(siteOwnTypeFrom(s.theme, dark, light), s.theme, next);
+      return { ...s, theme: recordOwnType(next, own, dark, light) };
+    });
 
   const alerts = settings.alerts;
   const updateAlerts = (patch: Partial<Settings["alerts"]>) =>
@@ -172,8 +227,9 @@ export function useSettingsDraft(
       }),
     ]);
   // Take in a change the Integrations page already stored itself (its editor
-  // saves one integration at a time, #586): the list here and the copy the
-  // next save is diffed against move together, so it isn't sent again.
+  // saves one integration at a time, #586): the list here, the copy the next
+  // save is diffed against and a save that's waiting move together, so it
+  // isn't sent again, nor undone (#1336).
   // The Media page's feeds (#840) lose a removed integration here as the
   // server's do (keepMediaFeeds), in the draft and in the copy it's diffed
   // against alike, so a later save of the page's settings can't send its
@@ -182,11 +238,11 @@ export function useSettingsDraft(
     const there = new Set(list.map((i) => i.id));
     const prune = (s: Settings): Settings =>
       s.media.integrations.every((id) => there.has(id)) ? s : { ...s, media: { ...s.media, integrations: s.media.integrations.filter((id) => there.has(id)) } };
-    saved.current = prune(saved.current);
-    setSettings(prune);
+    adoptSettings(prune);
   };
   const adoptIntegrations = (change: (list: Integration[]) => Integration[]) => {
     savedIntegrations.current = change(savedIntegrations.current);
+    integrationsSave.rebase(change);
     setIntegrations(change);
     keepFeeds(savedIntegrations.current);
   };
@@ -229,9 +285,11 @@ export function useSettingsDraft(
   // saved from its editor, one added, one removed.
   const adoptWidgets = (change: (list: WidgetInstance[]) => WidgetInstance[]) => setWidgets(change);
   // Likewise for the boards, when the server changed their rows itself
-  // (removing a widget takes it off every board).
+  // (removing a widget takes it off every board), or made one (#827).
   const adoptBoards = (change: (list: Board[]) => Board[]) => {
     savedBoards.current = change(savedBoards.current);
+    boardsSave.rebase(change);
+    setSavedBoardIds(new Set(savedBoards.current.map((b) => b.id)));
     setBoards(change);
   };
   // Change one board's placed widgets: their order, width, and whether each
@@ -274,16 +332,33 @@ export function useSettingsDraft(
       })
     );
   const moveBoard = (from: number, to: number) => setBoards((bs) => reorder(bs, from, to));
-  const removeBoard = async (id: string, label: string) => {
-    if (boards.length <= 1) return;
+  // Answers with the cards deleted with it.
+  const removeBoard = async (id: string, label: string): Promise<string[]> => {
+    if (boards.length <= 1) return [];
+    // Its own cards can go with it (#827): a template's few, left on no
+    // board, would still count toward how many a site can have.
+    const board = boards.find((b) => b.id === id);
+    const known = new Set(widgets.map((w) => w.id));
+    const own = board ? onlyOn(board, boards).filter((w) => known.has(w)) : [];
+    let cardsToo = false;
     const ok = await confirm({
       title: `Delete the ${label} board?`,
       message: "Its arrangement goes with it. The widgets on it stay, ready to place on another board.",
       confirmLabel: "Delete board",
       danger: true,
+      ...(own.length > 0 ? { also: { label: alsoTheirCards(own.length), set: (on: boolean) => (cardsToo = on) } } : {}),
     });
-    if (!ok) return;
+    if (!ok) return [];
+    if (cardsToo) {
+      const gone = new Set(await deleteBoardAndCards(id));
+      setWidgets((ws) => ws.filter((w) => !gone.has(w.id)));
+      adoptBoards((list) =>
+        list.filter((b) => b.id !== id).map((b) => ({ ...b, layout: withoutWidgets(b.layout, gone) }))
+      );
+      return [...gone];
+    }
     setBoards((bs) => bs.filter((b) => b.id !== id));
+    return [];
   };
 
   // What the admin calls each widget instance (#297).
@@ -318,143 +393,55 @@ export function useSettingsDraft(
   const updateBang = (i: number, patch: Partial<Settings["search"]["bangs"][number]>) =>
     setBangs((list) => list.map((b, idx) => (idx === i ? { ...b, ...patch } : b)));
 
-  // Apply a theme pack as the site default: record it as the preset and copy its
-  // concrete design/scene/colors into the theme fields the layout actually reads.
-  // This seeds BOTH modes from the one pack (dark parts + the pack's own light
-  // surfaces and light accent, #725) and clears any separate light-mode
-  // override, so light follows dark unless the admin diverges it below.
-  // Packs are picked and recorded by their gallery key (#446), so renaming
-  // one keeps it selected.
+  // Put a theme on the site, as its default or as light mode's own (an empty
+  // ref: light mode as dark), by its gallery key.
   function applyDefaultTheme(ref: string) {
     const pack = packByRef(themePacks, ref);
-    if (!pack) return;
-    updateTheme({
-      preset: packKey(pack),
-      design: pack.design,
-      scene: pack.scene,
-      accentFrom: pack.dark.accentFrom,
-      accentTo: pack.dark.accentTo,
-      ...packLightAccents(pack),
-      background: pack.dark.background,
-      foreground: pack.dark.foreground,
-      presetLight: undefined,
-      // A pack's own light design/scene (#334), else light follows dark.
-      designLight: pack.designLight,
-      sceneLight: pack.sceneLight,
-      backgroundLight: pack.light.background,
-      foregroundLight: pack.light.foreground,
-      tune: pack.tune,
-      tuneLight: undefined,
-      sceneIntensity: undefined,
-      sceneMotion: undefined,
-      sceneIntensityLight: undefined,
-      sceneMotionLight: undefined,
-      // A pack's fonts when it carries them (#330); else the current ones stay,
-      // the heading font as well as the body font (#471). Light mode's own
-      // fonts are cleared, so light follows dark as the rest does.
-      font: pack.font ?? theme.font,
-      headingFont: pack.headingFont ?? theme.headingFont,
-      fontLight: undefined,
-      headingFontLight: undefined,
-      density: undefined,
-      densityLight: undefined,
-      status: pack.status,
-      statusLight: pack.statusLight,
-      wallpaper: pack.wallpaper,
-      wallpaperLight: pack.wallpaperLight,
-    });
+    if (pack) setSettings((s) => ({ ...s, theme: withDefaultTheme(s.theme, pack, themePacks) }));
   }
-
-  // The default theme was edited in the gallery (#587): the site's copy of
-  // it follows, field by field, wherever it still holds what the theme had.
-  // A field since set differently on Site look (a light-mode look of its
-  // own, another font) is left as it is. Takes the theme before and after
-  // the edit, so it doesn't depend on which gallery this render saw.
-  function followDefaultTheme(prev: ThemePack, next: ThemePack) {
-    const fromPack = (pack: ThemePack): Record<string, unknown> => ({
-      design: pack.design,
-      scene: pack.scene,
-      accentFrom: pack.dark.accentFrom,
-      accentTo: pack.dark.accentTo,
-      background: pack.dark.background,
-      foreground: pack.dark.foreground,
-      designLight: pack.designLight,
-      sceneLight: pack.sceneLight,
-      backgroundLight: pack.light.background,
-      foregroundLight: pack.light.foreground,
-      tune: pack.tune,
-      status: pack.status,
-      statusLight: pack.statusLight,
-      wallpaper: pack.wallpaper,
-      wallpaperLight: pack.wallpaperLight,
-      font: pack.font,
-      headingFont: pack.headingFont,
-    });
-    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-    setSettings((s) => {
-      if (s.theme.preset !== packKey(prev) && s.theme.preset !== prev.name) return s;
-      const was = fromPack(prev);
-      const now = fromPack(next);
-      const held = s.theme as Record<string, unknown>;
-      const patch: Record<string, unknown> = {};
-      for (const k of Object.keys(now)) {
-        // A font the theme doesn't carry leaves the site's own in place.
-        if ((k === "font" || k === "headingFont") && now[k] === undefined) continue;
-        if (same(held[k], was[k]) && !same(now[k], was[k])) patch[k] = now[k];
-      }
-      return Object.keys(patch).length > 0 ? { ...s, theme: { ...s.theme, ...patch } } : s;
-    });
-  }
-
-  // Give light mode a wholly independent look (design + scene + surfaces) from a
-  // different pack. An empty name means "same as dark" — clear the override and
-  // re-seed the light surfaces from the dark default's pack.
   function applyLightDefault(ref: string) {
-    if (!ref) {
-      const darkPack = packByRef(themePacks, theme.preset);
-      updateTheme({
-        presetLight: undefined,
-        designLight: darkPack?.designLight,
-        sceneLight: darkPack?.sceneLight,
-        // The dark theme's own light accent (#725), else light follows dark.
-        ...(darkPack ? packLightAccents(darkPack) : { accentFromLight: undefined, accentToLight: undefined }),
-        backgroundLight: darkPack?.light.background,
-        foregroundLight: darkPack?.light.foreground,
-        tuneLight: undefined,
-        sceneIntensityLight: undefined,
-        sceneMotionLight: undefined,
-        // A light pack's font goes too, or light keeps it rather than
-        // following the dark font (#471).
-        fontLight: undefined,
-        headingFontLight: undefined,
-        densityLight: undefined,
-        statusLight: darkPack?.statusLight,
-        wallpaperLight: darkPack?.wallpaperLight,
-      });
-      return;
-    }
-    const pack = packByRef(themePacks, ref);
-    if (!pack) return;
-    updateTheme({
-      presetLight: packKey(pack),
-      designLight: packDesign(pack, false),
-      sceneLight: packScene(pack, false),
-      // The light theme's own accent (#725), not the dark one's.
-      accentFromLight: pack.light.accentFrom,
-      accentToLight: pack.light.accentTo,
-      backgroundLight: pack.light.background,
-      foregroundLight: pack.light.foreground,
-      tuneLight: pack.tune,
-      sceneIntensityLight: undefined,
-      sceneMotionLight: undefined,
-      fontLight: pack.font,
-      headingFontLight: pack.headingFont,
-      densityLight: undefined,
-      statusLight: pack.statusLight ?? pack.status,
-      wallpaperLight: pack.wallpaperLight ?? pack.wallpaper,
-    });
+    const pack = ref ? packByRef(themePacks, ref) : undefined;
+    if (pack || !ref) setSettings((s) => ({ ...s, theme: withLightTheme(s.theme, pack, themePacks) }));
+  }
+  // That theme's new look, or the one from before the update (#1381).
+  function applyLookOf(which: "theme" | "light", when: "now" | "before") {
+    setSettings((s) => ({ ...s, theme: (when === "now" ? withLookNow : withLookBefore)(s.theme, themePacks, which) }));
   }
 
+  // Store a change to the gallery (#587). The server gives the site's copy of
+  // a theme it wears the same edits, in the same write (#937); once stored,
+  // they're taken in here, so no save from this page brings the old look
+  // back. In line with the settings' own saves, for the same reason.
+  function storeGallery(store: () => Promise<GalleryChange>, opts?: SaveOptions) {
+    return inLine(async () => {
+      const { before, after } = await store();
+      const [was, now] = [galleryPacks(before), galleryPacks(after)];
+      adoptSettings((s) => {
+        const theme = followGallery(s.theme, was, now);
+        return theme === s.theme ? s : { ...s, theme };
+      });
+      looked();
+    }, opts);
+  }
+
+  // A theme is leaving the gallery. Where the site names it, as its default
+  // or for light mode, the site keeps the look it took from it, and what's
+  // its own of the fonts and type settings is recorded while the theme can
+  // still say (#1289): afterwards there's nothing to compare with, and the
+  // theme's fonts would count as the site's own for good. Stored at once,
+  // and waited for, so the theme is deleted only after it: a record beside
+  // a theme that's still there does no harm, and a theme gone without one
+  // can't be put right.
+  function forgetTheme(gone: ThemePack) {
+    return storeSettings((s) => {
+      const is = (ref: string | undefined) => !!ref && !!packByRef([gone], ref);
+      if (!is(s.theme.preset) && !is(s.theme.presetLight)) return s;
+      const [dark, light] = named(s.theme);
+      const own = siteOwnTypeFrom(s.theme, is(s.theme.preset) ? gone : dark, is(s.theme.presetLight) ? gone : light);
+      const next = recordOwnType(s.theme, own, is(s.theme.preset) ? undefined : dark, is(s.theme.presetLight) ? undefined : light);
+      return JSON.stringify(next.ownType) === JSON.stringify(s.theme.ownType) ? s : { ...s, theme: next };
+    });
+  }
 
   return {
     settings,
@@ -498,8 +485,10 @@ export function useSettingsDraft(
     bangRows,
     updateBang,
     applyDefaultTheme,
-    followDefaultTheme,
+    storeGallery,
+    forgetTheme,
     applyLightDefault,
+    applyLookOf,
   };
 }
 

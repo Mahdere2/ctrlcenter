@@ -49,6 +49,18 @@ export async function currentStatuses(
   const checkedAt = new Map<string, number>();
   const missing: AppItem[] = [];
   for (const app of apps) {
+    // A push check is worked out from the pings that have come, with nothing
+    // to ask, so it's read as it stands: a ping just in read "Ping overdue"
+    // until the next round, and a missed run "Up" (#1192).
+    // One waiting for its first ping (#766) has no reading to give.
+    if (app.checkType === "push") {
+      const r = await checkApp(app, { intervalMinutes: globalMinutes });
+      if (!r.pending) {
+        byId.set(app.id, { id: app.id, ...r });
+        checkedAt.set(app.id, now);
+      }
+      continue;
+    }
     const c = latestCheck(app.id);
     const current =
       c &&
@@ -84,7 +96,6 @@ export async function currentStatuses(
             }),
           ]);
     clearTimeout(timer);
-    // A push app waiting for its first ping (#766) has no reading to give.
     for (const r of probe?.results ?? []) if (!r.pending) byId.set(r.id, r);
     if (probe) probedAt = probe.at;
   }

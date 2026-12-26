@@ -18,6 +18,7 @@ import {
   runProbe,
   type ProbeResult,
 } from "./http";
+import { PORTAINER_CONTAINER_CAP } from "./ids";
 import { streamCapped } from "../fetch-body";
 import { log, hostOf, errorReason } from "../log";
 import { COULDNT_CONNECT, TIMED_OUT } from "../service-errors";
@@ -232,6 +233,8 @@ export type PortainerContainer = {
   state: string;
   // Human status line ("Up 2 hours", "Exited (0) 5 minutes ago").
   status: string;
+  // How it's doing, as the alert reads it.
+  health: ContainerHealth;
 };
 
 // The shape a container id from the browser must have before it goes into a
@@ -242,9 +245,6 @@ export type PortainerContainer = {
 // log tail into a GET proxy for the rest of the Docker API.
 export const CONTAINER_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{64})$/;
 
-// The drill-down lists a whole environment, so cap it — a big host can run
-// hundreds of containers, and the card is a control surface, not an inventory.
-export const PORTAINER_CONTAINER_CAP = 100;
 
 // How much log tail to pull and how much to keep. `tail` bounds the line
 // count at the source, not the bytes: a container writing enormous lines can
@@ -270,16 +270,25 @@ type RawContainer = {
   Status?: string;
 };
 
-// Exported for the unit tests: fold Docker's container list into the card rows.
+// Exported for the unit tests: fold Docker's container list into the card
+// rows, by name.
 export function mapContainers(raw: unknown): PortainerContainer[] {
   const list = Array.isArray(raw) ? (raw as RawContainer[]) : [];
-  return list.slice(0, PORTAINER_CONTAINER_CAP).map((c) => ({
-    id: typeof c.Id === "string" ? c.Id : "",
-    // Docker names come as ["/my-container"]; drop the leading slash.
-    name: (c.Names?.[0] ?? "").replace(/^\//, "").trim() || "(unnamed)",
-    state: typeof c.State === "string" ? c.State : "",
-    status: typeof c.Status === "string" ? c.Status : "",
-  }));
+  return list
+    .map((c) => {
+      const state = typeof c.State === "string" ? c.State : "";
+      const status = typeof c.Status === "string" ? c.Status : "";
+      return {
+        id: typeof c.Id === "string" ? c.Id : "",
+        // Docker names come as ["/my-container"]; drop the leading slash.
+        name: (c.Names?.[0] ?? "").replace(/^\//, "").trim() || "(unnamed)",
+        state,
+        status,
+        health: containerHealth(state, status).health,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, PORTAINER_CONTAINER_CAP);
 }
 
 // One environment's containers, via Portainer's Docker API proxy.

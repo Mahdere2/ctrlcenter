@@ -1,7 +1,7 @@
 import { alertChannelSchema, type AlertChannel, type QuietHours, type QuietKind } from "@/lib/schema";
 import { channelKind, missingFields } from "@/lib/alert-channels";
 import { quietWindowLabel } from "@/lib/quiet-hours";
-import { formatInZone, normalizeIntlSpaces, withZone } from "@/lib/datetime";
+import { formatInZone, normalizeIntlSpaces, timeOpts, withZone, type TimeFormat } from "@/lib/datetime";
 import type { ChannelLog, DeliveryEntry, DeliveryOutcome } from "@/lib/delivery-log";
 
 // An alert channel as the Alerts page lists it (#589). Plain functions over
@@ -57,33 +57,33 @@ const heldLine = (q: QuietHours): string =>
 // Its quiet hours (#541), in a few words: the window, what it holds, what
 // becomes of that, and that outages come through when they aren't held. "Off" while there are none, or none that hold
 // anything.
-export function quietLine(ch: AlertChannel): string {
+export function quietLine(ch: AlertChannel, format: TimeFormat = "12h"): string {
   const q = ch.quiet;
   if (!hasQuiet(q)) return "Off";
   // Outages still coming through is said, as the row's line does it, so
   // the window doesn't read as quiet altogether (#973).
   const through = q.hold.includes("outages") ? "" : "; outages still come through";
-  return `${quietWindowLabel(q)} for ${heldLine(q)}, ${q.drop ? "then nothing" : "then a summary"}${through}`;
+  return `${quietWindowLabel(q, format)} for ${heldLine(q)}, ${q.drop ? "then nothing" : "then a summary"}${through}`;
 }
 
 // The row's part (#729): "warnings and inbound webhooks wait 11:00 PM–7:00
 // AM", so it doesn't read as if nothing comes through.
-function quietRowLine(q: QuietHours): string {
+function quietRowLine(q: QuietHours, format: TimeFormat = "12h"): string {
   const held = heldLine(q);
   const verb = q.drop ? (held === "everything" ? "is dropped" : "are dropped") : held === "everything" ? "waits" : "wait";
-  return `${held} ${verb} ${quietWindowLabel(q)}`;
+  return `${held} ${verb} ${quietWindowLabel(q, format)}`;
 }
 
 // One line for a channel's row: what stops it, or what it is and hears, and
 // its quiet hours when it has them. Its service is named only when its own
 // name doesn't already say it.
-export function channelLine(ch: AlertChannel, label: string): { text: string; warn: boolean } {
+export function channelLine(ch: AlertChannel, label: string, format: TimeFormat = "12h"): { text: string; warn: boolean } {
   const problem = channelProblem(ch);
   if (problem) return { text: problem, warn: true };
   const kind = channelKind(ch);
   const service = label.startsWith(kind) ? null : kind;
   const hears = `${eventsLine(ch)}, ${subjectsLine(ch)}`;
-  const quiet = hasQuiet(ch.quiet) ? quietRowLine(ch.quiet) : null;
+  const quiet = hasQuiet(ch.quiet) ? quietRowLine(ch.quiet, format) : null;
   return {
     text: [service, ch.enabled ? hears : `Off · ${hears.charAt(0).toLowerCase()}${hears.slice(1)}`, quiet].filter(Boolean).join(" · "),
     warn: false,
@@ -91,11 +91,11 @@ export function channelLine(ch: AlertChannel, label: string): { text: string; wa
 }
 
 // The line under each of the editor's sections.
-export function channelSummaries(ch: AlertChannel) {
+export function channelSummaries(ch: AlertChannel, format: TimeFormat = "12h") {
   return {
     destination: channelProblem(ch) ?? (ch.enabled ? channelKind(ch) : `${channelKind(ch)} · off`),
     events: `${eventsLine(ch)}, ${subjectsLine(ch)}`,
-    quiet: quietLine(ch),
+    quiet: quietLine(ch, format),
   };
 }
 
@@ -120,26 +120,35 @@ export const OUTCOMES: Record<DeliveryOutcome, { label: string; tone: "up" | "wa
 
 // When a delivery was, in the admin's own zone: "Dec 2, 10:07 AM", named
 // where it isn't the site's (`tag`, #747): "Dec 2, 5:07 PM Berlin".
-export const deliveryTime = (e: Pick<DeliveryEntry, "at">, timeZone: string, tag = ""): string =>
-  withZone(normalizeIntlSpaces(formatInZone(new Date(e.at), timeZone, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })), tag);
+export const deliveryTime = (e: Pick<DeliveryEntry, "at">, timeZone: string, tag = "", format: TimeFormat = "12h"): string =>
+  withZone(normalizeIntlSpaces(formatInZone(new Date(e.at), timeZone, { month: "short", day: "numeric", ...timeOpts(format) })), tag);
 
 // The latest delivery in a few words, for the channel's row and its editor:
-// "Last sent Dec 2, 10:07 AM", or, when it went wrong, why. Null before the
-// channel has been sent anything.
-export function lastDelivery(log: ChannelLog | undefined, timeZone: string, tag = ""): { text: string; warn: boolean } | null {
+// What became of it. A held one's summary has a time, told as the line's
+// own is.
+// One that failed says it's still to go out, when it is (#875).
+export const deliveryDetail = (e: Pick<DeliveryEntry, "detail" | "until" | "kept">, timeZone: string, format: TimeFormat = "12h"): string =>
+  e.until === undefined
+    ? `${e.detail}${e.kept ? " · goes out once the channel works" : ""}`
+    : `quiet hours, in the summary at ${normalizeIntlSpaces(formatInZone(new Date(e.until), timeZone, timeOpts(format)))}`;
+
+// "Last sent Dec 2, 10:07 AM", or, when it went wrong, why: "Last failed Dec
+// 2, 10:07 AM · Name not found (ntfy.lan)". Null before the channel has been
+// sent anything.
+export function lastDelivery(log: ChannelLog | undefined, timeZone: string, tag = "", format: TimeFormat = "12h"): { text: string; warn: boolean } | null {
   const last = log?.recent[0];
   if (!last) return null;
-  const when = deliveryTime(last, timeZone, tag);
+  const when = deliveryTime(last, timeZone, tag, format);
   switch (last.outcome) {
     case "sent":
       return { text: `Last sent ${when}`, warn: false };
     case "held":
       return { text: `Last held for quiet hours ${when}`, warn: false };
     case "retrying":
-      return { text: `Trying again since ${when}: ${last.detail.split(";")[0]}`, warn: true };
+      return { text: `Trying again since ${when} · ${last.detail.split(";")[0]}`, warn: true };
     case "waiting":
       return { text: `Waiting since ${when}`, warn: true };
     default:
-      return { text: `Last ${OUTCOMES[last.outcome].label.toLowerCase()} ${when}: ${last.detail}`, warn: true };
+      return { text: `Last ${OUTCOMES[last.outcome].label.toLowerCase()} ${when} · ${last.detail}`, warn: true };
   }
 }

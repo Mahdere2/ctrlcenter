@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
-import { JUMP_TARGETS, jumpMatches, jumpWhy, ownTargets, searchJump } from "./admin-search";
+import { JUMP_TARGETS, jumpMatches, jumpWhy, ownTargets, searchJump, jumpHref } from "./admin-search";
 import { ADMIN_PAGES, adminPageAt } from "./admin-nav";
 
 const labels = (q: string) => searchJump(q).map((t) => t.label);
@@ -126,9 +126,69 @@ describe("the admin's own integrations and channels", () => {
     expect(two.map((t) => t.label)).toEqual(["SABnzbd", "SABnzbd 2"]);
   });
 
+  // #1347: "palette" found only where to add a theme.
+  it("have the palette of the site's theme among them, in its editor", () => {
+    const themed = [...targets, ...ownTargets({ integrations: [], channels: [], theme: "Deep water" })];
+    expect(searchJump("palette", 8, themed)[0]).toMatchObject({ label: "Palette of a theme", where: "Themes", href: "/admin/themes?edit=Deep%20water&field=palette" });
+    expect(searchJump("accent", 8, themed).map((t) => t.label)).toContain("Palette of a theme");
+    expect(searchJump("palette", 8, themed).map((t) => t.label)).toContain("Add a theme");
+    expect(searchJump("default theme", 8, themed)[0].label).toBe("Default theme");
+    // With no theme to open, it isn't there.
+    expect(searchJump("palette", 8, targets).map((t) => t.label)).not.toContain("Palette of a theme");
+  });
+
   it("are where a service's key is changed", () => {
     expect(first("sonarr key")).toMatchObject({ where: "Integration" });
     expect(first("sonarr api")).toMatchObject({ where: "Integration" });
+  });
+
+  // #875: "sonarr api key" opened Sonarr's settings at their first field.
+  it("open on the field the search names", () => {
+    const href = (q: string) => jumpHref(first(q), q);
+    for (const q of ["sonarr api key", "sonarr key", "sonarr token", "rotate sonarr", "sonarr password"])
+      expect(href(q), q).toBe("/admin/integrations?edit=sonarr&field=secret");
+    expect(href("sonarr address")).toBe("/admin/integrations?edit=sonarr&field=address");
+    expect(href("radarr url")).toBe("/admin/integrations?edit=radarr-4k&field=address");
+    expect(href("phone token")).toBe("/admin/alerts?edit=c1&field=secret");
+    expect(href("phone chat id")).toBe("/admin/alerts?edit=c1&field=chat");
+    // Its name alone, or a word of no field's, opens it as before.
+    expect(href("sonarr")).toBe("/admin/integrations?edit=sonarr");
+    expect(href("sonarr connection")).toBe("/admin/integrations?edit=sonarr");
+    // A page has no fields.
+    expect(jumpHref(first("security"), "security key")).toBe("/admin/security");
+  });
+
+  it("take a word in their name for the name, not for a field", () => {
+    const [token] = ownTargets({ integrations: [], channels: [{ id: "c2", type: "gotify", name: "Token ring" }] });
+    expect(jumpHref(token, "token ring")).toBe("/admin/alerts?edit=c2");
+    expect(jumpHref(token, "token ring url")).toBe("/admin/alerts?edit=c2&field=address");
+  });
+
+  // "address" alone is the site's, not each integration's.
+  it("aren't found by a field's name alone", () => {
+    for (const q of ["address", "url", "username", "site address"])
+      expect(jumpMatches(q, targets).filter((t) => t.where === "Integration"), q).toEqual([]);
+  });
+
+  // #875: "add integration" led with Caddy, whose name holds "add".
+  // Alone, a short word is what's looked for: "nas" is TrueNAS.
+  it("are found by a few letters inside their name", () => {
+    const own = [...JUMP_TARGETS, ...ownTargets({ integrations: (["truenas", "sonarr"] as const).map((type) => ({ id: type, type, name: "" })), channels: [] })];
+    expect(searchJump("nas", 8, own)[0]).toMatchObject({ label: "TrueNAS" });
+    expect(searchJump("arr", 8, own)[0]).toMatchObject({ label: "Sonarr" });
+  });
+
+  it("gives way to the page's own Add for a channel", () => {
+    for (const q of ["add a channel", "add channel", "new channel"]) expect(first(q), q).toMatchObject({ label: "Alert channels", href: "/admin/alerts?add=1" });
+  });
+
+  it("aren't put first by a short word inside their name", () => {
+    const services = ["plex", "caddy", "sonarr"] as const;
+    const caddy = [...JUMP_TARGETS, ...ownTargets({ integrations: services.map((type) => ({ id: type, type, name: "" })), channels: [] })];
+    for (const q of ["add integration", "add an integration"]) expect(searchJump(q, 8, caddy)[0], q).toMatchObject({ href: "/admin/integrations?add=1" });
+    expect(jumpMatches("add integration", caddy).filter((t) => t.where === "Integration").map((t) => t.label)).toEqual(["Caddy"]);
+    expect(searchJump("caddy", 8, caddy)[0]).toMatchObject({ label: "Caddy" });
+    expect(searchJump("cad", 8, caddy)[0]).toMatchObject({ label: "Caddy" });
   });
 
   // #875: "api key" listed 6 of 28 with nothing to say there were more.

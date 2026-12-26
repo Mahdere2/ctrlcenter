@@ -86,6 +86,8 @@ describe("an app's draft", () => {
     expect(stateDetail({ up: false, status: null, ms: 5000, reason: "Name not found" })).toBe("Name not found");
     // A TCP or DNS check has no code.
     expect(stateDetail({ up: true, status: null, ms: 3 })).toBe("3 ms");
+    // What's to look at, which it said nothing of (#1332).
+    expect(stateDetail({ up: true, status: 200, ms: 7, warning: "Certificate expires in 5 days" })).toBe("Certificate expires in 5 days · HTTP 200 · 7 ms");
     // #1071: a keyword or JSON check's miss first, then the code it expected.
     expect(stateDetail({ up: false, status: 200, ms: 30, reason: "The JSON query didn't match" })).toBe(
       "The JSON query didn't match · HTTP 200"
@@ -99,6 +101,8 @@ describe("an app's draft", () => {
     expect(stateWord({ up: false, status: null, ms: 0, reason: "No ping yet" }, true)).toBe("Down");
     // #1074: before the statuses have come, it's being checked, not new.
     expect(stateWord(undefined, false)).toBe("Checking");
+    // And while nothing answers, neither.
+    expect(stateWord(undefined, "failing")).toBe("Can’t check now");
     expect(appSummaries(draft(), true, undefined).monitoring).toBe("HTTP · checking");
     expect(appSummaries(draft(), true, undefined, true).monitoring).toBe("HTTP · waiting for its first check");
   });
@@ -145,7 +149,10 @@ describe("an app's draft", () => {
   it("says what stops a draft from being stored, and nothing when it can be", () => {
     expect(validateApp(draft())).toBeNull();
     expect(validateApp(draft({ name: "  " }))).toBe("It needs a name.");
-    expect(validateApp(draft({ url: "" }))).toBe("It needs a URL.");
+    expect(validateApp(draft({ url: "" }))).toBe("It needs a URL, under Details. Only a push check can go without one.");
+    // #775: a backup job has none, but one that's typed is still an address.
+    expect(validateApp(draft({ url: " ", checkType: "push" }))).toBeNull();
+    expect(validateApp(draft({ url: "ftp://files.lan", checkType: "push" }))).toBe("The URL isn't a web address (http:// or https://).");
     expect(validateApp(draft({ url: "ftp://files.lan" }))).toBe("The URL isn't a web address (http:// or https://).");
     expect(validateApp(draft({ url: "http://" }))).toBe("The URL isn't a web address (http:// or https://).");
     // A bare host is one: it gets its scheme when stored.

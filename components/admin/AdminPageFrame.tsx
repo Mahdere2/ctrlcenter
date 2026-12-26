@@ -52,7 +52,7 @@ export default function AdminPageFrame({
     <>
       {/* Steps aside on a phone while an in-place editor is open (#585). */}
       <div data-steps-aside="heading" className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-        <div>
+        <div className="on-page">
           <h1 className="text-2xl font-bold tracking-tight">{label}</h1>
           <p className="mt-1 max-w-prose text-sm text-ink-50">
             {blurb}{" "}
@@ -64,12 +64,14 @@ export default function AdminPageFrame({
         {aside}
         {save && (
           <div className="flex items-center gap-3">
-            <SaveStatus status={save.status} error={save.error} />
+            <div className="on-page empty:hidden">
+              <SaveStatus status={save.status} error={save.error} />
+            </div>
             {/* Steps aside while an in-place editor is open, which has its
                 own (globals.css): two Save nows, one disabled, read as a
                 fault (#1099). */}
             {saveNow && (
-              <button type="button" data-page-save-now onClick={saveNow} disabled={!save.canSaveNow} className={buttonClasses("ghost", "sm")}>
+              <button type="button" data-page-save-now onClick={saveNow} disabled={!save.canSaveNow} className={buttonClasses("ghost", "sm", { onPage: true })}>
                 Save now
               </button>
             )}

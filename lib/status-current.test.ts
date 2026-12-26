@@ -36,6 +36,15 @@ beforeEach(() => {
 });
 
 describe("currentStatuses", () => {
+  it("works a push check out as it stands, whatever the poller last had (#1192)", async () => {
+    const push = { ...config.apps[0], id: "job", checkType: "push" as const };
+    publishChecks([{ result: down("job"), at: Date.now() - 1000, signature: checkSignature(push) }], ["job"]);
+    expect((await currentStatuses([push], config.settings)).results.get("job")).toMatchObject({ up: true });
+    // Waiting for its first ping, it has none.
+    vi.mocked(checkApp).mockImplementation(async () => ({ up: false, status: null, ms: 0, pending: true }));
+    expect((await currentStatuses([push], config.settings)).results.has("job")).toBe(false);
+  });
+
   it("serves the poller's checks, a down app inside its maintenance window marked so", async () => {
     const at = Date.now() - 30_000;
     publishChecks(

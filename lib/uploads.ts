@@ -17,7 +17,9 @@ function uploadsDir(): string {
 
 // Icons are small; cap uploads so config storage can't be filled with large
 // images.
-import { MAX_ICON_BYTES } from "./upload-limits";
+import { UPLOADED_FONT_ID, type UploadedFont } from "./fonts";
+import { MAX_FONT_BYTES, MAX_ICON_BYTES } from "./upload-limits";
+import { readWoff2 } from "./woff2";
 export { MAX_ICON_BYTES };
 // Wallpapers (#333) are whole-screen photos: a larger cap, under their own
 // name prefix so the icon picker and the import caps can tell them apart.
@@ -102,6 +104,20 @@ function iconPath(name: string): string | null {
   return full;
 }
 
+// An upload's file, whole or not at all: a write on a full disk leaves part
+// of one, which would be served, and go into every backup.
+async function writeWhole(full: string, data: Uint8Array): Promise<void> {
+  await fs.mkdir(uploadsDir(), { recursive: true });
+  const part = `${full}.${crypto.randomUUID()}.part`;
+  try {
+    await fs.writeFile(/* turbopackIgnore: true */ part, data);
+    await fs.rename(/* turbopackIgnore: true */ part, full);
+  } catch (e) {
+    await fs.rm(/* turbopackIgnore: true */ part, { force: true });
+    throw e;
+  }
+}
+
 // Save an uploaded image and return its stored filename + serving URL. The
 // admin's browser squares a non-square raster before it's sent
 // (components/admin/squareIcon.ts), so it reads correctly as a favicon; the
@@ -113,9 +129,8 @@ export async function saveIcon(
 ): Promise<UploadedIcon> {
   const ext = extForType(type);
   if (!ext) throw new Error("Unsupported image type");
-  await fs.mkdir(uploadsDir(), { recursive: true });
   const name = `${slugifyBase(originalName)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-  await fs.writeFile(path.join(/* turbopackIgnore: true */ uploadsDir(), name), data);
+  await writeWhole(path.join(/* turbopackIgnore: true */ uploadsDir(), name), data);
   return { name, url: uploadUrl(name) };
 }
 
@@ -128,9 +143,8 @@ export async function saveWallpaper(
 ): Promise<UploadedIcon> {
   const ext = WALLPAPER_TYPES.has(type) ? extForType(type) : null;
   if (!ext) throw new Error("Unsupported image type");
-  await fs.mkdir(uploadsDir(), { recursive: true });
   const name = `${WALLPAPER_PREFIX}${slugifyBase(originalName)}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-  await fs.writeFile(path.join(/* turbopackIgnore: true */ uploadsDir(), name), data);
+  await writeWhole(path.join(/* turbopackIgnore: true */ uploadsDir(), name), data);
   return { name, url: uploadUrl(name) };
 }
 
@@ -183,6 +197,69 @@ export async function deleteIcon(name: string): Promise<boolean> {
   }
 }
 
+// --- Uploaded fonts (#825) ---
+// Beside the icons, each named by its id: nothing in the file or its name
+// decides where it goes. Their extension isn't one of an icon's, so neither
+// the icon list nor /api/icons knows of them; /api/fonts/[id] serves them.
+function fontPath(id: string): string | null {
+  return UPLOADED_FONT_ID.test(id) ? iconPath(`${id}.woff2`) : null;
+}
+
+export async function saveFontFile(id: string, data: Uint8Array): Promise<void> {
+  const full = fontPath(id);
+  if (!full) throw new Error("Not a font's id");
+  await writeWhole(full, data);
+}
+
+export async function readFontFile(id: string): Promise<ArrayBuffer | null> {
+  const full = fontPath(id);
+  if (!full) return null;
+  try {
+    const buf = await fs.readFile(/* turbopackIgnore: true */ full);
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+  } catch {
+    return null;
+  }
+}
+
+// How big a font's file is, or null when it isn't there, or not all of it:
+// config.yaml carried here without its uploads/ folder, or a disk that
+// failed.
+export async function fontFileSize(id: string): Promise<number | null> {
+  const file = await readFontFile(id);
+  return file && (await readWoff2(new Uint8Array(file))).ok ? file.byteLength : null;
+}
+
+// Which of some fonts have no file to show, or not a whole one, for the lists
+// that offer them on every page (#1340). A file is read through once, and
+// again only when it has changed. One that couldn't be read is tried again
+// each time: what stopped it (its permissions, too many files open) can be
+// put right without the file changing.
+const looked = new Map<string, { stamp: string; whole: boolean }>();
+export async function markMissingFonts(fonts: readonly UploadedFont[]): Promise<UploadedFont[]> {
+  return Promise.all(
+    fonts.map(async (font): Promise<UploadedFont> => {
+      const full = fontPath(font.id);
+      const stat = full && (await fs.stat(/* turbopackIgnore: true */ full).catch(() => null));
+      if (!stat) return { ...font, missing: true };
+      const stamp = `${stat.size} ${stat.mtimeMs}`;
+      let seen = looked.get(font.id);
+      if (seen?.stamp !== stamp) {
+        const file = await readFontFile(font.id);
+        if (!file) return { ...font, missing: true };
+        seen = { stamp, whole: (await readWoff2(new Uint8Array(file))).ok };
+        looked.set(font.id, seen);
+      }
+      return seen.whole ? font : { ...font, missing: true };
+    })
+  );
+}
+
+export async function deleteFontFile(id: string): Promise<void> {
+  const full = fontPath(id);
+  if (full) await fs.rm(/* turbopackIgnore: true */ full, { force: true });
+}
+
 // --- Backup bundling (see /api/config) ---
 // Uploaded icons ride inside the config export as base64 entries, so a backup
 // is one self-contained JSON file and an import on a fresh instance restores
@@ -193,7 +270,16 @@ export type BundledIcon = { name: string; data: string };
 
 // Cap the number of bundled entries an import will accept — with the per-file
 // MAX_ICON_BYTES cap this bounds how much a hand-crafted backup can write.
-export const MAX_BUNDLED_ICONS = 300;
+// Far past any library: an export carries the whole of one, and at 300 a
+// backup with one more couldn't be restored (#1344).
+export const MAX_BUNDLED_ICONS = 2000;
+
+// Why a backup's `uploads` can't be taken for how many there are, or null.
+export function bundledIconsProblem(input: unknown): string | null {
+  if (!Array.isArray(input) || input.length <= MAX_BUNDLED_ICONS) return null;
+  const [has, takes] = [input.length, MAX_BUNDLED_ICONS].map((n) => n.toLocaleString("en-US"));
+  return `That file has ${has} icons and wallpapers in it, and CtrlCenter takes ${takes} at most, so nothing was changed. Delete some where it came from, then export it again.`;
+}
 
 // Every stored icon with its contents, for bundling into a config export.
 export async function exportIcons(): Promise<BundledIcon[]> {
@@ -244,17 +330,78 @@ export function sanitizeBundledIcons(
   return out;
 }
 
-// Write restored icons under their exported names (the imported config's icon
-// URLs point at those exact names). Files not named in the bundle are left
-// alone — an import merges into the icon library rather than wiping it.
-export async function writeBundledIcons(
-  icons: { name: string; bytes: Uint8Array }[]
-): Promise<void> {
-  if (icons.length === 0) return;
-  await fs.mkdir(uploadsDir(), { recursive: true });
-  for (const { name, bytes } of icons) {
-    const full = iconPath(name);
-    if (!full) continue; // names were validated; belt and braces
-    await fs.writeFile(/* turbopackIgnore: true */ full, bytes);
+// Fonts (#825) go in a backup by themselves, not among the icons: a
+// CtrlCenter from before them refuses a whole backup over an upload whose
+// kind it doesn't know, and passes over a field it doesn't.
+export type BundledFont = { id: string; data: string };
+
+// One that's damaged is left out, as the import would refuse the lot for it:
+// it comes back as a font whose file is missing, as Site look says it is.
+export async function exportFontFiles(ids: readonly string[]): Promise<BundledFont[]> {
+  const out: BundledFont[] = [];
+  for (const id of ids) {
+    const file = await readFontFile(id);
+    if (file && (await readWoff2(new Uint8Array(file))).ok) out.push({ id, data: Buffer.from(file).toString("base64") });
   }
+  return out;
+}
+
+// The fonts in a backup, each held to what an upload is: its id's shape, its
+// size and what's in it. `listed` are the ones its config names; a file for
+// any other has nothing to be used by, and is passed over. A file that isn't
+// what a backup holds is said, by its font's name where it has one, so the
+// import refuses it whole.
+export async function sanitizeBundledFonts(
+  input: unknown,
+  listed: readonly { id: string; name: string }[]
+): Promise<{ fonts: { id: string; bytes: Uint8Array }[] } | { error: string }> {
+  const invalid = { error: "The fonts bundled in that file are invalid." };
+  if (input === undefined || input === null) return { fonts: [] };
+  if (!Array.isArray(input)) return invalid;
+  const out: { id: string; bytes: Uint8Array }[] = [];
+  for (const entry of input) {
+    if (!entry || typeof entry !== "object") return invalid;
+    const { id, data } = entry as Record<string, unknown>;
+    if (typeof id !== "string" || typeof data !== "string" || !UPLOADED_FONT_ID.test(id)) return invalid;
+    const font = listed.find((f) => f.id === id);
+    if (!font || out.some((f) => f.id === id)) continue;
+    // Before decoding: base64 is about 4/3 of the bytes.
+    const fits = data.length <= Math.ceil((MAX_FONT_BYTES * 4) / 3) + 4;
+    const bytes = new Uint8Array(Buffer.from(fits ? data : "", "base64"));
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_FONT_BYTES || !(await readWoff2(bytes)).ok)
+      return { error: `The font ${font.name} in that file is damaged, or isn't one CtrlCenter takes. Nothing was imported.` };
+    out.push({ id, bytes });
+  }
+  return { fonts: out };
+}
+
+// Puts a backup's fonts and icons in place: all of them, or, with no room for
+// one, none that wasn't here already (#1338). A font left behind is in no
+// list, so nobody could delete it. Hands back what takes them away again,
+// for when the config they belong to couldn't be written either.
+export async function writeBundledFiles(
+  fonts: { id: string; bytes: Uint8Array }[],
+  icons: { name: string; bytes: Uint8Array }[]
+): Promise<() => Promise<void>> {
+  const made: string[] = [];
+  const undo = async () => {
+    for (const full of made) await fs.rm(/* turbopackIgnore: true */ full, { force: true });
+  };
+  // Names were validated; belt and braces.
+  const files = [...fonts.map((f) => ({ full: fontPath(f.id), bytes: f.bytes })), ...icons.map((i) => ({ full: iconPath(i.name), bytes: i.bytes }))];
+  try {
+    for (const { full, bytes } of files) {
+      if (!full) continue;
+      const here = await fs.access(/* turbopackIgnore: true */ full).then(
+        () => true,
+        () => false
+      );
+      await writeWhole(full, bytes);
+      if (!here) made.push(full);
+    }
+  } catch (e) {
+    await undo();
+    throw e;
+  }
+  return undo;
 }

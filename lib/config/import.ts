@@ -10,8 +10,10 @@ import {
   MAX_INTEGRATIONS,
   MAX_WIDGET_INSTANCES,
   alertChannelSchema,
+  boardApps,
   integrationSchema,
   newInstance,
+  onABoard,
   type AlertChannel,
   type AppItem,
   type BookmarkItem,
@@ -41,7 +43,21 @@ export type ImportMerge = {
 // `cards`: the Applications cards put on the home board (#778).
 // `layoutNote`: why the home page was left as it was, when asked to change.
 // `iconNote`: why some icons that came with the files didn't (#756).
-export type ImportCounts = { apps: number; bookmarks: number; integrations: number; channels: number; cards: number; layoutNote?: string; iconNote?: string };
+// `offHome`: the apps for the boards that no card on the home page shows, and
+// the groups they're in, "" for none (#1136).
+// `pushes`: the push checks among them, each with an address its job has to
+// be given (#775).
+export type ImportCounts = {
+  apps: number;
+  bookmarks: number;
+  integrations: number;
+  channels: number;
+  cards: number;
+  layoutNote?: string;
+  iconNote?: string;
+  offHome?: { apps: number; groups: string[] };
+  pushes?: { id: string; name: string }[];
+};
 
 // A new integration's id: its type's while that's free, else the type and a
 // short suffix, as the Integrations page names one.
@@ -75,9 +91,13 @@ export async function mergeImport(picks: ImportMerge): Promise<ImportCounts> {
     if (config.groups.length + added.size > MAX_GROUPS) {
       throw new ImportRoomError(`That would make more than the ${MAX_GROUPS} groups CtrlCenter keeps: read the files again to fit them.`);
     }
+    const pushes: { id: string; name: string }[] = [];
     for (const { groupName, ...rest } of picks.apps) {
       const item = { ...rest, group: resolveGroupName(config, groupName), id: randomUUID(), pushToken: "" } as AppItem;
-      config.apps.push(item.checkType === "push" ? { ...item, pushToken: newPushToken() } : item);
+      const push = item.checkType === "push";
+      // A paused one waits for no job, and shows no address till it's on.
+      if (push && item.monitor !== false) pushes.push({ id: item.id, name: item.name });
+      config.apps.push(push ? { ...item, pushToken: newPushToken() } : item);
     }
     for (const { groupName, ...rest } of picks.bookmarks) {
       config.bookmarks.push({ ...rest, group: resolveGroupName(config, groupName), id: randomUUID() } as BookmarkItem);
@@ -98,9 +118,13 @@ export async function mergeImport(picks: ImportMerge): Promise<ImportCounts> {
       : picks.card
         ? cardForGroup(config, picks.card)
         : { cards: 0 };
+    const unseen = picks.apps.filter((a) => onABoard(a) && !homeShowsGroup(config, a.groupName));
+    const groups = [...new Set(unseen.map((a) => config.groups.find((g) => key(g.name) === key(a.groupName))?.name ?? ""))];
     return {
       cards: laid.cards,
       ...(laid.note ? { layoutNote: laid.note } : {}),
+      ...(unseen.length > 0 ? { offHome: { apps: unseen.length, groups } } : {}),
+      ...(pushes.length > 0 ? { pushes } : {}),
       apps: picks.apps.length,
       bookmarks: picks.bookmarks.length,
       integrations: picks.integrations.length,
@@ -153,7 +177,7 @@ function layOutByGroup(config: Config, groupNames: string[]): LayoutResult {
   let privacy: "any" | "hide" | "only" = "any";
   if (everyGroup.length === 1) {
     const [row, i] = everyGroup[0];
-    const onBoards = config.apps.filter((a) => a.onBoards !== false);
+    const onBoards = boardApps(config.apps);
     const loose = onBoards.filter((a) => !a.group);
     if (loose.length > 0) {
       const names = loose.slice(0, 3).map((a) => a.name).join(", ");
@@ -165,7 +189,7 @@ function layOutByGroup(config: Config, groupNames: string[]): LayoutResult {
     groups = [...new Set([...imported, ...config.groups.map((g) => g.id)])].filter((g) => used.has(g));
     at = i;
     replace = 1;
-    like = { span: row.span, cards: row.cards, height: row.height, space: row.space };
+    like = { span: row.span, cards: row.cards, height: row.height, space: row.space, area: row.area };
     privacy = (byId.get(row.widget) as { filter: { private: "any" | "hide" | "only" } }).filter.private;
   } else groups = imported;
   groups = groups.filter((g) => g && !own.has(g));
@@ -190,12 +214,20 @@ function layOutByGroup(config: Config, groupNames: string[]): LayoutResult {
     config.widgets.push({ ...newInstance("apps", id), title: name, filter: { group, tag: "", private: privacy } });
     return { ...placed, widget: id } as LayoutSection;
   });
-  rows.splice(at, replace, ...added);
+  const [given] = rows.splice(at, replace, ...added);
+  // A phone's own arrangement (#828) has them where the one they replace was.
+  const phone = board.layout.phone;
+  const there = given ? (phone ?? []).findIndex((r) => r.widget === given.widget) : -1;
+  if (phone && there >= 0) {
+    const named = new Set(phone.map((r) => r.widget));
+    phone.splice(there, 1, ...added.filter((r) => !named.has(r.widget)).map((r) => ({ ...phone[there], widget: r.widget })));
+  }
   return { cards: added.length };
 }
 
 // Whether the home board shows a group's apps (#756): an Applications card
-// showing every group, or one for that group, not hidden.
+// showing every group, or one for that group, not hidden. With no name, its
+// apps in no group, which only the first kind shows.
 export function homeShowsGroup(config: Config, groupName: string): boolean {
   const board = config.boards[0];
   if (!board) return true;

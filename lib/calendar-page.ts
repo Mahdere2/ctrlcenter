@@ -6,8 +6,8 @@
 //
 // Pure, for the server loader (lib/calendar-page-load.ts), the client views
 // and the tests. Nothing here fetches.
-import { DAY_MS, dayKeyAt, zonedToUtc } from "./calendar";
-import { isValidTimeZone, normalizeIntlSpaces } from "./datetime";
+import { DAY_MS, dayKeyAt, zonedToUtc, type CalendarEvent } from "./calendar";
+import { formatInZone, formatRangeInZone, isValidTimeZone, normalizeIntlSpaces, timeOpts, type TimeFormat } from "./datetime";
 import { episodeGroupDetail } from "./episode-group";
 import type { Units } from "./weather";
 import type { Openers } from "./visibility";
@@ -16,8 +16,7 @@ import type { Openers } from "./visibility";
 // hide it.
 // What the page can't show just now, in words: the calendars, and Sonarr's
 // or Radarr's, that couldn't be read or hadn't answered when it was drawn.
-// Null when every one answered. Said in "On today" and over the views, not
-// only on a chip, so an empty day isn't taken at its word (#839's try-out).
+// Null when every one answered. Said in "On today", not only on a chip, so an empty day isn't taken at its word (#839's try-out).
 export function missingWords(sources: readonly Pick<CalendarSource, "label" | "unread" | "late">[]): string | null {
   const names = (list: string[]) => (list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`);
   const unread = sources.filter((s) => s.unread).map((s) => s.label);
@@ -80,6 +79,8 @@ export type CalendarEntry = {
   show?: number;
   season?: number;
   episode?: number;
+  // A day's episodes as one: when the last of them airs.
+  lastStart?: number;
   where?: string;
   notes?: string;
   // The notes are an announcement's, in its inline markdown.
@@ -88,6 +89,19 @@ export type CalendarEntry = {
   // the status page has it, so never over.
   untilRemoved?: boolean;
 };
+
+// A calendar's own events as entries of its source.
+export function eventEntries(events: readonly CalendarEvent[], source: string): CalendarEntry[] {
+  return events.map((e, i) => ({
+    id: `${source}-${i}`,
+    source,
+    title: e.summary,
+    start: e.start,
+    ...(e.end === undefined ? {} : { end: e.end }),
+    allDay: e.allDay,
+    ...(e.location ? { where: e.location } : {}),
+  }));
+}
 
 // A day of the forecast, on its date at the site's place.
 export type DayWeather = { code: number; max: number; min: number; precip: number };
@@ -205,12 +219,17 @@ export function dayBounds(iso: string, timeZone: string): [number, number] {
 // apart. An all-day entry keeps its own dates wherever it's read; a timed
 // one is on each day it touches there, so one that runs past midnight is on
 // both. An announcement on until it's taken down lasts, as far as anyone
-// knows, to the reader's today at `now`, when that's given.
+// knows, to the reader's today at `now`, when that's given; one with no
+// start either (all day) is on that day alone, whatever the site's was.
 export function entrySpan(
   e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">,
   timeZone: string,
   now?: number
 ): [first: string, last: string] {
+  if (e.allDay && e.untilRemoved && now !== undefined) {
+    const today = dayKeyAt(now, timeZone);
+    return [today, today];
+  }
   const first = e.allDay ? isoOf(e.start) : dayKeyAt(e.start, timeZone);
   let last = first;
   if (e.end !== undefined && e.end > e.start) {
@@ -287,7 +306,7 @@ export function entriesByDay(
       days.set(day, list.flatMap((e) => {
         const group = e.show === undefined ? undefined : shows.get(e.show);
         if (!group || group.length === 1) return [e];
-        return e === group[0] ? [{ ...e, detail: episodeGroupDetail(group) }] : [];
+        return e === group[0] ? [{ ...e, detail: episodeGroupDetail(group), lastStart: group[group.length - 1].start }] : [];
       }));
     }
   }
@@ -297,32 +316,159 @@ export function entriesByDay(
 // Whether an entry is over at `now`, for a reader in `timeZone`: a timed one
 // at its end (or its start), an all-day one when its last day ends there,
 // and an announcement that's on until it's taken down never.
-export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">, now: number, timeZone: string): boolean {
+export function entryOver(e: Pick<CalendarEntry, "start" | "end" | "lastStart" | "allDay" | "untilRemoved">, now: number, timeZone: string): boolean {
   if (e.untilRemoved) return false;
-  if (!e.allDay) return (e.end ?? e.start) <= now;
+  if (!e.allDay) return (e.lastStart ?? e.end ?? e.start) <= now;
   return dayBounds(entrySpan(e, timeZone)[1], timeZone)[1] <= now;
 }
 
+// The entries not over yet, soonest first, each with the day it's next on:
+// one under way since an earlier day is on today's, what lasts all day
+// leading. Without their words (rowWords), which a card needs for only the
+// few it lists.
+export type AheadRow = { entry: CalendarEntry; iso: string };
+export function aheadRows(entries: readonly CalendarEntry[], now: number, timeZone: string): AheadRow[] {
+  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const today = dayKeyAt(now, zone);
+  return entries
+    .filter((e) => !entryOver(e, now, zone))
+    .map((entry) => {
+      const [first] = entrySpan(entry, zone, now);
+      const iso = first < today ? today : first;
+      return { entry, iso, whole: entry.allDay || first < iso };
+    })
+    .sort((a, b) => a.iso.localeCompare(b.iso) || Number(b.whole) - Number(a.whole) || (a.whole ? 0 : a.entry.start - b.entry.start))
+    .map(({ entry, iso }) => ({ entry, iso }));
+}
+
+// A row's day as a list says it ("Today", "Tomorrow", "Wed, Jul 1"), and its
+// time there.
+export function rowWords({ entry, iso }: AheadRow, now: number, timeZone: string, format: TimeFormat = "12h"): { day: string; time: string } {
+  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const apart = daysApart(dayKeyAt(now, zone), iso);
+  const day = apart === 0 ? "Today" : apart === 1 ? "Tomorrow" : formatDay(iso, { weekday: "short", month: "short", day: "numeric" });
+  return { day, time: cardTime(entry, iso, zone, now, format) };
+}
+
+// ---- A calendar's card on a board (#1224) -----------------------------------
+
+// What it calls Sonarr's and Radarr's when it can't read them.
+export const RELEASE_WORDS: Record<string, string> = { episodes: "the episodes coming", movies: "the films coming" };
+
+// How many things past its week a wide card lists.
+export const LATER_LISTED = 3;
+
+// Sonarr's and Radarr's: any number of them, so they give way to the
+// calendar's own events, and to holidays and announcements.
+export const isRelease = (e: Pick<CalendarEntry, "source">): boolean => e.source === "episodes" || e.source === "movies";
+
+// An entry's time on a card: "Now" for an announcement that's on until it's
+// taken down, and nothing for a film's date or a countdown's, which aren't
+// something that's on all day.
+export function cardTime(e: CalendarEntry, day: string, timeZone: string, now: number, format: TimeFormat = "12h"): string {
+  if (e.untilRemoved && (e.allDay || e.start <= now)) return "Now";
+  if (e.allDay && (e.source === "movies" || e.source === "countdowns")) return "";
+  return entryTimeOn(e, day, timeZone, format);
+}
+
+// What it is, in a few words: "S02E03" for an episode, whose name is the
+// calendar page's to say, "Digital release", "Maintenance".
+export const cardDetail = (e: Pick<CalendarEntry, "source" | "detail">): string | undefined =>
+  e.source === "episodes" ? e.detail?.split(" · ")[0] : e.detail;
+
+// The `count` a day lists, in the day's order, episodes and films left out
+// before anything else.
+export function dayPicks(entries: readonly CalendarEntry[], count: number): CalendarEntry[] {
+  if (entries.length <= count) return [...entries];
+  const kept = new Set([...entries.filter((e) => !isRelease(e)), ...entries.filter(isRelease)].slice(0, count));
+  return entries.filter((e) => kept.has(e));
+}
+
+// The `count` a list shows of what's ahead, soonest first: the next ones,
+// with episodes and films at most half while there's enough else. `more` is
+// how many of those it passed over before the last it lists, to be said.
+export function listPicks(rows: readonly AheadRow[], count: number): { rows: AheadRow[]; more: number } {
+  const releases = rows.filter((r) => isRelease(r.entry));
+  const others = rows.length - releases.length;
+  let room = Math.max(Math.floor(count / 2), count - others);
+  const picked: AheadRow[] = [];
+  const passed: number[] = [];
+  let lastAt = 0;
+  rows.forEach((r, i) => {
+    if (picked.length >= count) return;
+    if (isRelease(r.entry) && room-- <= 0) passed.push(i);
+    else {
+      picked.push(r);
+      lastAt = i;
+    }
+  });
+  return { rows: picked, more: passed.filter((i) => i < lastAt).length };
+}
+
+// The seven days a wide card shows, from the reader's today: what each lists
+// and how many it leaves out. Then what's next after them, episodes aside,
+// which are the week's alone: a busy Sonarr's would be all of it.
+const WEEK_LISTED = 4;
+export function weekPicks(
+  entries: readonly CalendarEntry[],
+  sources: readonly CalendarSource[],
+  now: number,
+  timeZone: string
+): { days: { day: string; picks: CalendarEntry[]; more: number }[]; later: AheadRow[] } {
+  const today = dayKeyAt(now, timeZone);
+  const last = addDays(today, 6);
+  const ahead = aheadRows(entries, now, timeZone);
+  const byDay = entriesByDay(ahead.map((r) => r.entry), sources, timeZone, today, last, now);
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(today, i);
+    const list = byDay.get(day) ?? [];
+    const picks = dayPicks(list, WEEK_LISTED);
+    return { day, picks, more: list.length - picks.length };
+  });
+  return { days, later: ahead.filter((r) => r.iso > last && r.entry.source !== "episodes").slice(0, LATER_LISTED) };
+}
+
+// Which of today's entries the page's header lists, `count` at most and in
+// the day's order: those not over yet before any that are, so a busy day's
+// evening isn't left behind "And 3 more today" by its morning (#1150).
+export function headerEntries(entries: readonly CalendarEntry[], count: number, now: number, timeZone: string): CalendarEntry[] {
+  if (entries.length <= count) return [...entries];
+  const over = entries.filter((e) => entryOver(e, now, timeZone));
+  const ahead = entries.filter((e) => !over.includes(e)).slice(0, count);
+  const past = over.slice(ahead.length - count || over.length);
+  return entries.filter((e) => ahead.includes(e) || past.includes(e));
+}
+
+// The day the month's keyboard moves to (#1150): with Page Up and Page Down
+// the same date a month either way, or that month's last. Null for any other
+// key.
+export function monthKeyDay(key: string, day: string): string | null {
+  const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[key];
+  if (by) return addDays(day, by);
+  if (key !== "PageUp" && key !== "PageDown") return null;
+  const step = key === "PageUp" ? -1 : 1;
+  const same = addDays(monthStart(day, step), Number(day.slice(8)) - 1);
+  const last = addDays(monthStart(day, step + 1), -1);
+  return same < last ? same : last;
+}
+
 // A time of day in a zone: "3:00 PM".
-export const clock = (ms: number, timeZone: string) =>
-  normalizeIntlSpaces(
-    new Intl.DateTimeFormat("en-US", { timeZone: isValidTimeZone(timeZone) ? timeZone : "UTC", hour: "numeric", minute: "2-digit" }).format(new Date(ms))
-  );
+export const clock = (ms: number, timeZone: string, format: TimeFormat = "12h") => normalizeIntlSpaces(formatInZone(new Date(ms), timeZone, timeOpts(format)));
 
 // An entry's time on one of its days, as a row shows it: "All day",
 // "3:00 PM", or, on a later day of one that runs on, "Until 1:30 AM".
-export function entryTimeOn(e: Pick<CalendarEntry, "start" | "end" | "allDay">, day: string, timeZone: string): string {
+export function entryTimeOn(e: Pick<CalendarEntry, "start" | "end" | "allDay">, day: string, timeZone: string, format: TimeFormat = "12h"): string {
   if (e.allDay) return "All day";
   const [start, end] = dayBounds(day, timeZone);
-  if (e.start >= start) return clock(e.start, timeZone);
-  return e.end !== undefined && e.end <= end ? `Until ${clock(e.end, timeZone)}` : "All day";
+  if (e.start >= start) return clock(e.start, timeZone, format);
+  return e.end !== undefined && e.end <= end ? `Until ${clock(e.end, timeZone, format)}` : "All day";
 }
 
 // An entry's time in full, for its details: "Thursday, December 17, 3:00 –
 // 3:45 PM", "Friday, December 18", "December 21 – January 4", or, for an
 // announcement on until it's taken down, "From Thursday, December 17,
 // 3:00 PM".
-export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">, timeZone: string): string {
+export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "untilRemoved">, timeZone: string, format: TimeFormat = "12h"): string {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
   const [first, last] = entrySpan(e, zone);
   const sameYear = first.slice(0, 4) === last.slice(0, 4);
@@ -331,13 +477,14 @@ export function entryWhen(e: Pick<CalendarEntry, "start" | "end" | "allDay" | "u
     return `${formatDay(first, { month: "long", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })} – ${formatDay(last, { month: "long", day: "numeric", year: "numeric" })}`;
   }
   const date = { weekday: "long", month: "long", day: "numeric" } as const;
-  if (e.end === undefined || e.end <= e.start) return `${e.untilRemoved ? "From " : ""}${formatDay(first, date)}, ${clock(e.start, zone)}`;
+  if (e.end === undefined || e.end <= e.start) return `${e.untilRemoved ? "From " : ""}${formatDay(first, date)}, ${clock(e.start, zone, format)}`;
   if (first === last) {
-    const range = new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).formatRange(new Date(e.start), new Date(e.end));
-    return `${formatDay(first, date)}, ${normalizeIntlSpaces(range)}`;
+    // Until midnight is still this one day, where a range's words name both.
+    if (e.end === dayBounds(first, zone)[1]) return `${formatDay(first, date)}, ${clock(e.start, zone, format)} – ${clock(e.end, zone, format)}`;
+    return `${formatDay(first, date)}, ${formatRangeInZone(new Date(e.start), new Date(e.end), zone, timeOpts(format))}`;
   }
   const short = { weekday: "short", month: "short", day: "numeric" } as const;
-  return `${formatDay(first, short)}, ${clock(e.start, zone)} – ${formatDay(last, short)}, ${clock(e.end, zone)}`;
+  return `${formatDay(first, short)}, ${clock(e.start, zone, format)} – ${formatDay(last, short)}, ${clock(e.end, zone, format)}`;
 }
 
 // A day's name beside today: "Today", "Tomorrow", "Yesterday", else its
@@ -354,7 +501,8 @@ export function relativeDay(iso: string, today: string): string {
 export function dayLength(sun: DaySun): string {
   if (sun === "up") return "The sun doesn't set";
   if (sun === "down") return "The sun doesn't rise";
-  const minutes = Math.max(0, Math.round((sun[1] - sun[0]) / 60_000));
+  // Between the two times as they're read, to the minute (#1229).
+  const minutes = Math.max(0, Math.floor(sun[1] / 60_000) - Math.floor(sun[0] / 60_000));
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 

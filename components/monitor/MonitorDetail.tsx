@@ -5,7 +5,7 @@ import { buttonClasses } from "@/lib/buttons";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { DetailResult } from "@/lib/monitor-detail";
 import { MonitorIntegrationContext, MonitorLabelContext } from "./actions";
-import Icon from "@/components/Icon";
+import IconTile from "@/components/IconTile";
 import { INTEGRATIONS_PATH } from "@/lib/admin-nav";
 import { SERVICE_META } from "@/lib/services/ids";
 import { LiveDot, OfflineState, StaleNotice } from "./kit";
@@ -141,6 +141,8 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
   // between polls — the label is hidden until mount so it can't mismatch on
   // hydration, then set on first paint and on every good refresh.
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  // Opened during an outage, its data is from before (#1138).
+  const [firstReadAt] = useState(initial.readAt);
   const clock = useNow(CLOCK_MS);
   const now = updatedAt === null ? null : Math.max(clock, updatedAt);
 
@@ -153,12 +155,13 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
         if (signal.aborted) return;
         // A failed refresh keeps what the page already shows, marked stale
         // (#508), rather than blanking a page that was fine a moment ago.
+        // The server sends the last data with it, when it has any (#1138).
         if (next.data === null) {
           setResult((prev) => (prev.data === null ? next : ({ ...prev, error: next.error } as DetailResult)));
           return;
         }
         setResult(next);
-        setUpdatedAt(Date.now());
+        setUpdatedAt(next.readAt ?? Date.now());
       } catch {
         // Network blip — the next poll will try again.
       }
@@ -172,9 +175,9 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
   useEffect(() => {
     // After paint (not synchronously) so the relative freshness label appears
     // without risking a hydration mismatch on the first render.
-    const raf = requestAnimationFrame(() => setUpdatedAt(Date.now()));
+    const raf = requestAnimationFrame(() => setUpdatedAt(firstReadAt ?? Date.now()));
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [firstReadAt]);
 
   // The live health read, from the same serviceState the cockpit tiles use. A
   // detail page only renders for a configured service, so those flags are fixed
@@ -195,7 +198,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
       {/* The page header (#508): the way back, then the service's logo,
           name and what it is, with the live status pill across from them. */}
       <div className="flex flex-col gap-5">
-        <nav aria-label="Breadcrumb" className="text-sm text-ink-50">
+        <nav aria-label="Breadcrumb" className="on-page text-sm text-ink-50">
           <Link href={INTEGRATIONS_PATH} className="transition-colors hover:text-ink-80">
             Integrations
           </Link>
@@ -206,10 +209,11 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
         </nav>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="flex min-w-0 items-center gap-4">
-            <span className="glass-card flex h-14 w-14 shrink-0 items-center justify-center [--surface-lift:0px]">
-              <Icon icon={meta.icon} name={meta.label} size={30} />
+            <span className="relative flex shrink-0">
+              <span aria-hidden className="glass-card icon-plate absolute! inset-0 [--surface-lift:0px]" />
+              <IconTile icon={meta.icon} name={meta.label} className="icon-tile-plated [--glyph:30px] [--tile:calc(var(--spacing)*14)]" />
             </span>
-            <div className="min-w-0">
+            <div className="on-page min-w-0">
               <h1 className="truncate text-3xl font-bold tracking-tight">{result.label}</h1>
               <p className="text-sm text-ink-50">
                 {result.label === meta.label ? meta.tagline : `${meta.label} · ${meta.tagline}`}
@@ -222,7 +226,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
                 href={result.openUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={buttonClasses("ghost", "sm")}
+                className={buttonClasses("ghost", "sm", { onPage: true })}
               >
                 Open {result.label}
                 <span className="sr-only"> in a new tab</span>
@@ -240,6 +244,7 @@ export default function MonitorDetail({ initial }: { initial: DetailResult }) {
             <StaleNotice
               error={result.error}
               since={updatedAt !== null && now !== null ? sinceLabel(now - updatedAt) : null}
+              settingsHref={settingsHref}
             />
           )}
           <MonitorIntegrationContext.Provider value={id}>

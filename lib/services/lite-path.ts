@@ -1,14 +1,15 @@
 // Reading values out of a JSON reply for the integration definitions
 // (#755). A small JSONPath subset, a step up from lib/json-query.ts's: as well
 // as `.name`, `[0]` and `["name"]`, it takes `[-1]` (the last item) and `*`
-// or `[*]` (every item of a list, every value of an object), so a path can
-// read several values: `$.items[*].status`, `$.summary.*.temp`,
+// (every item of a list, every value of an object) and `[*]` (every item of
+// what has to be a list), so a path can read several values: `$.items[*].status`, `$.summary.*.temp`,
 // `$.heartbeatList.*[-1].status`. Pure.
 
 import { evaluateJsonQuery, parseJsonQuery, type JsonQuery } from "../json-query";
 
-export type PathStep = string | number | "*";
+export type PathStep = string | number | "*" | "[*]";
 const EVERY = "*";
+const EVERY_ITEM = "[*]";
 
 export function parseLitePath(source: string): PathStep[] | { error: string } {
   const src = source.trim();
@@ -18,8 +19,10 @@ export function parseLitePath(source: string): PathStep[] | { error: string } {
   while (i < src.length) {
     const rest = src.slice(i);
     let m: RegExpExecArray | null;
-    if ((m = /^\.\*/.exec(rest)) || (m = /^\[\s*\*\s*\]/.exec(rest))) {
+    if ((m = /^\.\*/.exec(rest))) {
       steps.push(EVERY);
+    } else if ((m = /^\[\s*\*\s*\]/.exec(rest))) {
+      steps.push(EVERY_ITEM);
     } else if ((m = /^\.([A-Za-z0-9_$-]+)/.exec(rest))) {
       steps.push(m[1]);
     } else if ((m = /^\[\s*(-?\d+)\s*\]/.exec(rest))) {
@@ -41,7 +44,9 @@ export function readPath(data: unknown, steps: readonly PathStep[]): unknown[] {
     const next: unknown[] = [];
     for (const node of current) {
       if (node === null || typeof node !== "object") continue;
-      if (step === EVERY) {
+      if (step === EVERY_ITEM) {
+        if (Array.isArray(node)) next.push(...node);
+      } else if (step === EVERY) {
         next.push(...(Array.isArray(node) ? node : Object.values(node)));
       } else if (typeof step === "number") {
         if (!Array.isArray(node)) continue;
@@ -56,7 +61,17 @@ export function readPath(data: unknown, steps: readonly PathStep[]): unknown[] {
   return current;
 }
 
-export const hasWildcard = (steps: readonly PathStep[]) => steps.includes(EVERY);
+// Whether a path counts the items of something that isn't a list: an error's
+// object where the list should be. Emby's sessions, come back as one, read
+// "0 streams" beside a green dot (#1136). Nothing there, or null, is an
+// empty list, as some services write one.
+export function readsNoList(data: unknown, steps: readonly PathStep[]): boolean {
+  return steps.some(
+    (step, i) => step === EVERY_ITEM && readPath(data, steps.slice(0, i)).some((node) => node !== null && node !== undefined && !Array.isArray(node))
+  );
+}
+
+export const hasWildcard = (steps: readonly PathStep[]) => steps.includes(EVERY) || steps.includes(EVERY_ITEM);
 
 // A test written as an operator and a value (`> 0`, `== "error"`), parsed
 // once into lib/json-query's comparison on the value itself; or `& 3`, any

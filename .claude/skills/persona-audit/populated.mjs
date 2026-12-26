@@ -87,12 +87,20 @@ export function populatedConfig(base) {
 
   // The widgets the screenshots do without.
   config.widgets.push(
-    { id: "clock", type: "clock" },
-    { id: "weather", type: "weather" },
+    // Each with a look of its own (#831): a clock on the backdrop itself, and
+    // a server in a color of its own.
+    { id: "clock", type: "clock", look: { fill: "none", border: "none", accent: "sky" } },
+    { id: "weather", type: "weather", show: "days" },
+    // Wide on the board below: the hours and the days side by side (#1226).
+    { id: "forecast", type: "weather", show: "hours", hours: 12, days: 7 },
+    // The sky and the next holidays (#1229), on the kitchen's tablet too.
+    { id: "sky", type: "sky" },
     { id: "status", type: "status" },
+    // Half the board wide below, with each app's history (#1227).
+    { id: "uptime", type: "status", title: "Uptime", view: "list", range: "d7" },
     { id: "family", type: "calendar", url: sources.calendar.ordinary },
-    { id: "news", type: "feed", title: "Local news", urls: [sources.news.ordinary] },
-    { id: "server", type: "systemStats", title: "This server" },
+    { id: "news", type: "feed", title: "Local news", urls: [sources.news.ordinary], pictures: true },
+    { id: "server", type: "systemStats", title: "This server", look: { accent: "emerald", title: "large" } },
     { id: "sonarr-tile", type: "integration", integration: "sonarr", visibility: "public" },
     // What's playing, for anyone signed in (#1165).
     { id: "plex-tile", type: "integration", integration: "plex", visibility: "members" },
@@ -103,11 +111,22 @@ export function populatedConfig(base) {
       url: sources.json,
       fields: [{ label: "Now", path: "$.watts", unit: "W" }],
       visibility: "public",
-    }
+    },
+    // The Media page's rows (#1202), for everyone, as the page is.
+    { id: "added-lately", type: "mediaAdded" },
+    { id: "episodes", type: "mediaEpisodes" },
+    { id: "films", type: "mediaFilms" }
   );
   // The home board, with the calendar and the news a household keeps there.
   const rows = config.boards[0].layout.sections;
   rows.splice(rows.findIndex((r) => r.widget === "favorites") + 1, 0, { widget: "family", span: 12 }, { widget: "news", span: 12 });
+  // One of everything, with two sections (#829): one open, and one that
+  // starts closed, of kinds that are on show elsewhere.
+  const areas = [
+    { id: "media", title: "Media" },
+    { id: "ahead", title: "The days ahead", collapsed: true },
+  ];
+  const areaOf = { "added-lately": "media", episodes: "media", films: "media", "plex-tile": "media", "sonarr-tile": "media", forecast: "ahead", sky: "ahead" };
   config.boards.push(
     // A wall tablet's board, opened with ?kiosk as its ambient view.
     {
@@ -116,15 +135,24 @@ export function populatedConfig(base) {
       visibility: "public",
       kiosk: "ambient",
       layout: {
-        sections: ["headerCard", "family", "news", "this-week", "countdown", "clocks", "favorites"].map((widget) => ({ widget, span: 8 })),
+        sections: ["headerCard", "family", "news", "this-week", "sky", "countdown", "clocks", "favorites"].map((widget) => ({ widget, span: 8 })),
       },
     },
-    // One of everything.
+    // One of everything, and a phone's own order of it (#828): the lists a
+    // phone is opened for first, and not the bookmarks.
     {
       id: "everything",
       name: "Everything",
       visibility: "public",
-      layout: { sections: config.widgets.map((w) => ({ widget: w.id, span: 8 })) },
+      layout: {
+        sections: config.widgets.map((w) => ({
+          widget: w.id,
+          span: w.type === "mediaAdded" || w.id === "forecast" ? 24 : w.id === "uptime" ? 12 : 8,
+          ...(areaOf[w.id] ? { area: areaOf[w.id] } : {}),
+        })),
+        areas,
+        phone: [{ widget: "greeting" }, { widget: "family" }, { widget: "this-week" }, { widget: "bookmarks", hidden: true }],
+      },
     },
     // The admin's chores and dates, on a board only they open.
     {

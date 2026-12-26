@@ -8,6 +8,7 @@ import { z } from "zod";
 import { lenientArray } from "./shared";
 import { secretFields } from "./meta";
 import { WIDGET_DEFS, type WidgetDef } from "../widgets/defs";
+import { CARD_RANGE_KEYS } from "../status";
 import { wholeOf, listPatchOf } from "./input";
 import {
   calendarSchema,
@@ -19,6 +20,7 @@ import {
   MAX_STAT_DISKS,
 } from "./widgets";
 import { feedSchema, MAX_FEED_CARDS, MAX_FEED_URLS } from "./feeds";
+import { cardLookSchema } from "./look";
 
 // Instance ids are what layout sections, URLs and the editor key on: short,
 // and safe to put in a URL path segment.
@@ -28,7 +30,8 @@ const instanceId = z
   .max(64)
   .regex(/^[A-Za-z0-9_-]+$/);
 
-const base = { id: instanceId };
+// What every card has: its id, and its own look if it sets one (#831).
+const base = { id: instanceId, look: cardLookSchema.optional().catch(undefined) };
 
 // Which apps an apps widget shows (#299): one group or any, one tag or any,
 // and the private apps shown, hidden, or alone (what `groupPrivateApps` did
@@ -145,24 +148,80 @@ const apiContent = {
   alerts: z.boolean().optional().catch(undefined),
 };
 
+// A status card (#1227): a line, saying what's down or that all's well, or a
+// list of its apps with each one's uptime over `range`. `filter` keeps it to
+// a group, a tag or both, or to the apps picked, whatever theirs are; an
+// empty one is every app that's checked. Optional, so a widget saved without
+// them (by 3.8 or a script) still saves; read, they're always there.
+export const STATUS_VIEWS = ["summary", "list"] as const;
+export const MAX_STATUS_PICKS = 100;
+const everyApp = () => ({ group: "", tag: "", apps: [] as string[] });
+const statusContent = {
+  title: z.string().max(60).optional().catch("").default(""),
+  view: z.enum(STATUS_VIEWS).optional().catch("summary").default("summary"),
+  range: z.enum(CARD_RANGE_KEYS).optional().catch("d1").default("d1"),
+  filter: z
+    .object({
+      group: z.string().optional().catch("").default(""),
+      tag: z.string().optional().catch("").default(""),
+      // One that isn't an id is dropped alone: with none left the card
+      // would be about every app.
+      apps: lenientArray(z.string().max(200)).optional().default([]),
+    })
+    .optional()
+    .catch(everyApp)
+    .default(everyApp),
+};
+
 // The header card's own switch for its date/time row (was the site-wide
 // `settings.components.clock` before 3.0).
 const headerCardContent = { showClock: z.boolean().catch(true).default(true) };
+// Whether a clock counts the seconds (#1225), as it always has. Optional,
+// so a widget saved without it still saves.
+const clockContent = { seconds: z.boolean().optional().catch(true).default(true) };
+
+// What a weather card shows with the weather now (#1226): nothing more, the
+// next hours, or the days from today. A wide one has room for both, so each
+// has its own count. Optional, so a widget saved without them (by 3.8 or a
+// script) still saves; read, they're always there.
+export const WEATHER_SHOWS = ["now", "hours", "days"] as const;
+export const WEATHER_HOURS = [6, 12] as const;
+export const WEATHER_DAYS = [3, 5, 7] as const;
+const weatherContent = {
+  show: z.enum(WEATHER_SHOWS).optional().catch("now").default("now"),
+  hours: z.literal(WEATHER_HOURS).optional().catch(6).default(6),
+  days: z.literal(WEATHER_DAYS).optional().catch(5).default(5),
+};
+
+// What a card for the sky and the days has on it (#1229): all of it, unless
+// it's set to less. Optional, as the others' are.
+export const SKY_PARTS = ["sun", "moon", "holidays"] as const;
+export type SkyPart = (typeof SKY_PARTS)[number];
+const skyContent = {
+  title: z.string().max(60).optional().catch("").default(""),
+  parts: lenientArray(z.enum(SKY_PARTS)).optional().default([...SKY_PARTS]),
+};
 
 export const widgetInstanceSchema = z.discriminatedUnion("type", [
   z.object({ ...base, type: z.literal("greeting") }),
-  z.object({ ...base, type: z.literal("headerCard"), ...headerCardContent }),
-  z.object({ ...base, type: z.literal("clock") }),
-  z.object({ ...base, type: z.literal("weather") }),
-  z.object({ ...base, type: z.literal("status") }),
+  z.object({ ...base, type: z.literal("headerCard"), ...headerCardContent, ...clockContent }),
+  z.object({ ...base, type: z.literal("clock"), ...clockContent }),
+  z.object({ ...base, type: z.literal("weather"), ...weatherContent }),
+  z.object({ ...base, type: z.literal("sky"), ...skyContent }),
+  z.object({ ...base, type: z.literal("status"), ...statusContent }),
   z.object({ ...base, type: z.literal("calendar"), ...calendarSchema.shape }),
   z.object({ ...base, type: z.literal("notes"), ...notesSchema.shape }),
   z.object({ ...base, type: z.literal("feed"), ...feedSchema.shape }),
   z.object({ ...base, type: z.literal("countdown"), ...countdownSchema.shape }),
-  z.object({ ...base, type: z.literal("worldClocks"), ...worldClocksSchema.shape }),
+  z.object({ ...base, type: z.literal("worldClocks"), ...worldClocksSchema.shape, ...clockContent }),
   z.object({ ...base, type: z.literal("systemStats"), ...systemStatsSchema.shape }),
   z.object({ ...base, type: z.literal("integration"), ...integrationContent }),
   z.object({ ...base, type: z.literal("api"), ...apiContent }),
+  // The Media page's rows as cards (#1202): who sees them and what feeds
+  // them are the page's settings, so they have none.
+  z.object({ ...base, type: z.literal("mediaAdded") }),
+  z.object({ ...base, type: z.literal("mediaEpisodes") }),
+  z.object({ ...base, type: z.literal("mediaFilms") }),
   z.object({ ...base, type: z.literal("favorites") }),
   z.object({ ...base, type: z.literal("apps"), ...appsContent }),
   z.object({ ...base, type: z.literal("bookmarks"), ...bookmarksContent }),
@@ -190,7 +249,7 @@ export const widgetInstancesSchema = lenientArray(widgetInstanceSchema).default(
 // How many instances a config can hold in all, and how many feed cards: each
 // feed is MAX_FEED_URLS fetches per render, so the fan-out stays bounded. API
 // widgets are each a fetch per refresh window, so they're capped too (#302).
-export const MAX_WIDGET_INSTANCES = 64;
+export const MAX_WIDGET_INSTANCES = 100;
 export const MAX_API_WIDGETS = 20;
 
 // The caps on how many of one kind the list holds, as the saves state them:
@@ -207,6 +266,15 @@ export const WIDGET_CAPS = [
 // doesn't cut a list past it either, so a 2.x file with more widgets in all
 // is upgraded as it is, named by the upgrade and held the same way on save.
 export const WIDGET_TOTAL_CAP = { max: MAX_WIDGET_INSTANCES, label: "widgets" } as const;
+
+// Why no more widgets of a kind can be added to a list, or null when one can:
+// for the menus that add one, before the save would refuse it (#1241).
+export function capReached(list: readonly { type: string }[], type: string): string | null {
+  const cap = WIDGET_CAPS.find((c) => c.type === type);
+  if (cap && list.filter((w) => w.type === type).length >= cap.max) return `All ${cap.max} ${cap.label} a site can have are in use.`;
+  if (list.length >= WIDGET_TOTAL_CAP.max) return `All ${WIDGET_TOTAL_CAP.max} ${WIDGET_TOTAL_CAP.label} a site can have, on all its boards together, are in use.`;
+  return null;
+}
 
 const httpOrBlank = (u: string) => u.trim() === "" || /^https?:\/\//i.test(u.trim());
 
@@ -238,6 +306,8 @@ export function widgetInstancesUpdateSchemaFor(stored: readonly { type: string }
       list.forEach((w, i) => {
         if (ids.has(w.id)) ctx.addIssue({ code: "custom", message: "Duplicate widget id", path: [i, "id"] });
         ids.add(w.id);
+        if (w.type === "status" && w.filter.apps.length > MAX_STATUS_PICKS)
+          ctx.addIssue({ code: "custom", message: "Too many apps picked", path: [i, "filter", "apps"] });
         if (w.type === "feed") {
           if (w.urls.length > MAX_FEED_URLS)
             ctx.addIssue({ code: "custom", message: "Too many feed URLs", path: [i, "urls"] });

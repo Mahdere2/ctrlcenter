@@ -4,17 +4,18 @@ import userEvent from "@testing-library/user-event";
 import { EditModeProvider } from "@/components/EditMode";
 import SiteBarClient, { type SiteBarProps } from "./SiteBarClient";
 import { SiteNavigateContext } from "./navigate";
+import { StoredSiteBarContext } from "./stored";
 import { CustomizeProvider, useCustomize } from "@/components/Customize";
 
 // The site bar (#640): search in the middle, one menu on the right.
 const push = vi.fn();
 // Where the account's changes stand (#1043).
-const sync = vi.hoisted(() => ({ state: "saved" as string }));
+const sync = vi.hoisted(() => ({ state: "saved" as string, replaced: null as string[] | null, replacedSeen: false, nameUnsent: false }));
 // An app's icon reads the look's surface.
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
   useLookPrefs: () => ({ surfaceIsLight: false }),
-  useAccountSyncStatus: () => ({ state: sync.state, tooLarge: null, waiting: { keys: [], kept: [] } }),
+  useAccountSyncStatus: () => ({ ...sync, tooLarge: null, waiting: { keys: [], kept: [] } }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -209,6 +210,23 @@ describe("an admin's search (#669)", () => {
     expect(push).toHaveBeenCalledWith("/admin/backup");
   });
 
+  // #1269: over Site look, it's as that page has just stored it.
+  it("takes its own settings from the admin's frame over the layout's", () => {
+    const bar = () => document.querySelector<HTMLElement>("[data-site-bar]")!;
+    const { rerender } = render(<SiteBarClient {...base} admin current="admin" />);
+    expect(bar().className).not.toContain("backdrop-blur");
+    screen.getByRole("button", { name: "Search" });
+    rerender(
+      <StoredSiteBarContext.Provider value={{ searchField: false, searchAlign: "left", backdrop: "toolbar" }}>
+        <SiteBarClient {...base} admin current="admin" />
+      </StoredSiteBarContext.Provider>
+    );
+    expect(bar().className).toContain("backdrop-blur");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    // The phone's bar has no Search either.
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
+  });
+
   it("names the setting's card in the address from outside the admin", async () => {
     const user = userEvent.setup();
     render(<SiteBarClient {...base} admin index={{ ...base.index, admin: { first: false } }} />);
@@ -319,6 +337,22 @@ describe("the palette's actions (#546)", () => {
     await user.keyboard("{Enter}{Enter}");
     expect(posted).toEqual([request]);
     await screen.findByText("Done: Restart plex.");
+  });
+
+  // #1138: beside a long container's name, what it's on shrank to a stray
+  // "…", and the question lost its "on Portainer?".
+  it("puts what an action is on under a name too long to sit beside, and cuts nothing off the question", async () => {
+    const user = userEvent.setup();
+    render(<SiteBarClient {...admin} />);
+    await user.type(field(), "restart plex");
+    await screen.findByRole("option", { name: /Restart plex/ });
+    const meta = screen.getByText("Portainer · Up 2 hours");
+    expect(meta.parentElement!.className).toMatch(/\bflex-wrap\b/);
+    expect(meta.className).not.toMatch(/\bshrink-\[/);
+    await user.keyboard("{Enter}");
+    const question = screen.getByText("Restart plex on Portainer?");
+    expect(question.className).not.toMatch(/\btruncate\b/);
+    expect(question.className).toContain("[overflow-wrap:anywhere]");
   });
 
   it("runs an action once, however many times Enter is pressed while it runs (#656)", async () => {
@@ -526,7 +560,8 @@ describe("the site bar's menu", () => {
 // #1043: pinning a favorite offline said nothing outside My account.
 describe("a change that hasn't reached the account", () => {
   afterEach(() => {
-    sync.state = "saved";
+    Object.assign(sync, { state: "saved", replaced: null, replacedSeen: false, nameUnsent: false });
+    localStorage.clear();
   });
 
   it("marks the avatar, quietly, in the site bar and the bottom bar, and says so to a screen reader", () => {
@@ -541,6 +576,45 @@ describe("a change that hasn't reached the account", () => {
     // In one piece of text with the label: a part of its own in the tab's
     // column was read "My account , a change not saved…".
     expect(within(screen.getByRole("link", { name: /^My account/ })).getByText("My account, a change not saved to your account yet").className).toContain("sr-only");
+  });
+
+  // #1102: a ring with nothing to say why, but to a screen reader.
+  it("says why beside My account in the menu, and as the menu's tooltip", async () => {
+    const user = userEvent.setup();
+    for (const [now, tip, note] of [
+      [{ state: "unsent" }, "A change isn't saved to your account yet", "Not saved yet"],
+      // A display name has a route of its own.
+      [{ nameUnsent: true }, "A change isn't saved to your account yet", "Not saved yet"],
+      [{ state: "signed-out" }, "You've been signed out here: sign in again to save a change", "Signed out"],
+      [{ replaced: ["ctrlcenter:motion"] }, "Another device's change was kept over one made here", "Change not kept"],
+    ] as const) {
+      Object.assign(sync, { state: "saved", replaced: null, nameUnsent: false }, now);
+      const { unmount } = render(<SiteBarClient {...base} />);
+      expect(siteMenu().querySelector("[title]")?.getAttribute("title")).toBe(tip);
+      await user.click(siteMenu());
+      within(screen.getByRole("navigation", { name: "Site menu" })).getByText(note);
+      unmount();
+    }
+    // Once My account has shown what wasn't kept, no other page says it.
+    Object.assign(sync, { state: "replaced", replaced: ["ctrlcenter:motion"], replacedSeen: true });
+    const { container } = render(<SiteBarClient {...base} />);
+    expect(container.querySelectorAll("[data-unsaved]")).toHaveLength(0);
+    expect(siteMenu().querySelector("[title]")).toBeNull();
+  });
+
+  // #1102: a session ended from elsewhere left the page a visitor's, with
+  // nothing saying a change made before it still waited.
+  it("says a change waits for signing in, beside Sign in", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("ctrlcenter:prefs-pending", JSON.stringify({ id: "sam", keys: ["ctrlcenter:theme"], values: { "ctrlcenter:theme": "dark" } }));
+    const { unmount } = render(<SiteBarClient {...base} you={null} />);
+    expect(screen.getByRole("link", { name: "Sign in, to save a change waiting here" })).toBeTruthy();
+    await user.click(siteMenu());
+    within(screen.getByRole("navigation", { name: "Site menu" })).getByText("Change waiting");
+    unmount();
+    localStorage.clear();
+    render(<SiteBarClient {...base} you={null} />);
+    expect(screen.queryByRole("link", { name: /waiting here/ })).toBeNull();
   });
 
   it("isn't marked while a change is only on its way, nor for a visitor", () => {

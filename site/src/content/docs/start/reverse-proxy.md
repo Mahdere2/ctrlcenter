@@ -87,8 +87,8 @@ server {
     ssl_certificate     /etc/ssl/home.example.com.pem;
     ssl_certificate_key /etc/ssl/home.example.com.key;
 
-    # Room for wallpapers and backups.
-    client_max_body_size 32m;
+    # Room for a backup, which carries your wallpapers, icons and fonts.
+    client_max_body_size 100m;
 
     location / {
         proxy_pass http://127.0.0.1:3000;

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ICON_POLICY } from "@/lib/csp";
 import { readIcon } from "@/lib/uploads";
 
 // Public: uploaded custom icons render on the (unauthenticated) dashboard. Served
@@ -20,8 +21,7 @@ export async function GET(
       "X-Content-Type-Options": "nosniff",
       // Defense for SVG: even on direct navigation, neutralize scripts/objects so
       // an uploaded SVG can't run code on our origin. Harmless for raster types.
-      "Content-Security-Policy":
-        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:",
+      "Content-Security-Policy": ICON_POLICY,
     },
   });
 }

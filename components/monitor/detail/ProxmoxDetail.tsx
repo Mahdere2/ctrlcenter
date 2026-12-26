@@ -173,9 +173,9 @@ function GuestRow({ guest: g }: { guest: ProxmoxGuest }) {
 
 // One backup task, with when it started in the viewer's zone.
 function BackupRow({ backup: b, now }: { backup: ProxmoxBackup; now: number | null }) {
-  const { timezone, zoneTag } = useViewerZone();
+  const { timezone, zoneTag, timeFormat } = useViewerZone();
   const o = OUTCOME[b.outcome];
-  const started = b.startedAt !== null && now !== null ? clock(b.startedAt, timezone, zoneTag).replace(" ", NBSP) : null;
+  const started = b.startedAt !== null && now !== null ? clock(b.startedAt, timezone, zoneTag, timeFormat).replace(" ", NBSP) : null;
   return (
     <Row
       leading={<GlyphBubble name="box" tone={b.outcome === "failed" ? "down" : "muted"} />}

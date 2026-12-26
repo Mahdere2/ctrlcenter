@@ -8,15 +8,35 @@ export type ChipOption<T extends string | number> = {
   label: ReactNode;
 };
 
-type ChipSize = "2xs" | "xs" | "sm" | "md" | "lg";
+type ChipSize = "2xs" | "xs" | "snug" | "sm" | "md" | "lg";
+
+// What makes a chip a finger's width on a phone (#979, #824): its label is
+// at least 44px less the chip's own padding. On the label, not the chip: a
+// minimum on a chip takes the place of the one it has by itself, its
+// words' width, so chips sharing a row shrank under their words and never
+// took a second line (the heading choices at 320px with large text).
+// The padding is taken off as it is, less in a compact page (#1297).
+const CHIP_LABEL_MIN: Record<ChipSize, string> = {
+  "2xs": "min-w-[calc(2.75rem-var(--spacing)*5)]",
+  xs: "min-w-[calc(2.75rem-var(--spacing)*5)]",
+  snug: "min-w-[calc(2.75rem-var(--spacing)*3.5)]",
+  sm: "min-w-[calc(2.75rem-var(--spacing)*6)]",
+  md: "min-w-[calc(2.75rem-var(--spacing)*6)]",
+  lg: "min-w-[calc(2.75rem-var(--spacing)*8)]",
+};
 
 // The padding/text size of each chip. The selected/muted colors and the border
 // shell are invariant — only the scale differs between call sites.
 const CHIP_SIZE: Record<ChipSize, string> = {
   "2xs": "px-2.5 py-1 text-[10px]",
   xs: "px-2.5 py-1 text-xs",
+  // sm, closer on a phone, where five choices (what's behind the icons,
+  // "Standard" to "Squircle") put the last on a line of its own (#1330).
+  snug: "px-1.75 py-1.5 text-xs md:px-3",
   sm: "px-3 py-1.5 text-xs",
-  md: "px-4 py-2 text-xs",
+  // Closer on a phone, where four choices ("As themed" to "Large") took a
+  // second line by a few pixels.
+  md: "px-3 py-2 text-xs md:px-4",
   lg: "px-4 py-2 text-sm",
 };
 
@@ -48,6 +68,7 @@ export function ChipGroup<T extends string | number>({
   shrink = false,
   rounded = "lg",
   capitalize = false,
+  onPage = false,
   offLabel,
 }: {
   label: string;
@@ -59,18 +80,26 @@ export function ChipGroup<T extends string | number>({
   equal?: boolean;
   /** Shrink the row to its content instead of filling its container (w-fit). */
   fit?: boolean;
-  /** Keep the row intact next to a flexible sibling (shrink-0). */
+  /** Keep the row intact next to a flexible sibling (shrink-0), up to the
+   *  width of what it's in: past that its chips take a second line. */
   shrink?: boolean;
   rounded?: "md" | "lg";
   capitalize?: boolean;
+  /** Set straight on the page, outside any card (.page-control). */
+  onPage?: boolean;
   offLabel?: (value: T) => ReactNode;
 }) {
-  // 44px tall on a phone, a finger's target (#1042, #979); the focus ring
-  // drawn inside each chip, where the row's rounded clip can't cut it to a
-  // line (#1025).
-  const chip = `inline-flex min-h-11 items-center justify-center gap-1.5 -outline-offset-2 transition-colors md:min-h-0 ${
+  // 44px tall for a finger, on a phone (#1042, #979) or a tablet (#1340), and
+  // on a phone as wide: a short name ("1h") made a chip 31px across, and a
+  // theme's small text took "30d" under 44 too (#824); its label holds that
+  // width (CHIP_LABEL_MIN). A chip is never narrower than its words: the ones
+  // sharing a row take what's left equally, and a second line when the
+  // row can't hold them all. The focus ring is drawn inside each chip,
+  // where the row's rounded clip can't cut it to a line (#1025).
+  const chip = `inline-flex min-h-11 items-center justify-center -outline-offset-2 transition-colors md:not-pointer-coarse:min-h-0 ${
     CHIP_SIZE[size]
   }${equal ? " flex-1" : ""}${capitalize ? " capitalize" : ""}`;
+  const text = `inline-flex items-center justify-center gap-1.5 ${CHIP_LABEL_MIN[size]} md:min-w-0`;
   const isOff = !options.some((o) => o.value === value);
   const rove = useRovingFocus();
   return (
@@ -78,9 +107,11 @@ export function ChipGroup<T extends string | number>({
       role="group"
       aria-label={label}
       {...rove.props}
-      className={`flex overflow-hidden border border-fg/10 ${
+      // The chips take a second line where one doesn't hold them (a 320px
+      // phone with a theme's large text, #824): the last was cut off.
+      className={`flex flex-wrap overflow-hidden border border-fg/10 ${
         rounded === "md" ? "rounded-md" : "rounded-lg"
-      }${fit ? " w-fit" : ""}${shrink ? " shrink-0" : ""}`}
+      }${fit ? " w-fit" : ""}${shrink ? " max-w-full shrink-0" : ""}${onPage ? " page-control" : ""}`}
     >
       {rove.hint}
       {options.map((o) => (
@@ -96,11 +127,13 @@ export function ChipGroup<T extends string | number>({
               : "text-ink-50 hover:text-ink-80"
           }`}
         >
-          {o.label}
+          <span className={text}>{o.label}</span>
         </button>
       ))}
       {isOff && offLabel && (
-        <span className={`${chip} bg-fg/15 text-fg`}>{offLabel(value)}</span>
+        <span className={`${chip} bg-fg/15 text-fg`}>
+          <span className={text}>{offLabel(value)}</span>
+        </span>
       )}
     </div>
   );
@@ -121,12 +154,15 @@ export function ChipToggles<T extends string>({
   selected,
   onChange,
   size = "xs",
+  onPage = false,
 }: {
   label: string;
   options: readonly ChipOption<T>[];
   selected: readonly T[];
   onChange: (selected: T[]) => void;
   size?: ChipSize;
+  /** Set straight on the page, outside any card (.page-control). */
+  onPage?: boolean;
 }) {
   return (
     <div role="group" aria-label={label} className="flex min-w-0 max-w-full flex-wrap gap-1.5">
@@ -142,12 +178,13 @@ export function ChipToggles<T extends string>({
             }
             // A chip that's on is ticked and edged too, not only a shade
             // darker, which in light mode was hard to tell from the rest
-            // (#958); 44px tall on a phone, as ChipGroup's are.
+            // (#958); 44px tall on a phone, as ChipGroup's are, and on a
+            // tablet, where a finger presses it too (#1241).
             // A long name without a space is cut short, not let push the
             // page sideways on a phone (#841's try-out).
-            className={`inline-flex min-h-11 max-w-full min-w-0 items-center gap-1 rounded-lg border transition-colors md:min-h-0 ${CHIP_SIZE[size]} ${
+            className={`inline-flex min-h-11 max-w-full min-w-0 items-center gap-1 rounded-lg border transition-colors md:not-pointer-coarse:min-h-0 ${CHIP_SIZE[size]} ${
               on ? "border-fg/40 bg-fg/15 font-medium text-fg" : "border-fg/10 text-ink-50 hover:text-ink-80"
-            }`}
+            }${onPage ? " page-control" : ""}`}
           >
             {on && (
               <svg aria-hidden viewBox="0 0 16 16" className="-ml-0.5 h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

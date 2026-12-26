@@ -265,6 +265,24 @@ describe("requests", () => {
     await expect(run(d)).rejects.toThrow("Is the URL an Immich?");
   });
 
+  // #1368: Tdarr gives its status to anyone, so a wrong key passed.
+  it("probes what wants the key too, where the service answers the rest to anyone", async () => {
+    const saved = LITE_CATALOG.immich;
+    LITE_CATALOG.immich = def({
+      label: "Immich",
+      requests: { main: { path: "/api/stats" }, who: { path: "/api/who" } },
+      probe: { from: "who", expect: "$.v", version: "$.v", signedIn: "main" },
+    });
+    try {
+      answer = (call) => (call.url.endsWith("/who") ? ok({ v: "1.2.3" }) : new Response("", { status: 401 }));
+      expect((await probeLite("immich", cfg)).ok).toBe(false);
+      answer = (call) => ok(call.url.endsWith("/who") ? { v: "1.2.3" } : { n: 1 });
+      expect(await probeLite("immich", cfg)).toEqual({ ok: true, detail: "Immich 1.2.3" });
+    } finally {
+      LITE_CATALOG.immich = saved;
+    }
+  });
+
   it("probes with a fresh sign-in, names the version, and asks whether it's the right service", async () => {
     const saved = LITE_CATALOG.immich;
     LITE_CATALOG.immich = def({ label: "Immich" });
@@ -545,6 +563,26 @@ describe("a health rule's reply that doesn't hold what it reads", () => {
     const snap = mapLiteSnapshot(d, { main: { result: null, error: { code: 2 } } });
     expect(snap.unread).toEqual([0]);
     expect(snap.trouble).toEqual([]);
+  });
+
+  // #1136: Emby's sessions, come back as an error's object, read "0
+  // streams" beside a green dot.
+  it("doesn't count what isn't a list as none, in a field or a rule", () => {
+    const d = def({
+      fields: [
+        { label: "Streams", from: "main", path: "$[*]", reduce: "count" },
+        { label: "Alerts", from: "main", path: "$.alerts[*]", reduce: "count" },
+      ],
+      health: [{ from: "main", path: "$.alerts[*]", reduce: "count", test: "> 0", says: "{n} alerts" }],
+    });
+    const read = (main: unknown) => {
+      const snap = mapLiteSnapshot(d, { main });
+      return { fields: snap.fields.map((f) => f.number), unread: snap.unread ?? [] };
+    };
+    expect(read({ alerts: "Sign in first" })).toEqual({ fields: [null, null], unread: [0] });
+    // Nothing there, or null, is an empty list: some services write one so.
+    expect(read({ alerts: null })).toEqual({ fields: [null, 0], unread: [] });
+    expect(read([])).toEqual({ fields: [0, 0], unread: [] });
   });
 });
 

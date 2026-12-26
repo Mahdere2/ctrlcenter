@@ -1,6 +1,8 @@
 // Type-only: lib/theme.ts must stay free of runtime imports, since the smoke
 // run loads it straight into Node (scripts/smoke.mjs).
 import type { FontId } from "./fonts";
+import type { IconStyle } from "./icon-style";
+import type { Typography } from "./typography";
 
 // The built-in default accent gradient (page heading, primary buttons, focus
 // rings, background glow), used when neither the admin nor the visitor has
@@ -29,28 +31,59 @@ export type DesignId =
   | "carve"
   | "stripe"
   | "sketch"
-  | "console";
+  | "console"
+  | "poster"
+  | "press"
+  | "frame"
+  | "corners"
+  | "bevel"
+  | "stack"
+  | "leaf"
+  | "metal";
 
-export const DESIGNS: { id: DesignId; name: string; description: string }[] = [
-  { id: "glass", name: "Glass", description: "Frosted and blurred (default)" },
-  { id: "aero", name: "Aero", description: "Glossy translucent sheen" },
-  { id: "flat", name: "Flat", description: "Solid surfaces, clean edges" },
-  { id: "soft", name: "Soft", description: "Rounded, softly elevated" },
-  { id: "minimal", name: "Minimal", description: "Barely-there hairlines" },
-  { id: "bold", name: "Bold", description: "Sharp, high-contrast" },
-  { id: "cyber", name: "Cyber", description: "Neon, techy glow" },
-  { id: "clay", name: "Clay", description: "Chunky, soft-moulded" },
-  { id: "frost", name: "Frost", description: "Heavy frosted glass" },
-  { id: "outline", name: "Outline", description: "Accent-outlined, no fill" },
-  { id: "paper", name: "Paper", description: "Opaque, softly shadowed" },
-  { id: "gradient", name: "Gradient", description: "Accent-washed surface" },
-  { id: "aura", name: "Aura", description: "Borderless, haloed in accent glow" },
-  { id: "emboss", name: "Emboss", description: "Soft-raised from the page" },
-  { id: "carve", name: "Carve", description: "Recessed, pressed into the page" },
-  { id: "stripe", name: "Stripe", description: "Crisp card, accent top bar" },
-  { id: "sketch", name: "Sketch", description: "Hand-drawn dashed outlines" },
-  { id: "console", name: "Console", description: "Terminal panel, accent edge" },
+// How the Design tab lays them out (#834): in groups, one labelled row each,
+// as the palettes, the fonts and the scenes are.
+export const DESIGN_GROUPS = [
+  { id: "glass", name: "Glass", description: "What's behind a card shows through it" },
+  { id: "solid", name: "Solid", description: "A plain fill, told apart by an edge or a shape" },
+  { id: "lines", name: "Lines", description: "The outline does the work" },
+  { id: "raised", name: "Raised", description: "Light and shadow lift a card, or press it in" },
+  { id: "material", name: "Materials", description: "Made of something: paper, print or metal" },
+] as const;
+
+export type DesignGroupId = (typeof DESIGN_GROUPS)[number]["id"];
+
+// A group's designs show in this order.
+export const DESIGNS: { id: DesignId; group: DesignGroupId; name: string; description: string }[] = [
+  { id: "glass", group: "glass", name: "Glass", description: "Frosted and blurred" },
+  { id: "aero", group: "glass", name: "Aero", description: "Glossy translucent sheen" },
+  { id: "frost", group: "glass", name: "Frost", description: "Heavy frosted glass" },
+  { id: "gradient", group: "glass", name: "Gradient", description: "Accent-washed surface" },
+  { id: "flat", group: "solid", name: "Flat", description: "Solid surfaces, clean edges" },
+  { id: "leaf", group: "solid", name: "Leaf", description: "Two round corners, two square" },
+  { id: "stripe", group: "solid", name: "Stripe", description: "Crisp card, accent top bar" },
+  { id: "bold", group: "solid", name: "Bold", description: "Sharp, high-contrast" },
+  { id: "cyber", group: "solid", name: "Cyber", description: "Neon, techy glow" },
+  { id: "console", group: "solid", name: "Console", description: "Terminal panel, accent edge" },
+  { id: "minimal", group: "lines", name: "Minimal", description: "Barely-there hairlines" },
+  { id: "outline", group: "lines", name: "Outline", description: "Accent-outlined, no fill" },
+  { id: "frame", group: "lines", name: "Frame", description: "A certificate's double line" },
+  { id: "corners", group: "lines", name: "Corners", description: "A mark in each corner" },
+  { id: "sketch", group: "lines", name: "Sketch", description: "Hand-drawn dashed outlines" },
+  { id: "soft", group: "raised", name: "Soft", description: "Rounded, softly elevated" },
+  { id: "clay", group: "raised", name: "Clay", description: "Chunky, soft-molded" },
+  { id: "emboss", group: "raised", name: "Emboss", description: "Soft-raised from the page" },
+  { id: "carve", group: "raised", name: "Carve", description: "Recessed, pressed into the page" },
+  { id: "aura", group: "raised", name: "Aura", description: "Borderless, haloed in accent glow" },
+  { id: "bevel", group: "raised", name: "Bevel", description: "Raised edges, like an old desktop window" },
+  { id: "paper", group: "material", name: "Paper", description: "A laid sheet, casting a shadow" },
+  { id: "stack", group: "material", name: "Stack", description: "More sheets showing underneath" },
+  { id: "press", group: "material", name: "Press", description: "A newspaper's rules, over and under" },
+  { id: "poster", group: "material", name: "Poster", description: "Flat ink, halftone, a slipped second color" },
+  { id: "metal", group: "material", name: "Metal", description: "Brushed metal with a sheen" },
 ];
+
+export const DESIGN_ROWS = DESIGN_GROUPS.map((g) => ({ ...g, designs: DESIGNS.filter((d) => d.group === g.id) }));
 
 export const DESIGN_IDS = DESIGNS.map((d) => d.id) as [DesignId, ...DesignId[]];
 
@@ -95,13 +128,17 @@ export type SceneId =
   | "bokeh"
   | "beams"
   | "bubbles"
-  | "glyphs";
+  | "glyphs"
+  | "vellum"
+  | "wash"
+  | "graph"
+  | "noise";
 
 // `still` marks a scene that never moves (badged "Still" in the pickers; the
 // motion controls have nothing to do for it).
 export const SCENES: { id: SceneId; name: string; description: string; still?: true }[] = [
   { id: "none", name: "None", description: "A plain surface, no backdrop" },
-  { id: "aurora", name: "Aurora", description: "Floating accent glow (default)" },
+  { id: "aurora", name: "Aurora", description: "Floating accent glow" },
   { id: "abyss", name: "Abyss", description: "Deep sea — drifting marine snow" },
   { id: "nebula", name: "Nebula", description: "Drifting clouds of accent light" },
   { id: "grid", name: "Grid", description: "Perspective grid to the horizon" },
@@ -126,6 +163,10 @@ export const SCENES: { id: SceneId; name: string; description: string; still?: t
   { id: "beams", name: "Beams", description: "Diagonal bars of light sweeping slowly" },
   { id: "bubbles", name: "Bubbles", description: "Rings rising, wobbling and popping" },
   { id: "glyphs", name: "Glyphs", description: "Terminal glyphs raining down, lit by the accent" },
+  { id: "vellum", name: "Vellum", description: "A sheet of paper: faint fibers, lit from one corner", still: true },
+  { id: "wash", name: "Wash", description: "One soft wash of the accent, thinning into the page", still: true },
+  { id: "graph", name: "Graph paper", description: "Fine squared paper, every fifth line heavier", still: true },
+  { id: "noise", name: "Noise", description: "An even, fine grain and nothing else", still: true },
 ];
 
 export const SCENE_IDS = SCENES.map((s) => s.id) as [SceneId, ...SceneId[]];
@@ -155,12 +196,32 @@ export type ModeColors = { dark: ColorSet; light: ColorSet };
 // apply with one tap and then tweak.
 export type PresetTheme = { name: string } & ModeColors;
 
-// Color-only presets, ordered around the hue wheel (neutral → warm → green →
-// teal/cyan → blue → indigo → violet → pink) so the palette row reads as an even
-// spectrum rather than clustering on any one family.
-export const BASE_THEMES: PresetTheme[] = [
+// How the Colors tab lays the palettes out (#835): in groups, one labelled
+// row each, since 36 tiles in one grid are too many to look through.
+export const PALETTE_GROUPS = [
+  { id: "muted", name: "Muted", description: "Grays and quiet colors, at home in an office" },
+  { id: "warm", name: "Warm", description: "Earthy ones, embers and grain" },
+  { id: "green", name: "Green", description: "Leaf, moss and lime" },
+  { id: "blue", name: "Blue", description: "Teal, ice and night" },
+  { id: "violet", name: "Violet and pink", description: "From indigo to wine" },
+  { id: "bold", name: "Bold", description: "Vivid accents that stand out" },
+  { id: "contrast", name: "High contrast", description: "Black and white, with the scene turned down for the most readable text" },
+] as const;
+
+export type PaletteGroupId = (typeof PALETTE_GROUPS)[number]["id"];
+
+// `intensity`: what the palette turns the scene down to (the Scene tab's
+// Intensity, in percent). At its full strength a scene's glow makes fog of
+// black and white, on a phone above all, and the text over it no easier to
+// read than any other look's.
+export type Palette = PresetTheme & { group: PaletteGroupId; intensity?: number };
+
+// Color-only presets. A group's palettes show in this order. The colors are
+// what a saved look is matched by, so a palette's don't change once shipped.
+export const BASE_THEMES: Palette[] = [
   {
     name: "Mono",
+    group: "muted",
     dark: { background: "#0f0f10", foreground: "#e8e8ea", accentFrom: "#a1a1aa", accentTo: "#71717a" },
     light: { background: "#efeff0", foreground: "#1b1b1d", accentFrom: "#52525b", accentTo: "#71717a" },
   },
@@ -168,31 +229,37 @@ export const BASE_THEMES: PresetTheme[] = [
     // Warm-gray counterpart to Mono's cool zinc: greige surfaces with muted
     // stone accents — the "no color" choice that still feels warm.
     name: "Stone",
+    group: "muted",
     dark: { background: "#131211", foreground: "#e8e6e3", accentFrom: "#a8a29e", accentTo: "#78716c" },
     light: { background: "#f1efec", foreground: "#26231f", accentFrom: "#57534e", accentTo: "#78716c" },
   },
   {
     name: "Crimson",
+    group: "bold",
     dark: { background: "#150807", foreground: "#f6e6e4", accentFrom: "#ef4444", accentTo: "#f87171" },
     light: { background: "#f8eceb", foreground: "#2a1110", accentFrom: "#dc2626", accentTo: "#b91c1c" },
   },
   {
     name: "Terracotta",
+    group: "warm",
     dark: { background: "#170e0b", foreground: "#f2e6e0", accentFrom: "#e2725b", accentTo: "#d99058" },
     light: { background: "#f6ece6", foreground: "#31201a", accentFrom: "#bc4a2f", accentTo: "#a8642e" },
   },
   {
     name: "Ember",
+    group: "warm",
     dark: { background: "#160c06", foreground: "#f6ebe2", accentFrom: "#fb923c", accentTo: "#f97316" },
     light: { background: "#f7eee3", foreground: "#2a1a0e", accentFrom: "#ea580c", accentTo: "#c2410c" },
   },
   {
     name: "Sand",
+    group: "warm",
     dark: { background: "#161109", foreground: "#efe6d4", accentFrom: "#d97706", accentTo: "#f59e0b" },
     light: { background: "#f4ecdf", foreground: "#2b2418", accentFrom: "#b45309", accentTo: "#d97706" },
   },
   {
     name: "Harvest",
+    group: "warm",
     // Warm parchment and charcoal, with corn-yellow and pumpkin accents.
     // Its colours are its own (#919).
     dark: { background: "#201e1b", foreground: "#eed9a8", accentFrom: "#f5b729", accentTo: "#f7782a" },
@@ -200,16 +267,19 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Citrus",
+    group: "green",
     dark: { background: "#121406", foreground: "#eef0dc", accentFrom: "#a3e635", accentTo: "#facc15" },
     light: { background: "#f4f5e2", foreground: "#23260f", accentFrom: "#65a30d", accentTo: "#ca8a04" },
   },
   {
     name: "Forest",
+    group: "green",
     dark: { background: "#0c1410", foreground: "#e7f0e9", accentFrom: "#34d399", accentTo: "#10b981" },
     light: { background: "#eef4ee", foreground: "#14241b", accentFrom: "#059669", accentTo: "#047857" },
   },
   {
     name: "Moss",
+    group: "green",
     // Muted grey-green and pale sand, with leaf and sage-teal accents.
     // Its colours are its own (#919).
     // The light ink sits a step deeper than a sand page usually gets, so it
@@ -219,6 +289,7 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Neon Night",
+    group: "bold",
     // Near-black and off-white, with acid-green and hot-pink accents.
     // Its colours are its own (#919).
     dark: { background: "#1c1d1f", foreground: "#f3f4ee", accentFrom: "#9cde44", accentTo: "#f3377f" },
@@ -226,6 +297,7 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Shoal",
+    group: "blue",
     // Deep sea teal and cream, with lagoon-teal and ochre accents.
     // Its colours are its own (#919).
     dark: { background: "#062832", foreground: "#e9e4d6", accentFrom: "#2fa69c", accentTo: "#bd8f12" },
@@ -233,16 +305,19 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Aqua",
+    group: "blue",
     dark: { background: "#04141a", foreground: "#d6f0f3", accentFrom: "#22d3ee", accentTo: "#38bdf8" },
     light: { background: "#e6f6fa", foreground: "#0a2a32", accentFrom: "#0891b2", accentTo: "#0284c7" },
   },
   {
     name: "Cobalt",
+    group: "blue",
     dark: { background: "#06101f", foreground: "#dbe7f5", accentFrom: "#3b82f6", accentTo: "#06b6d4" },
     light: { background: "#e8f0f9", foreground: "#0e2038", accentFrom: "#1d4ed8", accentTo: "#0e7490" },
   },
   {
     name: "Fjord",
+    group: "blue",
     // Slate blue-grey and snow, with glacier-blue accents.
     // Its colours are its own (#919).
     dark: { background: "#2b323e", foreground: "#dfe6ee", accentFrom: "#84c6cd", accentTo: "#7a9cc7" },
@@ -250,6 +325,7 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Midnight",
+    group: "blue",
     // Ink-blue night and periwinkle, with cornflower and cyan accents.
     // Its colours are its own (#919).
     dark: { background: "#171929", foreground: "#c6cdf0", accentFrom: "#80a8f3", accentTo: "#36bce0" },
@@ -257,16 +333,19 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Indigo",
+    group: "violet",
     dark: { background: "#0d0f1c", foreground: "#e3e6f5", accentFrom: "#818cf8", accentTo: "#6366f1" },
     light: { background: "#ecedf8", foreground: "#16182c", accentFrom: "#4f46e5", accentTo: "#4338ca" },
   },
   {
     name: "Grape",
+    group: "violet",
     dark: { background: "#140d1f", foreground: "#ece6f5", accentFrom: "#a855f7", accentTo: "#7c3aed" },
     light: { background: "#f2ecfb", foreground: "#241634", accentFrom: "#9333ea", accentTo: "#7c3aed" },
   },
   {
     name: "Nightshade",
+    group: "violet",
     // Violet-black and white, with lavender and orchid-pink accents.
     // Its colours are its own (#919).
     dark: { background: "#1d1c29", foreground: "#f5f3f4", accentFrom: "#b48bf2", accentTo: "#f67dbb" },
@@ -274,6 +353,7 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Pastel",
+    group: "violet",
     // Soft navy and lilac-white, with pastel mauve and pink accents.
     // Its colours are its own (#919).
     dark: { background: "#1b1c2b", foreground: "#d2d8ef", accentFrom: "#c5a0f2", accentTo: "#efbbdf" },
@@ -281,12 +361,132 @@ export const BASE_THEMES: PresetTheme[] = [
   },
   {
     name: "Blush",
+    group: "violet",
     // Plum-black and blush-white, with rose and pink accents; its colours are
     // its own (#919).
     dark: { background: "#1a1016", foreground: "#f5e9f0", accentFrom: "#fb7185", accentTo: "#f472b6" },
     light: { background: "#f8eef3", foreground: "#2a121f", accentFrom: "#e11d48", accentTo: "#db2777" },
   },
+  // The fifteen of #835. Their colours are their own. Each is held to more
+  // than the first twenty-one were (lib/palettes.test.ts): text at 7:1, the
+  // accent readable as text, no accent that reads as a status, and further
+  // from every other palette than the pair people mixed up (#937).
+  {
+    // Pencil grey and paper white, with quiet teal accents.
+    name: "Pewter",
+    group: "muted",
+    dark: { background: "#262626", foreground: "#ebebeb", accentFrom: "#78c8c1", accentTo: "#5a9aaa" },
+    light: { background: "#fafafa", foreground: "#262626", accentFrom: "#016259", accentTo: "#2b9891" },
+  },
+  {
+    // Blue-grey, with steel-blue accents.
+    name: "Steel",
+    group: "muted",
+    dark: { background: "#0c1d2b", foreground: "#dfe5ec", accentFrom: "#8aafcf", accentTo: "#678899" },
+    light: { background: "#e5eef7", foreground: "#1d2a3a", accentFrom: "#34436d", accentTo: "#598dae" },
+  },
+  {
+    // Deep navy and cool white, with powder-blue and brass accents.
+    name: "Navy",
+    group: "muted",
+    dark: { background: "#0c1a3a", foreground: "#e2e8f4", accentFrom: "#9db8e8", accentTo: "#d3bb8a" },
+    light: { background: "#f1f5fc", foreground: "#122246", accentFrom: "#17306d", accentTo: "#8a713a" },
+  },
+  {
+    // Grey-green, with soft leaf accents.
+    name: "Sage",
+    group: "muted",
+    dark: { background: "#0f2417", foreground: "#dee8dc", accentFrom: "#7fbc8e", accentTo: "#6ca69f" },
+    light: { background: "#e2f3e5", foreground: "#1a2b20", accentFrom: "#25452f", accentTo: "#539181" },
+  },
+  {
+    // Warm grey-brown and greige, with dusty rose and mulberry accents.
+    name: "Taupe",
+    group: "muted",
+    dark: { background: "#251f1b", foreground: "#e9e4dc", accentFrom: "#cb9da0", accentTo: "#cdbb9e" },
+    light: { background: "#f3eae4", foreground: "#312622", accentFrom: "#713346", accentTo: "#a0814c" },
+  },
+  {
+    // Wine-dark and near white, with wine-red accents, well short of the red
+    // that says down.
+    name: "Claret",
+    group: "violet",
+    dark: { background: "#2c0e16", foreground: "#f1e4e6", accentFrom: "#e1859b", accentTo: "#ac8cad" },
+    light: { background: "#f9f3f3", foreground: "#2e1c20", accentFrom: "#73102a", accentTo: "#8b5c79" },
+  },
+  {
+    // Raw-earth brown and pale clay, with fired-clay accents.
+    name: "Umber",
+    group: "warm",
+    dark: { background: "#341f15", foreground: "#f0e2d3", accentFrom: "#db9680", accentTo: "#b48767" },
+    light: { background: "#ffe8d9", foreground: "#37231a", accentFrom: "#5c2e0d", accentTo: "#b9724c" },
+  },
+  {
+    // Oxide red-brown and warm cream, with rust and patina-blue accents.
+    name: "Rust",
+    group: "warm",
+    dark: { background: "#260e06", foreground: "#f5e5d3", accentFrom: "#d77c49", accentTo: "#5691a7" },
+    light: { background: "#fcebd5", foreground: "#371f19", accentFrom: "#7c291e", accentTo: "#2f6e7a" },
+  },
+  {
+    // Dry-field brown and straw yellow, with grain and crust accents.
+    name: "Wheat",
+    group: "warm",
+    dark: { background: "#282110", foreground: "#f5ecc6", accentFrom: "#dbcf96", accentTo: "#c38e66" },
+    light: { background: "#fff2c0", foreground: "#352917", accentFrom: "#6b4018", accentTo: "#bc7932" },
+  },
+  {
+    // Olive green in both, with leaf and brass accents.
+    name: "Olive",
+    group: "green",
+    dark: { background: "#1f2304", foreground: "#e5e7d0", accentFrom: "#9fbc4e", accentTo: "#a39335" },
+    light: { background: "#eff1d2", foreground: "#272b17", accentFrom: "#486426", accentTo: "#7e8e41" },
+  },
+  {
+    // Deep sea-green and pale foam, with mint and periwinkle accents.
+    name: "Tidepool",
+    group: "blue",
+    dark: { background: "#082c30", foreground: "#e0efee", accentFrom: "#76d2bb", accentTo: "#8c97e8" },
+    light: { background: "#def6f3", foreground: "#103038", accentFrom: "#015b52", accentTo: "#5e5fab" },
+  },
+  {
+    // Aubergine and pale lilac, with blossom-pink and honey accents.
+    name: "Fig",
+    group: "violet",
+    dark: { background: "#29172f", foreground: "#efe4ee", accentFrom: "#e19ba3", accentTo: "#cfab72" },
+    light: { background: "#f6eaf6", foreground: "#3a2842", accentFrom: "#63357e", accentTo: "#976323" },
+  },
+  {
+    // Saturated evening blue, with lamp-yellow accents; sky blue by day.
+    name: "Lantern",
+    group: "bold",
+    dark: { background: "#0b1f5c", foreground: "#e9f3fb", accentFrom: "#ebda73", accentTo: "#40b7c4" },
+    light: { background: "#dbefff", foreground: "#0a224a", accentFrom: "#0e49bc", accentTo: "#a17907" },
+  },
+  {
+    // Black and white only: text at 16:1 and more on a card.
+    name: "Ink",
+    group: "contrast",
+    intensity: 30,
+    dark: { background: "#000000", foreground: "#ffffff", accentFrom: "#ffffff", accentTo: "#bebebe" },
+    light: { background: "#ffffff", foreground: "#000000", accentFrom: "#000000", accentTo: "#555555" },
+  },
+  {
+    // Black and white, with lemon and cyan on black, ultramarine and purple
+    // on white.
+    name: "Beacon",
+    group: "contrast",
+    intensity: 30,
+    dark: { background: "#000000", foreground: "#ffffff", accentFrom: "#fffa45", accentTo: "#45e8e8" },
+    light: { background: "#ffffff", foreground: "#000000", accentFrom: "#0e03b9", accentTo: "#79028e" },
+  },
 ];
+
+// Each group with its palettes in registry order.
+export const PALETTE_ROWS = PALETTE_GROUPS.map((g) => ({
+  ...g,
+  palettes: BASE_THEMES.filter((p) => p.group === g.id),
+}));
 
 // A wallpaper (#333): an image behind the scene, per mode. `src` is an
 // https:// (or http://) URL or a same-origin path such as an upload's
@@ -376,8 +576,8 @@ export type SemanticKey = "up" | "down" | "warning" | "info";
 export type SemanticColors = Record<SemanticKey, string>;
 
 export const SEMANTIC_FIELDS: { key: SemanticKey; label: string; description: string }[] = [
-  { key: "up", label: "Up", description: "Online dots, success, recovered" },
-  { key: "down", label: "Down", description: "Offline dots, errors, danger buttons" },
+  { key: "up", label: "Up", description: "Online, success, recovered" },
+  { key: "down", label: "Down", description: "Offline, errors, danger buttons" },
   { key: "warning", label: "Warning", description: "Certificates near expiry, cautions" },
   { key: "info", label: "Info", description: "Maintenance, notices" },
 ];
@@ -388,6 +588,17 @@ export const SEMANTIC_KEYS = SEMANTIC_FIELDS.map((f) => f.key) as [SemanticKey, 
 export const DEFAULT_SEMANTIC: Record<"dark" | "light", SemanticColors> = {
   dark: { up: "#00d294", down: "#ff6568", warning: "#fcbb00", info: "#00bcfe" },
   light: { up: "#007956", down: "#bf000f", warning: "#953d00", info: "#0069a4" },
+};
+
+// The same four for eyes that tell red from green, or blue from yellow, poorly
+// (#833): blue, orange-red, yellow and pink on dark, and their deep likes on
+// light. Picked by simulating each kind of color vision and keeping the
+// closest two as far apart as these hues go: over twice as far as the standard
+// ones, whose light red and amber are all but one color to some
+// (lib/status-style.test.ts).
+export const SAFE_SEMANTIC: Record<"dark" | "light", SemanticColors> = {
+  dark: { up: "#5b96fa", down: "#ed7059", warning: "#fae58e", info: "#eea7d3" },
+  light: { up: "#0e509d", down: "#8a0509", warning: "#805b08", info: "#3d1b52" },
 };
 
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
@@ -408,6 +619,13 @@ export function sanitizeSemantic(input: unknown): SemanticColors | null {
 export function semanticEqual(a: SemanticColors | null | undefined, b: SemanticColors | null | undefined): boolean {
   if (!a || !b) return !a && !b;
   return SEMANTIC_KEYS.every((k) => a[k].toLowerCase() === b[k].toLowerCase());
+}
+// Whether a mode shows its statuses alike in two looks. A theme that names the
+// mode's standard colors shows what one that names none does: a site theme
+// writes them out for light where only dark has its own (lib/prefs.ts).
+export function statusAlike(a: SemanticColors | null | undefined, b: SemanticColors | null | undefined, mode: "dark" | "light"): boolean {
+  const standard = DEFAULT_SEMANTIC[mode];
+  return semanticEqual(a ?? standard, b ?? standard);
 }
 
 // Density (#330): how much air the layout has. Tailwind derives every spacing
@@ -542,8 +760,10 @@ export function sceneFxEqual(a: SceneFx | null | undefined, b: SceneFx | null | 
 // design. Applying one sets all of it at once (a pack without a tune resets
 // the tune); the visitor can still tweak each part afterward. (Surfaced as "Themes"
 // in the builder, alongside the visitor's saved CustomThemes.)
-// A pack may also carry a body font and a heading font (#330); without them
-// the visitor's (or the site default's) fonts stay as they are.
+// A pack may also carry a body font and a heading font (#330), and how its
+// type is set (#824); without them the visitor's (or the site default's)
+// stay as they are. Each has a light mode's of its own (#1265); absent,
+// light follows dark.
 export type ThemePack = {
   name: string;
   design: DesignId;
@@ -554,7 +774,16 @@ export type ThemePack = {
   sceneLight?: SceneId;
   tune?: Tune;
   font?: FontId;
+  fontLight?: FontId;
   headingFont?: FontId;
+  headingFontLight?: FontId;
+  typography?: Typography;
+  typographyLight?: Typography;
+  // How much air its layout has (#1297), in both modes; absent = the
+  // site's own, or the visitor's.
+  density?: Density;
+  // How it draws icons (#832), in both modes; absent = the site's own.
+  icons?: IconStyle;
   // Its own semantic colors per mode (#331); absent = the stylesheet's.
   status?: SemanticColors;
   statusLight?: SemanticColors;
@@ -576,6 +805,44 @@ export function packKey(pack: ThemePack): string {
   return pack.key ?? pack.name;
 }
 
+// The built-in themes an update gave another card and icons, and the card
+// they had before (#1381). A site that has one as its default, and someone
+// who had put one on, keep the look they had, which is still known as that
+// theme's by this.
+const CARD_BEFORE: Readonly<Record<string, DesignId>> = { Observatory: "minimal", Bloom: "aero", Halftone: "paper" };
+
+export type EarlierPack = ThemePack & { earlier: true };
+export function packBefore(pack: ThemePack): EarlierPack | undefined {
+  const design = CARD_BEFORE[pack.builtin ?? pack.name];
+  return design && design !== pack.design ? { ...pack, design, icons: undefined, earlier: true } : undefined;
+}
+
+// Whether that card is the one the theme has: not where the admin gave it
+// another since.
+export const isRenewed = (pack: ThemePack): boolean =>
+  packBefore(pack) !== undefined && pack.design === THEME_PACKS.find((p) => p.name === (pack.builtin ?? pack.name))?.design;
+
+// Whether a look that doesn't say which theme it was put on from (3.8 kept no
+// such record) had this one as it was then: always, short of its new card.
+export const hadBefore = (pack: ThemePack, design: DesignId | null, dark: boolean) => packBefore(pack) !== undefined && design !== packDesign(pack, dark);
+
+// What the update gave it, in words.
+export const newParts = (pack: ThemePack) => (pack.icons ? "new cards and icons" : "new cards");
+
+// That look by name, for a site or someone still wearing it, where it's
+// neither the theme as it is nor changed by anyone.
+export const asBefore = (name: string) => `${name} as it was before 3.9`;
+export const AS_BEFORE = "As it was before 3.9";
+
+// The one theme whose colors a mode has, where they aren't a palette's, which
+// goes on any theme. It's all that tells which theme a look was put on from
+// before that was kept with it (3.8).
+export function packByColors(packs: readonly ThemePack[], colors: ColorSet, mode: "dark" | "light"): ThemePack | undefined {
+  if (BASE_THEMES.some((p) => colorSetsEqual(colors, p[mode]))) return undefined;
+  const by = packs.filter((p) => colorSetsEqual(colors, p[mode]));
+  return by.length === 1 ? by[0] : undefined;
+}
+
 // The pack a stored reference names (#395): by key first, so a renamed pack
 // is still found; then by name, for a config or a browser choice from
 // before keys were stored (3.0.x referenced packs by name).
@@ -591,7 +858,7 @@ export type VisitorTheming = "all" | "packs" | "none";
 
 export const VISITOR_THEMING: { id: VisitorTheming; name: string; description: string }[] = [
   { id: "all", name: "Everything", description: "The whole theme builder: themes, colors, design, scene, fonts." },
-  { id: "packs", name: "Themes only", description: "Pick from the site's themes and the light/dark mode." },
+  { id: "packs", name: "Themes only", description: "Pick from the site's themes and the light/dark mode. A density of their own waits until this is Everything again." },
   { id: "none", name: "Nothing", description: "The site theme is final — for kiosks and shared screens." },
 ];
 
@@ -603,6 +870,18 @@ export function packDesign(pack: ThemePack, dark: boolean): DesignId {
 }
 export function packScene(pack: ThemePack, dark: boolean): SceneId {
   return dark ? pack.scene : pack.sceneLight ?? pack.scene;
+}
+// The pack's fonts and type settings for a mode (#1265, #824): light's own,
+// else dark's; undefined where the pack carries none, and the visitor's or
+// the site's stay.
+export function packFont(pack: ThemePack, dark: boolean): FontId | undefined {
+  return dark ? pack.font : pack.fontLight ?? pack.font;
+}
+export function packHeadingFont(pack: ThemePack, dark: boolean): FontId | undefined {
+  return dark ? pack.headingFont : pack.headingFontLight ?? pack.headingFont;
+}
+export function packTypography(pack: ThemePack, dark: boolean): Typography | undefined {
+  return dark ? pack.typography : pack.typographyLight ?? pack.typography;
 }
 // The light accent a site theme stores for a pack (#725): the pack's own,
 // where it differs from the dark one; else none, and light follows dark.
@@ -617,6 +896,13 @@ export function packLightAccents(pack: ThemePack): { accentFromLight?: string; a
 // The built-in theme that mirrors the app's stock appearance (first in the list,
 // badged in the builder).
 export const DEFAULT_THEME_NAME = "Default";
+
+// A palette's colors, for a theme built on one (#826): the two stay the same,
+// and the Colors tab marks the palette while the theme is worn.
+const paletteColors = (name: string): ModeColors => {
+  const p = BASE_THEMES.find((b) => b.name === name)!;
+  return { dark: p.dark, light: p.light };
+};
 
 export const THEME_PACKS: ThemePack[] = [
   {
@@ -648,10 +934,13 @@ export const THEME_PACKS: ThemePack[] = [
     light: { background: "#f4eefb", foreground: "#241430", accentFrom: "#d6219a", accentTo: "#0ea5c4" },
   },
   {
-    // Deep indigo night sky on the Starfield scene with a minimal surface.
+    // Deep indigo night sky on the Starfield scene, each card between the
+    // corner marks of an eyepiece (Corners, #1381), its icons in the accent
+    // with nothing behind them.
     name: "Observatory",
-    design: "minimal",
+    design: "corners",
     scene: "starfield",
+    icons: { color: "accent", shape: "none" },
     dark: { background: "#05070f", foreground: "#dfe4f2", accentFrom: "#7aa2ff", accentTo: "#a78bfa" },
     light: { background: "#eef1f8", foreground: "#161a2b", accentFrom: "#4f6bd6", accentTo: "#7c5cf0" },
   },
@@ -664,12 +953,14 @@ export const THEME_PACKS: ThemePack[] = [
     light: { background: "#e8f5f1", foreground: "#0d2a26", accentFrom: "#0d9488", accentTo: "#0284c7" },
   },
   {
-    // Soft rose→violet bloom under drifting cherry-blossom Petals with a glossy
-    // Aero surface. Designed light-first: a warm pale-pink wash that reads as a
-    // bright, airy theme, with a complementary plum dark.
+    // Soft rose→violet bloom under drifting cherry-blossom Petals, on cards cut
+    // as petals are (Leaf, #1381), each icon on a round of the accent. Designed
+    // light-first: a warm pale-pink wash that reads as a bright, airy theme,
+    // with a complementary plum dark.
     name: "Bloom",
-    design: "aero",
+    design: "leaf",
     scene: "petals",
+    icons: { shape: "circle" },
     light: { background: "#faedf4", foreground: "#3a172e", accentFrom: "#db2777", accentTo: "#7c3aed" },
     dark: { background: "#170e1b", foreground: "#f4e9f2", accentFrom: "#f472b6", accentTo: "#a78bfa" },
   },
@@ -698,10 +989,12 @@ export const THEME_PACKS: ThemePack[] = [
     light: { background: "#eef5fb", foreground: "#0f2230", accentFrom: "#0284c7", accentTo: "#0369a1" },
   },
   {
-    // Printed-ink monochrome: the Paper surface over a drifting Dots halftone.
+    // Printed-ink monochrome: a screen-printed Poster card (#1381) over a
+    // drifting Dots halftone, its icons in the one ink too.
     name: "Halftone",
-    design: "paper",
+    design: "poster",
     scene: "dots",
+    icons: { color: "mono" },
     dark: { background: "#111113", foreground: "#ececec", accentFrom: "#d6d3d1", accentTo: "#a8a29e" },
     light: { background: "#f4f4f2", foreground: "#1c1c1a", accentFrom: "#57534e", accentTo: "#292524" },
   },
@@ -763,6 +1056,46 @@ export const THEME_PACKS: ThemePack[] = [
     dark: { background: "#030805", foreground: "#c8f5d0", accentFrom: "#22c55e", accentTo: "#4ade80" },
     light: { background: "#e9f5ec", foreground: "#0b2a16", accentFrom: "#15803d", accentTo: "#166534" },
   },
+  // Three looks for an office (#826), after the rest and never the default.
+  // Each is made for light first, with a dark side: a muted palette of #835
+  // on a solid card, over a still sheet of #836, in a plain face of #823.
+  // Each is compact, as a page of work is. None carries a tune, so its tile
+  // shows the card it gives.
+  {
+    // A ledger's squared paper: pencil grey and white with quiet teal, Flat
+    // cards over Graph paper, in IBM Plex Sans, whose figures keep their
+    // columns.
+    name: "Ledger",
+    design: "flat",
+    scene: "graph",
+    font: "plex",
+    density: "compact",
+    ...paletteColors("Pewter"),
+  },
+  {
+    // Headed paper: navy on cool white, a rule across the top of each card
+    // (Stripe) on a sheet of Vellum, with headings in Source Serif 4 over
+    // Source Sans 3. The Navy palette's surfaces, in blues alone: its brass
+    // met the navy in a muddy grey halfway across a gradient.
+    name: "Letterhead",
+    design: "stripe",
+    scene: "vellum",
+    font: "sourcesans",
+    headingFont: "sourceserif",
+    density: "compact",
+    dark: { ...paletteColors("Navy").dark, accentTo: "#c3cff0" },
+    light: { ...paletteColors("Navy").light, accentTo: "#3f66ab" },
+  },
+  {
+    // A brown paper envelope: warm greige with mulberry, Flat cards on an
+    // even grain (Noise), in Inter.
+    name: "Envelope",
+    design: "flat",
+    scene: "noise",
+    font: "inter",
+    density: "compact",
+    ...paletteColors("Taupe"),
+  },
 ];
 
 // The admin's theme gallery (#334): the `themes:` list in config.yaml. Each
@@ -776,8 +1109,8 @@ export const THEME_PACKS: ThemePack[] = [
 // A built-in entry with no pack fields is the built-in as shipped (so it can
 // be hidden or reordered while later versions' tweaks to it still show).
 // One that carries any field other than `name` is an edited copy: its own
-// optional parts (tune, fonts, status, wallpaper) apply, so clearing one
-// sticks, and only the required parts fall back to the built-in when
+// optional parts (tune, fonts, density, icons, status, wallpaper) apply, so clearing
+// one sticks, and only the required parts fall back to the built-in when
 // missing. A rename alone keeps everything else as shipped.
 export type ThemeEntry = Partial<ThemePack> & {
   key?: string;
@@ -797,7 +1130,13 @@ export const PACK_FIELDS = [
   "sceneLight",
   "tune",
   "font",
+  "fontLight",
   "headingFont",
+  "headingFontLight",
+  "typography",
+  "typographyLight",
+  "density",
+  "icons",
   "status",
   "statusLight",
   "wallpaper",
@@ -838,7 +1177,8 @@ export function newThemeEntryKey(): string {
 // too; and a character is never cut in two, as an emoji's two halves were.
 // Characters are counted as the schemas count them (UTF-16). A name stored
 // cut, as a site theme's is, is cut with no mark, so no "…" is kept in it
-// (#1094).
+// (#1094). Nor does what's left end with the comma or the dash that led to
+// what's gone ("…the old north pier,").
 export function cutName(name: string, max: number, mark = "…"): string {
   const t = name.trim();
   if (t.length <= max) return t;
@@ -854,19 +1194,20 @@ export function cutName(name: string, max: number, mark = "…"): string {
   // (A space is one UTF-16 unit, never half an emoji.)
   const space = (c: string) => /\s/.test(c);
   const at = space(t[length]) ? head.length : head.findLastIndex(space);
-  return `${(at > max / 2 ? head.slice(0, at) : head).join("").trimEnd()}${mark}`;
+  const kept = (at > max / 2 ? head.slice(0, at) : head).join("").trimEnd();
+  return `${kept.replace(/[\s,;:\u2013\u2014-]+$/, "") || kept}${mark}`;
 }
 
-export function uniquePackName(base: string, taken: Iterable<string>): string {
+export function uniquePackName(base: string, taken: Iterable<string>, max = 40): string {
   const names = new Set([...taken].map((n) => n.trim().toLowerCase()));
   const root = base.trim() || "Theme";
   // Cut between words, never mid-word ("…big windo 2", #1094), and with
   // room made for the number.
-  const first = cutName(root, 40, "");
+  const first = cutName(root, max, "");
   if (!names.has(first.toLowerCase())) return first;
   for (let i = 2; ; i++) {
     const suffix = ` ${i}`;
-    const candidate = cutName(root, 40 - suffix.length, "") + suffix;
+    const candidate = cutName(root, max - suffix.length, "") + suffix;
     if (!names.has(candidate.toLowerCase())) return candidate;
   }
 }
@@ -901,7 +1242,13 @@ const OPTIONAL_FIELDS = [
   "sceneLight",
   "tune",
   "font",
+  "fontLight",
   "headingFont",
+  "headingFontLight",
+  "typography",
+  "typographyLight",
+  "density",
+  "icons",
   "status",
   "statusLight",
   "wallpaper",

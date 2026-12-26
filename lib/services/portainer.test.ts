@@ -162,7 +162,7 @@ describe("mapPortainerEndpoints", () => {
 });
 
 describe("mapContainers", () => {
-  it("strips Docker's leading slash and tolerates a non-array", () => {
+  it("strips Docker's leading slash, sorts by name and tolerates a non-array", () => {
     expect(mapContainers(null)).toEqual([]);
     expect(
       mapContainers([
@@ -170,8 +170,8 @@ describe("mapContainers", () => {
         { Id: "def", Names: ["/db"], State: "exited", Status: "Exited (0) 1h ago" },
       ])
     ).toEqual([
-      { id: "abc", name: "whoami", state: "running", status: "Up 3 hours" },
-      { id: "def", name: "db", state: "exited", status: "Exited (0) 1h ago" },
+      { id: "def", name: "db", state: "exited", status: "Exited (0) 1h ago", health: "other" },
+      { id: "abc", name: "whoami", state: "running", status: "Up 3 hours", health: "ok" },
     ]);
   });
 });

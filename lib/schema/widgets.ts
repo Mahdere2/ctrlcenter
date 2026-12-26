@@ -36,11 +36,18 @@ export function weatherPlace(w: { latitude: number; longitude: number; place?: s
 // Agenda widget fed by a published iCal (.ics) URL. Stored leniently; the URL is
 // validated on the admin path. No `enabled` flag since 3.0 (#297): the widget
 // shows while its layout row does, and an empty URL shows nothing.
+// What a calendar's card can show beside its calendar (#1224): what the
+// calendar page shows beside them all.
+export const CALENDAR_EXTRAS = ["holidays", "notices", "countdowns", "episodes", "movies"] as const;
+export type CalendarExtra = (typeof CALENDAR_EXTRAS)[number];
+
 export const calendarSchema = z.object({
-  // What the calendar page calls it (#839), on its chip and in an event's
-  // details: "Family", "Bins". Left out, the feed's own name, or "Calendar".
+  // What the card is headed (#1224), and what the calendar page calls it
+  // (#839), on its chip and in an event's details: "Family", "Bins". Left
+  // out, "Upcoming" on the card, and there the feed's own name, or "Calendar".
   // Optional, so a widget saved without it (by 3.7 or a script) still saves.
-  name: z.string().trim().max(40).optional().catch(undefined),
+  // A longer one is cut, not dropped for "Calendar" (#1150).
+  name: z.string().trim().overwrite((s) => s.slice(0, 40).trimEnd()).optional().catch(undefined),
   // A Google "secret address" or a share link is a credential itself (#380):
   // a backup without secrets blanks it, and a restore takes it back from the
   // instance. A visitor's page never carries it (lib/widgets/public.ts), and
@@ -55,6 +62,11 @@ export const calendarSchema = z.object({
   // an empty "No upcoming events" card). The dedicated /calendar page still
   // renders its own state.
   hideWhenEmpty: z.boolean().default(false),
+  // What it shows beside the calendar's own events, each only to the people
+  // the calendar page shows it to. One it doesn't know drops only itself.
+  sources: lenientArray(z.enum(CALENDAR_EXTRAS))
+    .default(["holidays", "notices"])
+    .transform((list) => CALENDAR_EXTRAS.filter((k) => list.includes(k))),
   // Optional Basic-auth credentials for a private CalDAV/WebDAV calendar (e.g. a
   // Nextcloud DAV URL). The password can also come from CTRLCENTER_CALDAV_PASS.
   username: z.string().default("").register(secretFields, { redact: "blank" }),

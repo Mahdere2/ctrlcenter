@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
 import TimeWeather from "./TimeWeather";
 
 // The header card's place (#642): the weather's location, whole and once,
@@ -7,11 +7,12 @@ import TimeWeather from "./TimeWeather";
 vi.mock("./usePolling", () => ({ usePolling: () => {} }));
 const place = vi.hoisted(() => {
   const chicago = { latitude: 41.88, longitude: -87.63, label: "Chicago, Illinois, US" } as { latitude: number; longitude: number; label?: string; guessed?: boolean };
-  return { chicago, value: chicago, units: "imperial" };
+  return { chicago, value: chicago, units: "imperial", timeFormat: "12h" };
 });
 vi.mock("./PrefsProvider", () => ({
   useLocalePrefs: () => ({
     timezone: "America/Chicago",
+    timeFormat: place.timeFormat,
     units: place.units,
     siteUnits: "imperial",
     location: place.value,
@@ -28,6 +29,29 @@ describe("TimeWeather place", () => {
     expect(container.textContent!.match(/Chicago/g)).toHaveLength(1);
     // First in the row, so it heads both halves rather than either one.
     expect(place.parentElement!.firstElementChild).toBe(place);
+  });
+
+  // #824: the figures are stepped to what fits the card, so on a card
+  // under 28rem they hold at a theme's large text (`type-fit`).
+  it("marks the row as sized to fit its card", () => {
+    render(<TimeWeather initialDate="Wed, Dec 2" weatherEnabled initial={weather} />);
+    const row = screen.getByText("Wed, Dec 2").closest(".type-fit");
+    expect(row).not.toBeNull();
+    expect(row!.textContent).toContain("Chicago, Illinois, US");
+    expect(row!.textContent).toContain("44");
+  });
+
+  // The review of #824: at full size (from 22rem) the least gap each side
+  // of the divider was 16px, then 20, and a monospaced font's clock ran
+  // past a 402px phone's card. The gap is what gives.
+  it("keeps only a small least gap by the divider where full-size figures are tightest", () => {
+    render(<TimeWeather initialDate="Wed, Dec 2" weatherEnabled initial={weather} />);
+    const row = screen.getByText("Wed, Dec 2").closest(".type-fit")!;
+    expect(row.className).toContain("@min-[22rem]:gap-x-1.5");
+    expect(row.className).toContain("@min-[26rem]:gap-x-5");
+    expect(row.className).not.toMatch(/@min-\[22rem\]:gap-x-4|@sm:gap-x-5/);
+    // The halves never shrink under their content, so the gap is all there is to give.
+    expect(row.className).toContain("grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]");
   });
 
   it("heads the weather alone when the clock is hidden", () => {
@@ -86,5 +110,34 @@ describe("TimeWeather's units", () => {
     }
     const { container } = render(<TimeWeather initialDate="Wed, Dec 2" weatherEnabled initial={{ ...weather, temperature: 54 }} />);
     expect(container.textContent).toContain("54°F");
+  });
+});
+
+describe("TimeWeather's clock (#1225)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    place.timeFormat = "12h";
+  });
+  const clock = (props: { seconds?: boolean }) => {
+    vi.useFakeTimers({ now: new Date("2026-12-02T21:05:58Z") });
+    const { container } = render(<TimeWeather initialDate="Wed, Dec 2" weatherEnabled={false} initial={null} {...props} />);
+    act(() => vi.advanceTimersByTime(0));
+    return () => container.textContent;
+  };
+
+  it("counts the seconds, and is as the reader has it", () => {
+    const text = clock({});
+    expect(text()).toContain("3:05:58 PM");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(text()).toContain("3:05:59 PM");
+  });
+
+  it("is the hour and the minute with the seconds off, turning on the minute", () => {
+    place.timeFormat = "24h";
+    const text = clock({ seconds: false });
+    expect(text()).toContain("15:05");
+    expect(text()).not.toContain("15:05:");
+    act(() => vi.advanceTimersByTime(2_100));
+    expect(text()).toContain("15:06");
   });
 });

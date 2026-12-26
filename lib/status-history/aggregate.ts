@@ -166,6 +166,81 @@ export type Reading = { t: number; up: boolean; ms?: number; maint?: boolean };
 // `reason`: why its check failed (#666), from the first failed check that said.
 export type RecordedOutage = { start: number; end: number; note?: string; reason?: string };
 
+// Where what an app's check asks changed (#1196): the instant, and the tally
+// of the checks since then in that same hour, which its bucket mixes with the
+// ones before. The results before it are kept; the figures count from the
+// last one (sinceCheckChanged).
+export type CheckChange = { at: number } & Omit<Bucket, "hour">;
+
+// The samples an app's figures count: all of them, or those since its check
+// last changed, so a 0.0% the old check earned isn't shown beside a green dot
+// the new one did.
+export function sinceCheckChanged(
+  buckets: Bucket[],
+  readings: Reading[],
+  change: CheckChange | undefined
+): { buckets: Bucket[]; readings: Reading[] } {
+  if (!change) return { buckets, readings };
+  const { at, ...tally } = change;
+  const hour = hourOf(at);
+  const own = tally.up + tally.down + (tally.maint ?? 0) > 0 ? [{ hour, ...tally }] : [];
+  return { buckets: [...own, ...buckets.filter((b) => b.hour > hour)], readings: readings.filter((r) => r.t >= at) };
+}
+
+// The same samples a stretch at a time: those before the first change, then
+// those from each change to the next, the last being what the figures count.
+// An hour with a change in it goes to each by its own tally, and what's left
+// of it to the stretch it began in.
+export function stretches(buckets: Bucket[], readings: Reading[], changes: readonly CheckChange[]): { buckets: Bucket[]; readings: Reading[] }[] {
+  return Array.from({ length: changes.length + 1 }, (_, k) => {
+    const from: CheckChange | undefined = changes[k - 1];
+    const to: CheckChange | undefined = changes[k];
+    const start = sinceCheckChanged(buckets, readings, from);
+    if (!to) return start;
+    const last = hourOf(to.at);
+    return {
+      readings: start.readings.filter((r) => r.t < to.at),
+      buckets: start.buckets
+        .filter((b) => b.hour <= last)
+        .map((b) => {
+          // A stretch within the hour has its own tally already.
+          if (b.hour < last || (from && hourOf(from.at) === last)) return b;
+          const later = changes.filter((c) => hourOf(c.at) === last);
+          const less = (key: "up" | "down" | "maint" | "msCount" | "msSum") => Math.max(0, (b[key] ?? 0) - later.reduce((sum, c) => sum + (c[key] ?? 0), 0));
+          return { ...b, up: less("up"), down: less("down"), maint: less("maint"), msCount: less("msCount"), msSum: less("msSum") };
+        }),
+    };
+  });
+}
+
+// A strip's bars, each drawn from one check's results alone (#1196): a bar a
+// change is in has those since, says when it was, and carries what came
+// earlier in it (`before`), for it to be drawn in two halves with a line
+// between. `edges` as barsFromBuckets has; `bars` draws the strip from one
+// stretch.
+export function barsByCheck(
+  parts: readonly { buckets: Bucket[]; readings: Reading[] }[],
+  changes: readonly Pick<CheckChange, "at">[],
+  edges: readonly number[],
+  bars: (part: { buckets: Bucket[]; readings: Reading[] }) => BarPoint[]
+): BarPoint[] {
+  const drawn = new Map<number, BarPoint[]>();
+  const of = (k: number) => {
+    let points = drawn.get(k);
+    if (!points) drawn.set(k, (points = bars(parts[k])));
+    return points;
+  };
+  const earlier = (k: number) => bars({ buckets: parts.slice(0, k).flatMap((p) => p.buckets), readings: parts.slice(0, k).flatMap((p) => p.readings) });
+  return Array.from({ length: edges.length - 1 }, (_, i) => {
+    const k = changes.filter((c) => c.at < edges[i + 1]).length;
+    const at = changes[k - 1]?.at;
+    const p = of(k)[i];
+    if (at === undefined || at < edges[i]) return p;
+    const { uptime, ms, maint } = earlier(k)[i];
+    return { ...p, changed: at, before: { uptime, ms, ...(maint ? { maint } : {}) } };
+  });
+}
+
 // Resample raw readings into `bars` equal time buckets over [startMs, endMs),
 // oldest → newest, for the 1h view. A reading is a step, not a point: between
 // polls the service state is known well enough for display, so each reading
@@ -586,6 +661,12 @@ export function extractOutages(
   return merged.reverse().slice(0, maxEntries);
 }
 
+// The first hour a window of `hours` counts. The hour it is now is the last, so
+// a day is 24 hourly tallies: starting from `nowHour - 24` counted 25 (#1258),
+// and an outage in the one too many left a figure below 100% beside a history
+// that was all green.
+export const windowStart = (nowHour: number, hours: number): number => nowHour - hours + 1;
+
 // Day-scale windows from the hourly buckets. `h1` is added at read time from the
 // raw recent ring (see getHistory), since the buckets are only hourly.
 export function dayWindows(
@@ -593,9 +674,9 @@ export function dayWindows(
   nowHour: number
 ): Omit<UptimeWindows, "h1"> {
   return {
-    d1: uptimePct(buckets, nowHour - 24),
-    d30: uptimePct(buckets, nowHour - 24 * 30),
-    d90: uptimePct(buckets, nowHour - 24 * 90),
+    d1: uptimePct(buckets, windowStart(nowHour, 24)),
+    d30: uptimePct(buckets, windowStart(nowHour, 24 * 30)),
+    d90: uptimePct(buckets, windowStart(nowHour, 24 * 90)),
   };
 }
 
@@ -606,8 +687,8 @@ export function latencyDayWindows(
   nowHour: number
 ): Omit<LatencyWindows, "h1"> {
   return {
-    d1: latencyOverBuckets(buckets, nowHour - 24),
-    d30: latencyOverBuckets(buckets, nowHour - 24 * 30),
-    d90: latencyOverBuckets(buckets, nowHour - 24 * 90),
+    d1: latencyOverBuckets(buckets, windowStart(nowHour, 24)),
+    d30: latencyOverBuckets(buckets, windowStart(nowHour, 24 * 30)),
+    d90: latencyOverBuckets(buckets, windowStart(nowHour, 24 * 90)),
   };
 }

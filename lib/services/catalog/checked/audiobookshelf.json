@@ -1,17 +1,58 @@
 {
   "service": "audiobookshelf",
-  "version": "2.39.0",
+  "version": "3.0.1",
   "image": "ghcr.io/advplyr/audiobookshelf:latest",
   "on": "container",
-  "date": "2026-12-16",
+  "date": "2026-12-25",
   "untried": [
     "Listening",
-    "Libraries",
     "Online"
   ],
   "replies": {
     "libraries": {
-      "libraries": []
+      "libraries": [
+        {
+          "id": "cf2fd510-2dd2-4448-a1d2-55c7f82e7e9d",
+          "name": "Audiobooks",
+          "folders": [
+            {
+              "id": "2ed2ef97-539d-4f36-ab68-a741ed394f95",
+              "fullPath": "/audiobooks",
+              "libraryId": "cf2fd510-2dd2-4448-a1d2-55c7f82e7e9d",
+              "addedAt": 1798182108822
+            }
+          ],
+          "displayOrder": 1,
+          "icon": "database",
+          "mediaType": "book",
+          "provider": "google",
+          "settings": {
+            "coverAspectRatio": 1,
+            "disableWatcher": false,
+            "autoScanCronExpression": null,
+            "skipMatchingMediaWithAsin": false,
+            "skipMatchingMediaWithIsbn": false,
+            "audiobooksOnly": false,
+            "epubsAllowScriptedContent": false,
+            "hideSingleBookSeries": false,
+            "onlyShowLaterBooksInContinueSeries": false,
+            "metadataPrecedence": [
+              "folderStructure",
+              "audioMetatags",
+              "nfoFile",
+              "txtFiles",
+              "opfFile",
+              "absMetadata"
+            ],
+            "markAsFinishedPercentComplete": null,
+            "markAsFinishedTimeRemaining": 10
+          },
+          "lastScan": null,
+          "lastScanVersion": null,
+          "createdAt": 1798182108818,
+          "lastUpdate": 1798182108818
+        }
+      ]
     },
     "online": {
       "usersOnline": [],

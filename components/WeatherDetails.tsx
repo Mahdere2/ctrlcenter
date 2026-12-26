@@ -1,32 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useLocalePrefs, useLookPrefs } from "./PrefsProvider";
 import { useEdgeFade } from "./useEdgeFade";
-import { usePolling } from "./usePolling";
+import { usePageForecast } from "./useLiveWeather";
 import WeatherEffects, { effectFor } from "./WeatherEffects";
+import { HEADING_FACE } from "@/lib/fonts";
 import {
   placeLine,
-  fetchForecast,
+  forecastAt,
   unitSymbol,
   windUnitLabel,
   precipUnitLabel,
   windDirectionLabel,
   uvLabel,
   formatClock,
+  hourLabel,
   weatherCodeToIcon,
   weatherCodeLabel,
   locationMinuteOfDay,
   type Forecast,
-  type Units,
 } from "@/lib/weather";
-
-// Times come back in the location's own timezone as "YYYY-MM-DDTHH:MM", so read
-// straight from the string to avoid reinterpreting them in the browser's zone.
-function hourLabel(t: string): string {
-  const hh = Number(t.slice(11, 13));
-  return `${hh % 12 || 12} ${hh < 12 ? "AM" : "PM"}`;
-}
 
 function dayLabel(d: string, i: number): string {
   if (i === 0) return "Today";
@@ -73,7 +67,9 @@ function StatTile({
 }) {
   return (
     <div className="glass-card flex flex-col gap-1 p-4">
-      <span className="text-xs tracking-wide text-ink-45 uppercase">{label}</span>
+      {/* It wraps between words, and a word wider than the tile ends in
+          "…" ("Precipitation" at 320px with large text, #824). */}
+      <span style={HEADING_FACE} className="overflow-hidden text-xs tracking-wide text-ellipsis text-ink-45 section-label">{label}</span>
       <span className="text-lg font-semibold tabular-nums">{value}</span>
       {sub != null && <span className="text-xs text-ink-45">{sub}</span>}
     </div>
@@ -116,6 +112,7 @@ function SunArc({
   sunset: string;
   nowMin: number | null;
 }) {
+  const { timeFormat } = useLocalePrefs();
   const frac = sunAlong(minutesOfDay(sunrise), minutesOfDay(sunset), nowMin);
   const angle = frac != null ? Math.PI * (1 - frac) : null;
   const sunX = angle != null ? 100 + 90 * Math.cos(angle) : null;
@@ -123,7 +120,7 @@ function SunArc({
 
   return (
     <div className="glass-card flex flex-col p-5">
-      <span className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 uppercase">
+      <span style={HEADING_FACE} className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
         Sun
       </span>
       {/* Drawn past its box: the sun's glow at either end of the arc was cut
@@ -156,11 +153,11 @@ function SunArc({
       <div className="mt-1 flex justify-between text-sm">
         <div>
           <p className="text-ink-45 text-xs">Sunrise</p>
-          <p className="font-medium tabular-nums">{formatClock(sunrise)}</p>
+          <p className="font-medium tabular-nums">{formatClock(sunrise, timeFormat)}</p>
         </div>
         <div className="text-right">
           <p className="text-ink-45 text-xs">Sunset</p>
-          <p className="font-medium tabular-nums">{formatClock(sunset)}</p>
+          <p className="font-medium tabular-nums">{formatClock(sunset, timeFormat)}</p>
         </div>
       </div>
     </div>
@@ -175,22 +172,8 @@ export default function WeatherDetails({
 }: {
   initial: Forecast | null;
 }) {
-  const { location, units, siteUnits } = useLocalePrefs();
-  const { surfaceIsLight, motion } = useLookPrefs();
-  // With the units it was read in: the server's in the site's (#1030).
-  const [fetched, setFetched] = useState<{ forecast: Forecast; units: Units } | null>(null);
+  const { forecast: read, readIn, failed, location } = usePageForecast(initial);
   const [now, setNow] = useState<number | null>(null);
-
-  // Always refetch live on mount (and every 10 min) so the page stays current and
-  // in sync with the header widget.
-  const loadForecast = useCallback(
-    async (signal: AbortSignal) => {
-      const f = await fetchForecast(location.latitude, location.longitude, units, signal);
-      if (f && !signal.aborted) setFetched({ forecast: f, units });
-    },
-    [location.latitude, location.longitude, units]
-  );
-  usePolling(loadForecast, 10 * 60 * 1000);
 
   // The clock for the sun arc, read after mount (avoids SSR/clock mismatch).
   useEffect(() => {
@@ -200,6 +183,24 @@ export default function WeatherDetails({
     return () => clearInterval(timer);
   }, []);
 
+  // By the place's clock, once this browser's is read: a forecast from
+  // before midnight, with no newer one to be had, called yesterday "Today".
+  const forecast = read && now !== null ? forecastAt(read, now) : read;
+  if (!forecast) {
+    return <p className="text-ink-50">{failed || read ? "Couldn't load the forecast." : "Loading the forecast…"}</p>;
+  }
+  return <Details forecast={forecast} readIn={readIn} location={location} now={now} />;
+}
+
+// Apart from the above, so the strip's fade and Tab stop, which are found as
+// it mounts, are there for a forecast that comes after the page.
+function Details({
+  forecast,
+  readIn,
+  location,
+  now,
+}: { forecast: Forecast; now: number | null } & Pick<ReturnType<typeof usePageForecast>, "readIn" | "location">) {
+  const { surfaceIsLight, motion } = useLookPrefs();
   // Fade the hourly strip's clipped edge like the app's other scrollers (#143).
   const {
     ref: hourlyRef,
@@ -208,16 +209,11 @@ export default function WeatherDetails({
     overflows: hourlyOverflows,
   } = useEdgeFade<HTMLDivElement>();
 
-  const forecast = fetched?.forecast ?? initial;
-  if (!forecast) {
-    return <p className="text-ink-50">Couldn&apos;t load the forecast.</p>;
-  }
-
   // Its figures wear the units they were read in, until a reading in the
   // viewer's own comes (#1030): °F's figures showed with °C.
-  const shown = fetched ? fetched.units : siteUnits;
-  const sym = unitSymbol(shown);
-  const windUnit = windUnitLabel(shown);
+  const { timeFormat } = useLocalePrefs();
+  const sym = unitSymbol(readIn);
+  const windUnit = windUnitLabel(readIn);
   const { current, hourly, daily } = forecast;
   const today = daily[0];
   // In the location's time, like its sunrise and sunset (#486).
@@ -253,9 +249,8 @@ export default function WeatherDetails({
                 {sym}
               </p>
               <p className="mt-1 text-ink-70">
-                {weatherCodeLabel(current.code)} · Feels like{" "}
-                {Math.round(current.feelsLike)}
-                {sym}
+                {weatherCodeLabel(current.code)}
+                {current.feelsLike !== null && ` · Feels like ${Math.round(current.feelsLike)}${sym}`}
               </p>
               {/* Where it's for (#741): the site's place or the visitor's,
                   a guess from their connection said to be one. */}
@@ -296,7 +291,7 @@ export default function WeatherDetails({
             <>
               {current.precipitation.toFixed(1)}{" "}
               <span className="text-sm font-normal text-ink-50">
-                {precipUnitLabel(shown)}
+                {precipUnitLabel(readIn)}
               </span>
             </>
           }
@@ -307,10 +302,7 @@ export default function WeatherDetails({
           value={Math.round(current.uvIndex)}
           sub={uvLabel(current.uvIndex)}
         />
-        <StatTile
-          label="Feels like"
-          value={`${Math.round(current.feelsLike)}${sym}`}
-        />
+        {current.feelsLike !== null && <StatTile label="Feels like" value={`${Math.round(current.feelsLike)}${sym}`} />}
         <StatTile label="Cloud cover" value={`${Math.round(current.cloudCover)}%`} />
         <StatTile
           label="Pressure"
@@ -326,7 +318,7 @@ export default function WeatherDetails({
       {/* Next 24 hours */}
       {hourly.length > 0 && (
         <div className="glass-card p-5">
-          <h2 className="mb-3 text-xs font-semibold tracking-[0.18em] text-ink-50 uppercase">
+          <h2 className="mb-3 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
             Hourly forecast
           </h2>
           {/* On a phone the hours run past the edge: the strip is then a
@@ -345,7 +337,7 @@ export default function WeatherDetails({
                 key={h.time}
                 className="flex shrink-0 grow flex-col items-center gap-1 text-center"
               >
-                <span className="text-xs text-ink-50">{hourLabel(h.time)}</span>
+                <span className="text-xs text-ink-50">{hourLabel(h.time, timeFormat)}</span>
                 <span className="wx-icon text-xl" aria-hidden>
                   {weatherCodeToIcon(h.code, h.isDay)}
                 </span>
@@ -368,28 +360,32 @@ export default function WeatherDetails({
       {/* 7-day */}
       {daily.length > 0 && (
         <div className="glass-card p-5">
-          <h2 className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 uppercase">
+          <h2 className="mb-2 text-xs font-semibold tracking-[0.18em] text-ink-50 section-label">
             7-day forecast
           </h2>
-          <ul className="divide-y divide-fg/10">
+          {/* One set of columns for every day, each as wide as the widest in
+              it, so the bars line up in any font (#1267). */}
+          <ul className="grid grid-cols-[auto_auto_auto_1fr_auto] gap-x-3 divide-y divide-fg/10 sm:grid-cols-[auto_auto_auto_auto_1fr_auto]">
             {daily.map((d, i) => {
               const lo = ((d.min - weekMin) / span) * 100;
               const hi = ((d.max - weekMin) / span) * 100;
               return (
-                <li key={d.date} className="flex items-center gap-3 py-2.5 text-sm">
-                  <span className="w-12 shrink-0 text-ink-70">
+                <li key={d.date} className="col-span-full grid grid-cols-subgrid items-center py-2.5 text-sm">
+                  {/* The columns' least widths follow a theme's text size,
+                      as what's in them does (#824). */}
+                  <span className="min-w-[calc(3rem*var(--text-size))] text-ink-70">
                     {dayLabel(d.date, i)}
                   </span>
-                  <span className="wx-icon w-6 shrink-0 text-center text-lg" aria-hidden>
+                  <span className="wx-icon min-w-[calc(1.5rem*var(--text-size))] text-center text-lg" aria-hidden>
                     {weatherCodeToIcon(d.code)}
                   </span>
-                  <span className="hidden w-10 shrink-0 text-right text-xs tabular-nums text-ink-45 sm:block">
+                  <span className="hidden min-w-[calc(2.5rem*var(--text-size))] text-right text-xs tabular-nums text-ink-45 sm:block">
                     {d.precipProbabilityMax > 0 ? `${d.precipProbabilityMax}%` : ""}
                   </span>
-                  <span className="shrink-0 text-right tabular-nums text-ink-40">
+                  <span className="text-right tabular-nums text-ink-40">
                     {Math.round(d.min)}°
                   </span>
-                  <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-fg/10">
+                  <span className="relative h-1.5 overflow-hidden rounded-full bg-fg/10">
                     <span
                       className="absolute inset-y-0 rounded-full"
                       style={{
@@ -400,7 +396,7 @@ export default function WeatherDetails({
                       }}
                     />
                   </span>
-                  <span className="shrink-0 text-right font-medium tabular-nums">
+                  <span className="text-right font-medium tabular-nums">
                     {Math.round(d.max)}°
                   </span>
                 </li>

@@ -3,7 +3,8 @@
 // heading and anchor (app/help/ui.tsx).
 import { A, Code, Kbd, LIST_CLASS, P, Part } from "../ui";
 import { BUILTIN_BANGS } from "@/lib/search";
-import { SCENES } from "@/lib/theme";
+import { BASE_THEMES, DESIGNS, PALETTE_GROUPS, SCENES } from "@/lib/theme";
+import { FONTS } from "@/lib/fonts";
 
 export function GettingAround() {
   return (
@@ -120,7 +121,7 @@ export function Search() {
           unrecognized bang falls back to a web search of your text.
         </P>
         <div>
-          <p className="mb-1.5 text-xs tracking-wide text-ink-45 uppercase">
+          <p className="mb-1.5 text-xs tracking-wide text-ink-45 section-label">
             Built-in
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -172,11 +173,13 @@ export function Favorites() {
           </span>
           ) to pin it, then click again to unpin. Pinned apps collect in a{" "}
           <strong>Favorites</strong> row on the dashboard, in the order you
-          pinned them. On a phone, press <strong>Customize</strong> beside
-          Favorites: every app shows its star, big enough to tap, until{" "}
-          <strong>Done</strong>. A phone shows your favorites first, four
-          across as icons; the apps sit two across, and each group of them
-          folds to its count, the first one open. No account is needed: a visitor&apos;s favorites live in
+          pinned them, or put them in on{" "}
+          <A href="/account?section=dashboard">My account</A>. On a phone,
+          press <strong>Customize</strong> beside Favorites: every app shows
+          its star, big enough to tap, until <strong>Done</strong>. A phone
+          shows your favorites first, four across as icons; the apps sit two
+          across, and each group of them folds to its count, and how many are
+          down, the first one open. No account is needed: a visitor&apos;s favorites live in
           their browser, and a signed-in account&apos;s go with it to every
           device. <strong>Customize</strong> is in the menu too, on any
           screen, and beside the Favorites title on a larger one.
@@ -197,6 +200,13 @@ export function Favorites() {
           it. Under the page a line counts what is hidden, and{" "}
           <strong>Back to the site&apos;s layout</strong> shows it all
           again. What you hide goes with your account to every device.
+        </P>
+        <P>
+          Customize doesn&apos;t move or resize cards. For a board arranged
+          your own way, make <strong>My board</strong> on My account →{" "}
+          <strong>Your dashboard</strong>, where you can also put your
+          favorites in order. <strong>Edit this dashboard</strong>, in an
+          admin&apos;s menu, changes the board for everyone.
         </P>
       </Part>
       <Part title="Your start board">
@@ -229,8 +239,9 @@ export function Favorites() {
           from the ones you can see that have a status check, and whether
           you want the site&apos;s maintenance and announcements.
           Maintenance on an app you follow comes either way. When a
-          followed app goes down or comes back, a little bell with the
-          count shows on your menu (on a phone, on the My account tab), and{" "}
+          followed app goes down or comes back, the count of what&apos;s
+          new shows on your avatar, in the site bar or, on a phone, on the
+          My account tab, and{" "}
           <strong>Notifications</strong> in the menu opens the list: what
           happened, when, and for maintenance when it ends, in your own time
           zone. Opening it marks everything read; <strong>Clear all</strong>{" "}
@@ -244,7 +255,7 @@ export function Favorites() {
           address until its code is entered. <strong>Quiet hours</strong>{" "}
           hold your email back through a daily window, by your own time
           zone from Preferences, and what waited comes as one email when it
-          ends. The bell still counts as things happen.
+          ends. Your avatar still counts as things happen.
         </P>
       </Part>
     </>
@@ -268,9 +279,11 @@ export function YourSettings() {
           your look, favorites and settings follow you to every device and
           are there from the first moment a page appears. A page left open
           picks up what you change on another device when you come back to
-          it, and within five minutes while it&apos;s in sight, as on a wall
-          tablet: it loads again once it hasn&apos;t been used for a minute,
-          never over text you&apos;re typing or an open dialog. The line at the
+          it, and within a minute while it&apos;s in sight, as on a wall
+          tablet. It shows in place: nothing you have open is closed. A
+          start board or My board changed elsewhere waits until you
+          haven&apos;t used the page for a minute, and never comes over
+          text you&apos;re typing or an open dialog. The line at the
           foot of a section says whether your account has a change yet:
           saving, saved, or not saved yet, kept in this browser and tried
           again, naming the section it was made in; <em>Save now</em> sends a change at once.
@@ -278,9 +291,10 @@ export function YourSettings() {
           wasn&apos;t kept, the line stays in sight at the foot of the
           screen as you scroll, and for a few seconds once a change is
           saved.
-          A section with a change not saved yet is marked in the list, and
-          so is your avatar, in the site bar and the bottom bar, wherever
-          the change was made.
+          A section with a change not saved yet has a cloud beside it in
+          the list, and your avatar has a ring, in the site bar and the
+          bottom bar, wherever the change was made: the menu says why
+          beside My account.
           A change that waited, made offline or on a page closed before it
           went, is only saved if nothing has changed that setting in your
           account since it was made. A change another device saved to your
@@ -288,18 +302,18 @@ export function YourSettings() {
           even when the one here was made later, or the other device set it
           back to what it was: your account goes by what reached it first,
           as a device&apos;s clock can&apos;t be trusted. The page shows
-          what your account kept once it loads again, or at once with{" "}
-          <em>Show it now</em> on the line at the foot of My account&apos;s
-          section. Your favorites and
-          what you hide are merged instead: what each device pinned,
-          unpinned, hid or showed is kept, in your account&apos;s order
-          with what was pinned here after it. An app that&apos;s hidden
+          what your account kept at once, and My account names the setting
+          until you press <em>Got it</em> or change something. Your
+          favorites and what you hide are merged instead: what each device
+          pinned, unpinned, hid or showed is kept, in your account&apos;s
+          order with what was pinned here after it. An app that&apos;s hidden
           isn&apos;t shown among your favorites: where one device pinned it
           as another hid it, the pin is kept out of sight, and it&apos;s
-          among your favorites again once you show the app. Where both chose a start
-          board, or changed My board, the one that reached your account
-          first is kept, and the page says so. One waiting when you&apos;re signed out from
-          elsewhere is sent when you sign in there again.
+          among your favorites again once you show the app. Where both
+          chose a start board, or changed My board, the one that reached
+          your account first is kept, and the page says so. One waiting
+          when you&apos;re signed out from elsewhere is sent when you sign
+          in there again: the menu says so beside <em>Sign in</em>.
         </P>
         <P>
           Signed in, your account&apos;s choices come first: a browser you
@@ -329,7 +343,22 @@ export function YourSettings() {
           </li>
           <li>
             <strong>Density.</strong> Compact, comfortable or spacious: how
-            much room there is around everything, in both modes.
+            much room there is around everything, in both modes. A site theme
+            can set it too; choose one that doesn&apos;t and yours is back.
+            A theme of your own has the density it was saved with.
+          </li>
+          <li>
+            <strong>Text size.</strong> <em>As themed</em>, small, standard
+            or large. It&apos;s yours, as Motion is: your pages are at the
+            size you choose in both modes, whatever a theme, the site, a
+            board or the time of day sets, and no theme changes with it.{" "}
+            <em>As themed</em> leaves it to the theme. The text changes
+            size and the paddings and icons keep
+            theirs. What&apos;s fitted to its place doesn&apos;t grow: the
+            header card where it&apos;s narrow, the bar at a phone&apos;s
+            foot, the calendar&apos;s month where its days are narrow, a
+            tile&apos;s dial and its big figure, and a wall screen&apos;s kiosk view,
+            which sizes its text by the screen.
           </li>
           <li>
             <strong>Favorites.</strong> The apps you pinned, in the order
@@ -347,6 +376,13 @@ export function YourSettings() {
             admin pages. Where it isn&apos;t the site&apos;s, those times
             name it: &ldquo;9:00 PM Berlin&rdquo;. A city you search for
             below, in another time zone than this one, offers its own.
+          </li>
+          <li>
+            <strong>Clock.</strong> 12-hour (9:00 PM) or 24-hour (21:00),
+            for the times you&apos;re shown; a field you type one into follows
+            your browser. <em>As the site</em>, where it starts, follows
+            what the admin set. Signed in, the alerts you&apos;re emailed
+            follow it too.
           </li>
           <li>
             <strong>Weather location and units.</strong> Search a city or
@@ -368,71 +404,155 @@ export function YourSettings() {
       </Part>
       <Part title="Themes and looks">
         <P>
-          Your themes, under <A href="/account?section=look">Look</A>, make the
-          dashboard yours. The site&apos;s themes and your own are tiles;
+          The theme builder, under <A href="/account?section=look">Look</A>, makes
+          the dashboard yours. The site&apos;s themes and your own are tiles;
           press one to put it on, and <em>Edit</em> opens its editor under
           its row, with <em>Dark</em> and <em>Light</em> in its header and the parts of
-          the theme as tabs: Colors, Design, Tune, Scene and Font. Everything
+          the theme as tabs: Colors, Design, Tune, Scene, Font and Icons. Everything
           applies live, and the theme in use is marked. A site theme is kept
           as it is: change it and <em>Save as my theme</em> keeps your
           version among your own, where <em>Save</em> updates it, and{" "}
-          <em>Undo the changes</em> goes back to the theme as it was.
+          <em>Undo the changes</em> goes back to the theme as it was. Both
+          stay in sight at the foot of the editor once something is changed,
+          and are there however much later you come back: until then the look
+          goes by its theme&apos;s name, as in &ldquo;Mariana with
+          changes&rdquo;. With a theme of yours on dark and another on light,
+          or the other way round, they&apos;re for the one that&apos;s yours, and the
+          theme keeps what it has for the other. A theme of yours is kept whole, its fonts included,
+          whatever the site&apos;s look becomes later, and so is its name, up
+          to 120 characters. Once you have more than a dozen, a search over
+          them finds one by name. An update can give one of the site&apos;s
+          themes new cards and icons. One you had on by then stays as you
+          know it, named as such (&ldquo;Bloom as it was before 3.9&rdquo;),
+          and pressing its tile again has the new ones. With those on,{" "}
+          <em>Use its look from before 3.9</em>, above the themes, goes back.
+          Where the site lets you pick a theme and nothing more, it has the
+          new ones at once.
         </P>
         <ul className={LIST_CLASS}>
           <li>
-            <strong>Design.</strong> The card surface style, from Glass and
-            Frost to Cyber, Emboss, and Sketch (18 in all).
+            <strong>Design.</strong> How cards are drawn, {DESIGNS.length}{" "}
+            ways in five groups: glass, solid, lines, raised, and materials
+            such as Paper, Press and Metal.
           </li>
           <li>
             <strong>Tune.</strong> Sliders over the chosen design: corner
             radius, border weight, blur, shadow depth, card opacity and the
             scene glow, each as a percentage of the design&apos;s own value.
+            The paper scenes don&apos;t glow, so that one leaves them be.
           </li>
           <li>
-            <strong>Scene.</strong> The animated backdrop: Aurora,
-            Starfield, Petals, Comets, and more ({SCENES.length - 1} in all), or none. The
-            tab opens on the scene in use, with how strongly it shows,
-            whether it moves at full speed, calmly or not at all, and a
-            way to turn it off; below it the scenes sit in rows by kind —
-            light, sky, water, land, lines — with the still ones marked.
-            Put a wallpaper behind it, blurred and dimmed to taste: one of
+            <strong>Scene.</strong> The background, behind everything:
+            Aurora, Starfield, Petals, Comets, and more ({SCENES.length - 1}{" "}
+            in all), or none. The tab opens on the scene in use, with how
+            strongly it shows, whether it moves at full speed, calmly or
+            not at all, and a way to turn it off; below it the scenes sit
+            in rows by kind — light, sky, water, land, lines, paper — with
+            the still ones marked. The paper row is for a calm page:
+            Vellum, Wash, Graph paper and Noise never move, and stay quiet
+            behind what you read. Put a wallpaper behind it, blurred and dimmed to taste: one of
             the bundled patterns (linen, hatch, honeycomb, grain or a
             vignette), a photo by its web address, or an upload if you are
             the admin; <em>None</em> in the same row takes it away again.
+            Cards let less of a bright one through, so what&apos;s on them stays
+            easy to read. A photo by its web address can&apos;t be looked at
+            first, so it&apos;s treated as a bright one.
           </li>
           <li>
-            <strong>Accent and colors.</strong> The accent gradient, custom
-            surface colors, and the status colors: up, down, warning and
-            info for the dots, errors and notices. Or pick one accent and
-            let <em>Build a palette</em> derive the rest for both modes,
-            with contrast checked.
+            <strong>Colors.</strong> Start from one of {BASE_THEMES.length}{" "}
+            palettes, ready-made colors for the page, its text and its
+            accents, in rows by kind:{" "}
+            {PALETTE_GROUPS.map((g) => g.name.toLowerCase()).join(", ")}.
+            Pressing one recolors dark and light at once, and leaves the
+            design, the scene, the font and the status colors as they are;
+            a <em>Solid</em> accent stays one color. Your look then goes by
+            both names, such as &ldquo;Mariana in Fjord colors&rdquo;, until
+            you save it as a theme.
+            For the easiest reading, the high contrast ones are black and
+            white, and turn the scene&apos;s Intensity down with them, a
+            paper scene&apos;s aside. Under
+            them you can pick each color yourself: the accent
+            gradient, the surface, and the status colors (up, down,
+            warning and info) for how apps are doing, errors and notices.{" "}
+            <em>Color-blind safe</em> sets those four, in dark and light, to
+            ones easier to tell apart with any kind of color vision. Or pick
+            one accent and let <em>Build a palette</em> derive the rest
+            for both modes, with contrast checked.
           </li>
           <li>
-            <strong>Font.</strong> Pick from twelve typefaces, from
-            geometric sans to serif and mono, a separate face for headings
-            if you like, and a density: compact, comfortable or spacious.
+            <strong>Font.</strong> Choose what to set, the <em>Text</em>,
+            the <em>Headings</em> or the <em>Numbers</em>, then one of{" "}
+            {FONTS.length} typefaces, each shown in its own face and sorted
+            by kind: sans, serif, rounded, mono and display, with any an admin
+            has uploaded ahead of them. Search finds
+            one by its name or its kind. The headings and the numbers are
+            in the text&apos;s font until you give them their own. A
+            display face is made for headings, and the tab says so when you
+            put the text in one. Each has its settings with it. The text:
+            its <em>size</em>, small, standard or large, which is the
+            theme&apos;s: where you&apos;ve chosen a Text size of your own,
+            above, your pages use yours, and the tab says so. The headings:
+            their <em>weight</em>, their <em>letter spacing</em>, and
+            whether section labels such as FAVORITES are in capitals, as
+            written or in small capitals. The numbers&apos; font is for the
+            clock, stats, uptimes and counts, with figures of one width
+            where the font has them, so a ticking clock stays put. A
+            tile&apos;s dial and its big figure stay in the text&apos;s
+            font, as they keep their size: each sits in a box of a set
+            size, which a wider font would be cut by. Below is
+            the density: compact, comfortable or spacious.
+          </li>
+          <li>
+            <strong>Icons.</strong> How the icons of apps, bookmarks and
+            integrations are drawn, the same in dark and light. Their{" "}
+            <em>color</em>: each in its own, in two tones of the text&apos;s
+            color, or in two tones of the accent. What&apos;s{" "}
+            <em>behind them</em>: a circle, a rounded square or a squircle
+            in the accent behind every one, nothing at all, or as standard, a
+            gray tile on an app&apos;s card and nothing beside a bookmark.
+            And their <em>size</em>. In the accent, the icons of a card that
+            has an accent of its own are in that one.
           </li>
         </ul>
+        <P>
+          Three of the themes that come with CtrlCenter are made for an
+          office: <em>Ledger</em>, <em>Letterhead</em> and{" "}
+          <em>Envelope</em>. Each is light first, with a dark side: quiet
+          colors, solid cards, easy-to-read type, a compact page, and a
+          paper background that never moves.
+        </P>
         <P>
           Light and dark can carry wholly independent looks. Like the rest of
           your preferences, everything stays on your device, so each visitor
           gets their own, and a signed-in account keeps them with it. A
           site&apos;s admin may limit this to picking one of the site&apos;s
           themes, or lock the theme altogether; Look says so when they have.
+          Motion and Text size stay yours either way.
           A site that switches its theme by time of day shows a{" "}
           <em>Day and night</em> switch in Look, to follow it or keep the
-          usual theme. To carry a look elsewhere, <em>Copy as code</em> in
+          usual theme.
+        </P>
+        <P>
+          To carry a look elsewhere, <em>Copy as code</em> in
           one of your themes&apos; editors puts it on the clipboard as a short
           code; <em>Paste a code</em> in another browser applies and saves
           it, and a link of the form <Code>/account#theme=&lt;code&gt;</Code>{" "}
-          offers to do the same on arrival, naming any wallpaper host that
-          isn&apos;t this site&apos;s, and changes nothing until you accept.{" "}
+          offers to do the same on arrival, and changes nothing until you
+          accept. Both name any wallpaper host that isn&apos;t this
+          site&apos;s first, and say when the theme has a part this version
+          doesn&apos;t.{" "}
           <em>Import a file</em> and <em>Export them all</em> move your whole
-          list as a file. A signed-in admin&apos;s own themes have two more:{" "}
+          list as a file.
+        </P>
+        <P>
+          A signed-in admin&apos;s own themes have two more:{" "}
           <em>Set as site theme</em> makes that look the default every
           visitor starts from, and <em>Add to site themes</em> puts it in the
-          gallery for every visitor to pick. Both are copies, so editing your
-          theme later doesn&apos;t change the site.
+          gallery for every visitor to pick, asking first and saying what
+          it&apos;ll be called there: a site theme&apos;s name has 40
+          characters at most, and one that&apos;s taken gets a number. Both
+          are copies, so editing your theme later doesn&apos;t change the
+          site.
         </P>
       </Part>
     </>
@@ -487,20 +607,25 @@ export function Pages() {
             boards, announcements and maintenance, countdowns, public
             holidays where the admin chose a country, and upcoming episodes
             and movies where the admin shows them. The next seven days carry
-            their forecast, and the moon is marked at its quarters. It&apos;s
+            their forecast, and the moon is marked at its quarters (in a phone&apos;s
+            month, press the day for both). It&apos;s
             always there, with a calendar or without. Choose{" "}
             <strong>Month</strong>, <strong>Week</strong> or{" "}
             <strong>Agenda</strong>; the arrows page through them and{" "}
-            <strong>Today</strong> comes back. A phone opens on the agenda. In
+            <strong>Today</strong> comes back. A phone opens on the agenda, and
+            its week starts from today, with the days before it under{" "}
+            <strong>Earlier this week</strong>. In
             the month, pick a day for everything on it, with that day&apos;s
             sun and moon; on a phone each day shows a dot for each of its
             first three events, and the day you press is listed under the
             month. With the keyboard the
-            month is one stop: the arrow keys move between its days and{" "}
-            <Kbd>Enter</Kbd> picks one. Each calendar and each kind of date
-            has a colour and a chip: press a chip to hide it or show it
+            month is one stop: the arrow keys move between its days, on
+            into the months either side, <Kbd>Page Up</Kbd> and{" "}
+            <Kbd>Page Down</Kbd> go a month at a time, and{" "}
+            <Kbd>Enter</Kbd> picks a day. Each calendar and each kind of date
+            has a color and a chip: press a chip to hide it or show it
             again (on a phone, the chips fold under a <strong>Showing</strong> button). Press an event for its details: its time in your own time
-            zone, its place, its notes and which calendar it&apos;s from. The
+            zone, its place, its notes, with any links in them, and which calendar it&apos;s from. The
             view and what you hid are remembered in this browser.
           </li>
           <li>
@@ -515,13 +640,28 @@ export function Pages() {
           <li>
             <A href="/reading">Reading</A> puts the stories from every
             feed card on the boards you can open together, newest first,
-            each with its summary and picture when the feed has them. The
-            chips at the top show only the feeds you pick. A story you open
-            is dimmed from then on, on that device; the circle beside each
-            marks it read or unread, and <strong>Mark all as read</strong>{" "}
-            does the whole list, with <strong>Undo</strong> to put it back.
-            It&apos;s in the menu once a board you can
-            open has a feed card.
+            each with its summary and picture when the feed has them. Up
+            top it says what&apos;s new since you last looked: a story is
+            new when it wasn&apos;t on the page the last time, and stays
+            marked <strong>New</strong> while you come and go for half an
+            hour. Up to three of the day&apos;s stories lead the page, larger
+            than the rest: unread ones and those with pictures first, one
+            from each feed where it can; the rest are
+            under their days, each with its time. Press anywhere on a story
+            to open it. There&apos;s a chip for each feed, to show only the
+            feeds you pick (on a phone with several feeds, under{" "}
+            <strong>All feeds</strong>), and <strong>Show every feed</strong>{" "}
+            to go back. <strong>More in Reading</strong> on a feed card opens
+            the page on that card&apos;s feeds. A story you open is dimmed from
+            then on, here and on its feed card, whichever you open it from; the circle beside each marks it read or unread, and{" "}
+            <strong>Mark all as read</strong> does the whole list, with{" "}
+            <strong>Undo</strong> to put it back. What&apos;s read,
+            what&apos;s new and the chips you picked are remembered in that
+            browser, on that device alone (the chips until CtrlCenter next
+            restarts). The page shows each card&apos;s
+            newest 30 stories, and says at its foot when a card has more.
+            It&apos;s in the menu once a board you can open has a feed
+            card.
           </li>
         </ul>
       </Part>
@@ -567,8 +707,7 @@ export function YourAccount() {
       <Part title="Confirming it's you">
         <P>
           Some changes ask for your password again, and the authenticator
-          code when the second factor is on: changing the password, turning
-          two-factor authentication on or off, editing an integration&apos;s
+          code when the second factor is on: turning two-factor authentication on or off, editing an integration&apos;s
           address, credentials or self-signed certificate setting or
           turning its actions on, testing a saved
           key, password or header anywhere but where it&apos;s saved,
@@ -579,6 +718,11 @@ export function YourAccount() {
           account has a passkey for the address you&apos;re at,{" "}
           <strong>Confirm with a passkey</strong> does it in one step, in
           place of the password and the code.
+        </P>
+        <P>
+          Changing your password asks for the one you have now, which counts
+          as confirming it&apos;s you. With a second factor on, you may be
+          asked to confirm too.
         </P>
       </Part>
       <Part title="Sessions">
@@ -637,7 +781,10 @@ export function Privacy() {
           it&apos;s kept with your account too, on the CtrlCenter server, so
           it follows you to every device, but for the look and settings of a
           browser set to keep its own.{" "}
-          <em>Reset all settings</em> clears it.
+          <em>Reset all settings</em> clears it, but for your saved
+          themes and your favorites. The stories you&apos;ve read are
+          remembered only in the browser you read them in, and that keeps
+          them too.
         </P>
       </Part>
       <Part title="Installing it as an app">

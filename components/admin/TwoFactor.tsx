@@ -327,10 +327,17 @@ export default function TwoFactor({
                 )}
                 <ul
                   aria-label={`Your ${recoveryCodes.length} recovery codes`}
-                  className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg border border-fg/10 bg-fg/5 p-4 font-mono text-sm"
+                  className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-lg border border-fg/10 bg-fg/5 p-4 text-sm tracking-wider"
                 >
+                  {/* In the page's own font, as the setup key is (#1101):
+                      the system's monospaced one looked like a different
+                      page's. In capitals, as an "l" there reads as an
+                      "I"; signing in takes either case. A code is letters
+                      and 2 to 7, so no O is taken for a 0. It isn't a
+                      number, so a theme's font for those (#824) stays off
+                      it. */}
                   {recoveryCodes.map((rc) => (
-                    <li key={rc} className="select-all tabular-nums">
+                    <li key={rc} className="even-figures uppercase select-all">
                       {rc}
                     </li>
                   ))}

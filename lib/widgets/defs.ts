@@ -8,6 +8,10 @@
 // component, server data loader and admin editor sit beside its entry in the
 // other registries (see the new-widget skill).
 
+// What a card's reason for being empty goes by: whether apps are checked, and
+// whether a calendar has been given its address.
+type EmptyContext = { statusEnabled: boolean; address?: boolean };
+
 // Every type can be placed any number of times (#297): each placement is an
 // instance with its own content (lib/schema/instances.ts).
 export type WidgetDef = {
@@ -32,7 +36,7 @@ export type WidgetDef = {
   // Extra classes for the widget's grid cell (vertical alignment).
   align?: string;
   // The edit-mode placeholder: why the cell is empty and where to fix it.
-  empty: string | ((ctx: { statusEnabled: boolean }) => string);
+  empty: string | ((ctx: EmptyContext) => string);
   // No stock instance: a fresh config doesn't get one, because it means
   // nothing until the admin configures it (an integration tile, #301).
   noStock?: true;
@@ -72,31 +76,45 @@ export const WIDGET_DEFS = [
   {
     id: "weather",
     label: "Weather",
-    blurb: "Current conditions, in °C or °F.",
+    blurb: "The weather now, with the hours or days ahead if you like.",
     span: 8,
     hidden: true,
-    empty: "Weather is disabled in the admin Weather settings.",
+    sized: true,
+    empty: "The weather is off for the site. Turn it on in Admin → General.",
+  },
+  // Worked out on the server, with no request (#1229). No stock instance:
+  // it's one to add, not an alternative to the header card.
+  {
+    id: "sky",
+    label: "Sun, moon & holidays",
+    blurb: "Sunrise and sunset, the moon’s phase, and the next public holidays.",
+    span: 8,
+    hidden: true,
+    titled: true,
+    sized: true,
+    noStock: true,
+    empty: "Nothing to show: what it has is off in its settings, or it’s only holidays and no country is chosen for them (Admin → General).",
   },
   {
     id: "status",
     label: "Status",
-    blurb: "How many of your monitored apps are up.",
+    blurb: "Whether your monitored apps are up, in a line, or a list with their uptime.",
     span: 8,
     hidden: true,
     empty: ({ statusEnabled }) =>
       statusEnabled
-        ? "Waiting for the first status check…"
+        ? "No monitored app fits this card: choose which it’s about in its settings (Admin → Boards & widgets)."
         : "Status checks are off, or there are no apps to monitor.",
   },
   {
     id: "calendar",
     label: "Calendar",
-    blurb: "Upcoming events from an iCal or CalDAV calendar.",
+    blurb: "Upcoming events from an iCal or CalDAV calendar, with holidays and announcements.",
     span: 24,
     hidden: false,
     titled: true,
     sized: true,
-    empty: "No calendar URL yet — add it in this calendar's settings (Admin → Boards & widgets) — or no upcoming events.",
+    empty: ({ address }) => (address ? "Nothing’s coming up, and it’s set to hide then." : "No calendar address yet: add it in its settings."),
   },
   // Ship dormant (hidden) so upgrades don't surprise existing dashboards; the
   // admin shows them from the layout editor or Admin → Boards & widgets.
@@ -108,7 +126,7 @@ export const WIDGET_DEFS = [
     hidden: true,
     titled: true,
     sized: true,
-    empty: "The note is empty — write it in its settings (Admin → Boards & widgets).",
+    empty: "The note is empty: write it in its settings.",
   },
   {
     id: "feed",
@@ -118,7 +136,7 @@ export const WIDGET_DEFS = [
     hidden: true,
     titled: true,
     sized: true,
-    empty: "No feed URLs yet — add them in this card's settings (Admin → Boards & widgets).",
+    empty: "No feed addresses yet: add them in its settings.",
   },
   {
     id: "countdown",
@@ -128,7 +146,7 @@ export const WIDGET_DEFS = [
     hidden: true,
     titled: true,
     sized: true,
-    empty: "No dates yet — add them in its settings (Admin → Boards & widgets).",
+    empty: "No dates yet: add them in its settings.",
   },
   {
     id: "worldClocks",
@@ -138,7 +156,7 @@ export const WIDGET_DEFS = [
     hidden: true,
     titled: true,
     sized: true,
-    empty: "No time zones yet — add them in its settings (Admin → Boards & widgets).",
+    empty: "No time zones yet: add them in its settings.",
   },
   {
     id: "systemStats",
@@ -176,6 +194,41 @@ export const WIDGET_DEFS = [
     empty:
       "No data yet — set its URL and fields in its settings (Admin → Boards & widgets), and check them with Test.",
   },
+  // The Media page's rows as cards (#1202), for whoever the page is for. No
+  // stock instance: they show nothing until the page is on.
+  {
+    id: "mediaAdded",
+    label: "Added lately",
+    blurb: "What’s new on Plex and Jellyfin, with posters.",
+    span: 12,
+    hidden: true,
+    titled: true,
+    sized: true,
+    noStock: true,
+    empty: "Nothing to show: the Media page is off, or no Plex or Jellyfin feeds it (Admin → General).",
+  },
+  {
+    id: "mediaEpisodes",
+    label: "This week’s episodes",
+    blurb: "The episodes Sonarr expects this week.",
+    span: 12,
+    hidden: true,
+    titled: true,
+    sized: true,
+    noStock: true,
+    empty: "Nothing to show: the Media page is off, or no Sonarr feeds it (Admin → General).",
+  },
+  {
+    id: "mediaFilms",
+    label: "Films coming",
+    blurb: "The films Radarr is waiting for, and when.",
+    span: 12,
+    hidden: true,
+    titled: true,
+    sized: true,
+    noStock: true,
+    empty: "Nothing to show: the Media page is off, or no Radarr feeds it (Admin → General).",
+  },
   {
     id: "favorites",
     label: "Favorites",
@@ -185,7 +238,7 @@ export const WIDGET_DEFS = [
     cards: true,
     titled: true,
     sized: true,
-    empty: "No pinned favorites yet.",
+    empty: "No favorites pinned; on a phone it offers Customize to pin some.",
   },
   {
     id: "apps",
@@ -234,7 +287,7 @@ export function widgetsWith(
 }
 
 // The edit-mode placeholder text for an empty widget cell.
-export function emptyReason(id: WidgetId, ctx: { statusEnabled: boolean }): string {
+export function emptyReason(id: WidgetId, ctx: EmptyContext): string {
   const { empty } = widgetDef(id);
   return typeof empty === "function" ? empty(ctx) : empty;
 }

@@ -75,17 +75,23 @@ describe("a tile whose key was refused", () => {
   it("reads refused for the admin, and unavailable for everyone", async () => {
     const { tileContent } = await import("../glances");
     expect(tileContent(entry("Invalid API key"), 0, "admin")).toMatchObject({ state: "unreachable", caption: "refused" });
-    expect(tileContent(entry("Invalid API key"), 0, "public")).toMatchObject({ caption: "unavailable", lines: ["Not available right now"] });
-    expect(tileContent(entry("Couldn't connect"), 0, "admin").caption).toBe("offline");
+    expect(tileContent(entry("Invalid API key"), 0, "public")).toMatchObject({ caption: "", lines: ["Not available right now"] });
+    expect(tileContent(entry("Couldn't connect"), 0, "admin").caption).toBe("out of reach");
   });
 
   // Mealie's try-out (#1116): "HTTP 500 · offline" of a Mealie that answered.
   it("reads not working for the admin when it answered with an error", async () => {
     const { tileContent } = await import("../glances");
-    for (const error of ["HTTP 500", "Not a JSON response", "Is the URL a Mealie?"]) {
-      expect(tileContent(entry(error), 0, "admin")).toMatchObject({ caption: "not working", lines: [error] });
-      expect(tileContent(entry(error), 0, "public")).toMatchObject({ caption: "unavailable", lines: ["Not available right now"] });
+    for (const [error, said] of [
+      ["HTTP 500", "HTTP 500 — an error of its own, which its logs may explain"],
+      ["Not a JSON response", "Something other than its data came back, such as a sign-in page: check the address"],
+      ["Is the URL a Mealie?", "Is the URL a Mealie?"],
+    ]) {
+      expect(tileContent(entry(error), 0, "admin")).toMatchObject({ caption: "not working", lines: [said] });
+      expect(tileContent(entry(error), 0, "public")).toMatchObject({ caption: "", lines: ["Not available right now"] });
     }
-    expect(tileContent(entry("Timed out"), 0, "admin").caption).toBe("offline");
+    // Slow, it may be up (#1138).
+    expect(tileContent(entry("Timed out"), 0, "admin").caption).toBe("no answer");
+    expect(tileContent(entry("Timed out"), 0, "public").caption).toBe("");
   });
 });

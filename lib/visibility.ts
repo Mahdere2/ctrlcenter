@@ -31,6 +31,10 @@ export function canSee(item: Visible, viewer: Viewing | null): boolean {
   return viewer.isAdmin || inAudience(item.audience, viewer);
 }
 
+// Whether an item is for admins alone, and so nobody signing in as anyone else
+// would see it.
+export const adminsOnly = (item: Visible): boolean => isPrivate(item) && !(item.audience?.members || item.audience?.users?.length || item.audience?.groups?.length);
+
 // The viewer an admin-only surface can assume (the admin portal's pages,
 // which requireAdminPage already gated): the rules read only `isAdmin` for
 // one, so the account named here never matters.
@@ -72,7 +76,8 @@ export type EmptyNote = "add" | "signIn" | "members" | "plain";
 export type ForOthers = "signIn" | "kiosk" | "others" | null;
 
 export function forOthers(withheld: number, kiosk: boolean, membersSee: boolean): ForOthers {
-  if (withheld === 0) return null;
+  // Below none for an admin, who gets the hidden rows too.
+  if (withheld <= 0) return null;
   if (kiosk) return "kiosk";
   return membersSee ? "signIn" : "others";
 }

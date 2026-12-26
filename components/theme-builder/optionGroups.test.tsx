@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
-import { BASE_THEMES, BUNDLED_BACKGROUNDS, DESIGNS, THEME_PACKS } from "@/lib/theme";
-import { FONTS } from "@/lib/fonts";
+import { BASE_THEMES, BUNDLED_BACKGROUNDS, DESIGN_ROWS, DESIGNS, PALETTE_ROWS, THEME_PACKS } from "@/lib/theme";
+import { FONTS, FONT_ROWS } from "@/lib/fonts";
 import { THEMES_KEY } from "@/lib/prefs";
 import { useThemeDraft, type ThemeDraft } from "./useThemeDraft";
 import { SCENE_ROWS } from "./sceneFamilies";
@@ -14,6 +14,11 @@ import FontTab from "./FontTab";
 import SceneTab from "./SceneTab";
 import ThemeBuilder from "../ThemeBuilder";
 import { OptionCard, OptionGrid } from "./OptionCard";
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh() {} }),
+}));
 
 // Every grid of option tiles is a named group (#350), so a screen reader
 // hears the heading that names the set before its buttons: the Scene tab's
@@ -75,29 +80,43 @@ beforeEach(() => {
 });
 
 describe("the theme builder's option grids are named groups (#350)", () => {
-  it("names the design tiles by the line introducing them", () => {
+  // #834: 26 designs, in a named group for each kind inside the one group.
+  it("names the design tiles by the line introducing them, and each kind by its name", () => {
     renderTab((d) => <DesignTab d={d} />);
     const group = screen.getByRole("group", {
       name: "How cards & panels are drawn — the surface style of your dark theme.",
     });
     expect(tiles(group)).toHaveLength(DESIGNS.length);
     expect(within(group).getByRole("button", { name: /^Glass/ })).toBeTruthy();
+    for (const row of DESIGN_ROWS) {
+      const kind = within(group).getByRole("group", { name: row.name });
+      expect(tiles(kind).map((b) => b.textContent)).toEqual(row.designs.map((d) => expect.stringContaining(d.name + d.description)));
+    }
   });
 
-  it("names the body font tiles by their intro and the heading font tiles by their heading", () => {
+  // #823: one picker for the text and the headings, its tiles in a group
+  // for each kind of face inside the one that names what they set.
+  it("names the font tiles by what they set, and each kind of face by its name", async () => {
+    const user = userEvent.setup();
     renderTab((d) => <FontTab d={d} />);
-    const body = screen.getByRole("group", { name: "The interface typeface of your dark theme." });
-    expect(tiles(body)).toHaveLength(FONTS.length);
-    const headings = screen.getByRole("group", { name: "Headings" });
+    const text = screen.getByRole("group", { name: "Fonts for the text" });
+    expect(tiles(text)).toHaveLength(FONTS.length);
+    for (const row of FONT_ROWS) expect(tiles(within(text).getByRole("group", { name: row.name }))).toHaveLength(row.fonts.length);
+    await user.click(within(screen.getByRole("group", { name: "Which font to set" })).getByRole("button", { name: /^Headings/ }));
+    const headings = screen.getByRole("group", { name: "Fonts for the headings" });
     expect(tiles(headings)).toHaveLength(FONTS.length + 1);
-    expect(within(headings).getByRole("button", { name: "Body font" })).toBeTruthy();
+    expect(within(headings).getByRole("button", { name: /^Same as the text/ })).toBeTruthy();
   });
 
-  it("names the palette tiles by their heading", () => {
+  // #835: 36 palettes, in a named group for each kind inside the one group.
+  it("names the palette tiles by their heading, and each kind by its name", () => {
     renderTab((d) => <ColorsTab d={d} />);
     const group = screen.getByRole("group", { name: "Palettes" });
     expect(tiles(group)).toHaveLength(BASE_THEMES.length);
-    expect(within(group).getByRole("button", { name: "Mono" })).toBeTruthy();
+    for (const row of PALETTE_ROWS) {
+      const kind = within(group).getByRole("group", { name: row.name });
+      expect(tiles(kind).map((b) => b.title)).toEqual(row.palettes.map((p) => p.name));
+    }
   });
 
   // #435: the color wells under Custom and Status colors weren't grouped.
@@ -130,6 +149,57 @@ describe("the theme builder's option grids are named groups (#350)", () => {
   });
 });
 
+describe("the scene in use", () => {
+  const inUse = () => screen.getByRole("group", { name: "The scene in use" });
+
+  // #1287: the button went with the scene, and the keyboard's place with it.
+  it("keeps the keyboard's place when it's turned off or put back as it was", async () => {
+    const user = userEvent.setup();
+    renderTab((d) => <SceneTab d={d} />);
+    expect(within(inUse()).queryByRole("button", { name: "Reset to the scene" })).toBeNull();
+    fireEvent.change(within(inUse()).getByLabelText("Intensity"), { target: { value: "50" } });
+    await user.click(within(inUse()).getByRole("button", { name: "Reset to the scene" }));
+    expect((within(inUse()).getByLabelText("Intensity") as HTMLInputElement).value).toBe("100");
+    expect(document.activeElement).toBe(inUse());
+    await user.click(within(inUse()).getByRole("button", { name: "Turn the scene off" }));
+    expect(document.activeElement).toBe(inUse());
+    within(inUse()).getByText("Off");
+  });
+
+  // #1287: a palette is for both looks, and nothing said a scene isn't.
+  it("says it's for one look, and what the other has", async () => {
+    const user = userEvent.setup();
+    renderTab((d) => (
+      <>
+        <button type="button" onClick={() => d.setScene("none", "light")}>
+          none in light
+        </button>
+        <SceneTab d={d} />
+      </>
+    ));
+    const pick = () => screen.getByText(/^Every scene takes your palette's colors/).textContent;
+    expect(pick()).toMatch(/One picked here is for your dark theme alone: your light one has Aurora too\.$/);
+    await user.click(screen.getByRole("button", { name: /^Vellum/ }));
+    expect(pick()).toMatch(/your light one has Aurora\.$/);
+    await user.click(screen.getByRole("button", { name: "none in light" }));
+    expect(pick()).toMatch(/your light one has none\.$/);
+  });
+
+  // #1335: nothing said why it was gone.
+  it("says when the design hides it", async () => {
+    const user = userEvent.setup();
+    renderTab((d) => (
+      <>
+        <DesignTab d={d} />
+        <SceneTab d={d} />
+      </>
+    ));
+    expect(screen.queryByText(/design hides it/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Flat/ }));
+    within(inUse()).getByText("The Flat design hides it. Scene glow past 100%, on the Tune tab, shows it.");
+  });
+});
+
 // #795: each tile was a Tab stop of its own, and the arrows did nothing.
 describe("an option grid is one Tab stop, with the arrows inside it", () => {
   it("puts the stop on the chosen tile and moves with the arrows", async () => {
@@ -159,6 +229,80 @@ describe("an option grid is one Tab stop, with the arrows inside it", () => {
     expect(document.activeElement).toBe(all[all.length - 1]);
     await user.keyboard("{Enter}");
     expect(all[all.length - 1].getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the palettes one stop across their groups, on the one worn (#835)", async () => {
+    const user = userEvent.setup();
+    renderTab((d) => <ColorsTab d={d} />);
+    const all = tiles(screen.getByRole("group", { name: "Palettes" }));
+    expect(all.filter((b) => b.tabIndex === 0)).toEqual([all[0]]);
+    // From the last of the first group to the first of the next.
+    const end = PALETTE_ROWS[0].palettes.length - 1;
+    all[end].focus();
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(all[end + 1]);
+    expect(all[end + 1].getAttribute("aria-pressed")).toBe("false");
+    await user.keyboard("{Enter}");
+    expect(all.filter((b) => b.getAttribute("aria-pressed") === "true")).toEqual([all[end + 1]]);
+    expect(all.filter((b) => b.tabIndex === 0)).toEqual([all[end + 1]]);
+  });
+
+  // The try-out of #835: at full strength the scene's glow made fog of black
+  // and white.
+  it("turns the scene down for a high contrast palette, and back for the next", async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    let draft: ThemeDraft | null = null;
+    renderTab((d) => {
+      draft = d;
+      return <ColorsTab d={d} />;
+    });
+    const press = (name: string) => user.click(screen.getByRole("button", { name }));
+    const fx = () => (["dark", "light"] as const).map((m) => draft!.sceneFxFor(m)?.intensity ?? 100);
+    await press("Ink");
+    expect(fx()).toEqual([30, 30]);
+    await press("Beacon");
+    expect(fx()).toEqual([30, 30]);
+    await press("Navy");
+    expect(fx()).toEqual([100, 100]);
+    // One already lower stays, and one set since is yours.
+    act(() => draft!.setSceneFx({ intensity: 10, motion: "calm" }, "dark"));
+    await press("Ink");
+    expect(fx()).toEqual([10, 30]);
+    act(() => draft!.setSceneFx({ intensity: 60, motion: "normal" }, "light"));
+    await press("Sage");
+    expect(fx()).toEqual([10, 60]);
+    expect(draft!.sceneFxFor("dark")?.motion).toBe("calm");
+  });
+
+  // A still sheet is as faint as the text over it needs already, and at 30%
+  // it was gone, with nothing to say why (#836).
+  it("leaves a still sheet its strength under a high contrast palette", async () => {
+    const user = userEvent.setup();
+    localStorage.clear();
+    let draft: ThemeDraft | null = null;
+    renderTab((d) => {
+      draft = d;
+      return <ColorsTab d={d} />;
+    });
+    const press = (name: string) => user.click(screen.getByRole("button", { name }));
+    const fx = () => (["dark", "light"] as const).map((m) => draft!.sceneFxFor(m)?.intensity ?? 100);
+    act(() => draft!.setScene("graph", "dark"));
+    await press("Ink");
+    expect(fx()).toEqual([100, 30]);
+    // Chosen under it, a sheet has its strength back; any other is turned down.
+    act(() => draft!.setScene("vellum", "light"));
+    expect(fx()).toEqual([100, 100]);
+    act(() => draft!.setScene("noise", "light"));
+    expect(fx()).toEqual([100, 100]);
+    act(() => draft!.setScene("aurora", "dark"));
+    expect(fx()).toEqual([30, 100]);
+    // One set by hand is left alone.
+    act(() => draft!.setSceneFx({ intensity: 60, motion: "normal" }, "dark"));
+    act(() => draft!.setScene("wash", "dark"));
+    expect(fx()).toEqual([60, 100]);
+    await press("Navy");
+    expect(fx()).toEqual([60, 100]);
   });
 
   it("goes up and down by the rows on screen", async () => {

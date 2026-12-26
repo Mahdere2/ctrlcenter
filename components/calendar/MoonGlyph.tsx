@@ -14,7 +14,8 @@ export default function MoonGlyph({
   phase: number;
   lit: number;
   southern?: boolean;
-  size?: number;
+  // In pixels, or a length: "2em".
+  size?: number | string;
   className?: string;
 }) {
   const share = Math.min(1, Math.max(0, lit / 100));

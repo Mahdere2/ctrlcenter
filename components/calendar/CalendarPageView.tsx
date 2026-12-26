@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { dayKeyAt } from "@/lib/calendar";
 import {
-  missingWords,
   CALENDAR_VIEWS,
   canPage,
   clampDay,
@@ -54,7 +53,7 @@ const LATE_REDRAWS = 4;
 // screen on the month: until the page is up and knows which it's on, both
 // are laid out and the stylesheet shows one.
 export default function CalendarPageView({ data, admin }: { data: CalendarPageData; admin: boolean }) {
-  const { timezone, units } = useLocalePrefs();
+  const { timezone, timeFormat, units } = useLocalePrefs();
   const router = useRouter();
   const [memory, remember] = useCalendarMemory();
   const phone = usePhone();
@@ -107,21 +106,33 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     setOpened(entry);
   }, []);
   const close = useCallback(() => {
-    opener.current?.focus();
+    // What opened it can be gone: over since, and no longer one of today's
+    // the header lists.
+    if (opener.current?.isConnected) opener.current.focus();
+    else focusFirst(`#${VIEWS_ID} [data-view-heading]`);
     opener.current = null;
     setOpened(null);
   }, []);
   const hiding = data.sources.some((s) => hidden.has(s.id));
   const shared: CalendarShared = useMemo(
-    () => ({ data, sources, byDay, timezone, today, now, units, open, hiding }),
-    [data, sources, byDay, timezone, today, now, units, open, hiding]
+    () => ({ data, sources, byDay, timezone, timeFormat, today, now, units, open, hiding }),
+    [data, sources, byDay, timezone, timeFormat, today, now, units, open, hiding]
   );
 
   const chosen: CalendarViewId | null = memory.view ?? (phone === null ? null : phone ? "agenda" : "month");
   const setView = (view: CalendarViewId) => remember({ ...memory, view });
+  // From the month's keyboard, over its edge: that day, in its month. Or
+  // picked there, from the day's "+2 more".
+  const turnTo = (day: string, pick = false) => {
+    flushSync(() => {
+      setTurned(day);
+      setPicked(pick ? day : null);
+    });
+    focusFirst(`#${VIEWS_ID} ${pick ? `[data-day-heading="${day}"]` : `[data-calendar-day="${day}"]:not([disabled])`}`);
+  };
   // From the header's "and 2 more today": the views turn to today, where
-  // each lists all of it, and come into sight, with the focus on today's
-  // heading there.
+  // the month lists all of it and the others at least what the header
+  // doesn't, and come into sight, with the focus on today's heading there.
   const seeToday = () => {
     flushSync(() => {
       setTurned(null);
@@ -132,13 +143,12 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
   };
 
   const shown = data.sources.filter((s) => !hidden.has(s.id)).map((s) => s.id);
-  const missing = missingWords(data.sources);
   const unread = data.sources.filter((s) => s.unread).length;
   const chips = data.sources.map((s) => ({
     value: s.id,
     label: (
       <>
-        <SourceDot source={s} className="h-2.5 w-2.5" />
+        <SourceDot source={s} className="mr-0.5 h-2.5 w-2.5" />
         {s.label}
         {s.unread && <span className="font-normal text-ink-60">{" "}can&apos;t be read</span>}
         {s.late && <span className="font-normal text-ink-60">{" "}loading…</span>}
@@ -150,16 +160,25 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
     <ChipToggles
       label="Show on the calendar"
       size="sm"
+      onPage
       options={chips}
       selected={shown}
-      onChange={(next) =>
-        remember({
-          ...memory,
-          // One hidden that isn't on the page just now (a service that
-          // answered late) stays hidden when it's back.
-          hidden: [...memory.hidden.filter((id) => !sources.has(id)), ...data.sources.map((s) => s.id).filter((id) => !next.includes(id))],
-        })
-      }
+      onChange={(next) => {
+        // The header's list above can grow or shrink with it: the chip
+        // stays under the finger that pressed it (#1150).
+        // Not the focus's place: Safari gives a pressed button none.
+        const chips = document.getElementById(CHIPS_ID);
+        const was = chips?.getBoundingClientRect().top ?? 0;
+        flushSync(() =>
+          remember({
+            ...memory,
+            // One hidden that isn't on the page just now (a service that
+            // answered late) stays hidden when it's back.
+            hidden: [...memory.hidden.filter((id) => !sources.has(id)), ...data.sources.map((s) => s.id).filter((id) => !next.includes(id))],
+          })
+        );
+        if (chips) window.scrollBy(0, chips.getBoundingClientRect().top - was);
+      }}
     />
   );
 
@@ -179,20 +198,25 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
       });
       if (!canPage(view, next, dir, data.from, data.to)) inBar(e, `[data-page="${dir < 0 ? "next" : "prev"}"]`);
     };
-    const nav = `${buttonClasses("ghost", "icon")} text-lg leading-none`;
+    // As tall as the buttons beside them under a mouse, and a finger's size
+    // under one (#1308).
+    const nav = `${buttonClasses("ghost", "icon", { onPage: true })} text-lg leading-none md:pointer-fine:h-auto md:pointer-fine:w-10 md:pointer-fine:self-stretch`;
     return (
       <div className="flex flex-col gap-4">
         {/* A phone's bar is two rows: the views across it, then what's
             showing with the buttons that page it. */}
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="sm:w-fit">
-            <ChipGroup label="Calendar view" size="lg" equal options={CALENDAR_VIEWS.map((v) => ({ value: v, label: VIEW_NAMES[v] }))} value={view} onChange={setView} />
+            <ChipGroup label="Calendar view" size="lg" equal onPage options={CALENDAR_VIEWS.map((v) => ({ value: v, label: VIEW_NAMES[v] }))} value={view} onChange={setView} />
           </div>
-          <div className="flex min-w-0 items-center gap-2">
+          {/* On a phone the buttons go under what's showing once its
+              longest word has no room beside them (320px with a theme's
+              large text, #824: "December" ran into the first button). */}
+          <div className="flex min-w-0 items-center gap-2 max-sm:flex-wrap">
             <h2
               data-view-heading
               tabIndex={-1}
-              className="on-page min-w-0 flex-1 text-base leading-tight font-semibold sm:flex-none sm:text-lg"
+              className="on-page min-w-0 flex-1 text-base leading-tight font-semibold max-sm:min-w-min sm:flex-none sm:text-lg"
               aria-live="polite"
               suppressHydrationWarning
             >
@@ -236,14 +260,18 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
                 });
                 inBar(e, "[data-view-heading]");
               }}
-              className={buttonClasses("ghost", "md", { tall: true })}
+              className={buttonClasses("ghost", "md", { onPage: true })}
             >
               Today
             </button>
           </div>
         </div>
 
-        {view === "month" ? <MonthView month={monthStart(day)} picked={picked} onPick={setPicked} /> : view === "week" ? <WeekView day={day} /> : <AgendaView key={day} from={day} />}
+        {/* Why a button to page it is off. The agenda says so at its end. */}
+        {view !== "agenda" && !canPage(view, day, 1, data.from, data.to) && <p className="on-page text-sm text-ink-60">The calendar goes no further than this {view}.</p>}
+        {view !== "agenda" && !canPage(view, day, -1, data.from, data.to) && <p className="on-page text-sm text-ink-60">The calendar goes no further back than this {view}.</p>}
+
+        {view === "month" ? <MonthView month={monthStart(day)} picked={picked} onPick={setPicked} onTurn={turnTo} /> : view === "week" ? <WeekView key={weekOf(day)[0]} day={day} /> : <AgendaView key={day} from={day} />}
       </div>
     );
   };
@@ -264,7 +292,7 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
               aria-expanded={chipsOpen}
               aria-controls={CHIPS_ID}
               onClick={() => setChipsOpen((o) => !o)}
-              className={`${buttonClasses("ghost", "md", { tall: true })} self-start sm:hidden`}
+              className={`${buttonClasses("ghost", "md", { onPage: true })} self-start sm:hidden`}
             >
               {shown.length === data.sources.length ? `Showing all ${shown.length}` : `Showing ${shown.length} of ${data.sources.length}`}
               {unread > 0 && <span className="font-normal text-ink-60">{unread === 1 ? " · 1 can't be read" : ` · ${unread} can't be read`}</span>}
@@ -273,11 +301,6 @@ export default function CalendarPageView({ data, admin }: { data: CalendarPageDa
               {toggles}
             </div>
           </div>
-        )}
-        {missing && (
-          <p role="status" className="text-sm text-ink-70">
-            {missing}
-          </p>
         )}
 
         <div id={VIEWS_ID} className="scroll-mt-20">

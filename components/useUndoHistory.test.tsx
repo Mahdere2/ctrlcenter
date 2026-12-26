@@ -72,6 +72,15 @@ describe("useUndoHistory", () => {
     expect(h.value).toBe(0);
   });
 
+  // #1211: a height taken off and put back comes after the card's space.
+  it("leaves none either where only its keys come in another order", () => {
+    const { result } = renderHook(() => useUndoHistory<object>());
+    act(() => result.current.beginGesture());
+    act(() => result.current.record({ height: 300, space: { top: 16 } }));
+    act(() => result.current.endGesture({ space: { top: 16 }, height: 300 }));
+    expect(result.current.canUndo).toBe(false);
+  });
+
   // #488: the gesture's first change cleared Redo, and dropping its empty
   // step didn't bring it back.
   it("keeps Redo after a gesture that ends where it began", () => {

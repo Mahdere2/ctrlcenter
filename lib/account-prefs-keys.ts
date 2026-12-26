@@ -14,6 +14,7 @@ import {
   FAVORITES_KEY,
   FONT_KEY,
   HEADING_KEY,
+  ICONS_KEY,
   MOTION_KEY,
   PACK_KEY,
   PREFS_KEY,
@@ -21,11 +22,13 @@ import {
   SCENE_KEY,
   SCHEDULE_KEY,
   STATUS_KEY,
+  TEXT_SIZE_KEY,
   THEMES_KEY,
   TUNE_KEY,
+  TYPOGRAPHY_KEY,
   WALLPAPER_KEY,
 } from "./prefs";
-import { droppedChoices, mergeDashboardPref } from "./account-prefs-merge";
+import { droppedChoices, droppedPrefs, mergeDashboardPref } from "./account-prefs-merge";
 
 // The light/dark/system choice; its constant lives with the look's hook
 // (components/prefs/useLook.ts), which a test holds this to.
@@ -48,6 +51,7 @@ export const ACCOUNT_PREF_KEYS = [
   TUNE_KEY,
   SCENE_FX_KEY,
   MOTION_KEY,
+  TEXT_SIZE_KEY,
   HEADING_KEY,
   STATUS_KEY,
   WALLPAPER_KEY,
@@ -55,6 +59,8 @@ export const ACCOUNT_PREF_KEYS = [
   SCHEDULE_KEY,
   PACK_KEY,
   FONT_KEY,
+  TYPOGRAPHY_KEY,
+  ICONS_KEY,
 ] as const;
 export type AccountPrefKey = (typeof ACCOUNT_PREF_KEYS)[number];
 export type AccountPrefs = Partial<Record<AccountPrefKey, string>>;
@@ -101,7 +107,13 @@ export const MAX_ACCOUNT_PREFS_BYTES = 256 * 1024;
 // single choices a merge left out (#1056), the start board with the one
 // kept. `changed`: when each of the account's keys last changed (#1055),
 // where the page was told.
-export type ReplacedChoices = { start?: string | null; mine?: boolean };
+// `prefs`: which of the preferences, one value together, weren't kept
+// (#1110), by their name in it.
+export type ReplacedChoices = { start?: string | null; mine?: boolean; prefs?: string[] };
+// A change made here that wasn't kept, still to be read (#1110): it was
+// said only on the page it was found on, and one found on the home page was
+// never said. { id, keys, choices }, until My account has shown it.
+export const NOT_KEPT_KEY = "ctrlcenter:prefs-not-kept";
 export type AccountPrefsBoot = {
   id: string;
   values: AccountPrefs | null;
@@ -130,7 +142,8 @@ export function mirrorAccountPrefs(
   favoritesKey: string,
   dashboardKey: string,
   merge: typeof mergeDashboardPref,
-  dropped: typeof droppedChoices
+  dropped: typeof droppedChoices,
+  lostPrefs: typeof droppedPrefs
 ): void {
   // The account's copy couldn't be read (#654): this page neither brings it
   // nor syncs, and the browser keeps what it has.
@@ -305,7 +318,17 @@ export function mirrorAccountPrefs(
           if (m === held(k)) continue;
           merged[k] = m;
           left[k] = { base: held(k), at: times[k] };
-        } else if (replaced.indexOf(k) < 0) replaced.push(k);
+        } else if (replaced.indexOf(k) < 0) {
+          // Which of the preferences, for the page to name (#1110): none,
+          // where all that was changed here is what the account has too.
+          // Nor is one put back here to what it was a change left out.
+          const names = k === prefsKey ? lostPrefs(text(base[k]), here(k), held(k)) : null;
+          if (names && names.length) {
+            choices = choices || {};
+            choices.prefs = names;
+          }
+          if (names ? names.length : !(k in base && base[k] === here(k))) replaced.push(k);
+        }
       }
       const fresh = unsent.filter((k) => k in left);
       if (fresh.length < unsent.length || Object.keys(merged).length) {
@@ -413,5 +436,5 @@ export function accountPrefsScript(serializedData: string): string {
     ACCOUNT_MARK_KEY
   )},${JSON.stringify(VISITOR_KEY)},${JSON.stringify(PENDING_KEY)},${JSON.stringify(OWN_PREFS_KEY)},${JSON.stringify(DASHBOARD_KEYS)},${JSON.stringify(
     PREFS_KEY
-  )},${JSON.stringify(FAVORITES_KEY)},${JSON.stringify(DASHBOARD_KEY)},${mergeDashboardPref.toString()},${droppedChoices.toString()})`;
+  )},${JSON.stringify(FAVORITES_KEY)},${JSON.stringify(DASHBOARD_KEY)},${mergeDashboardPref.toString()},${droppedChoices.toString()},${droppedPrefs.toString()})`;
 }

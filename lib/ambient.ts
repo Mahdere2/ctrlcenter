@@ -8,15 +8,19 @@
 // full. Pure, for the server loader, the client view, the board's settings
 // and tests.
 
-import { DAY_MS, dayKeyAt, eventDayKey, eventOverAt, eventWhen, type CalendarEvent } from "./calendar";
-import { isCalendarDate, isValidTimeZone } from "./datetime";
+import { DAY_MS, dayKeyAt, eventDayKey, eventOverAt, type CalendarEvent } from "./calendar";
+import { formatInZone, isCalendarDate, isValidTimeZone, normalizeIntlSpaces, timeOpts, type TimeFormat } from "./datetime";
 import { formatBytes } from "./format";
 import type { AppStatus } from "./status";
 import type { CurrentWeather } from "./weather";
 import type { WidgetType } from "./layout";
-import type { WidgetInstance } from "./schema";
+import type { AppItem, SkyPart, WidgetInstance } from "./schema";
+import { statusMatches } from "./groups";
 import type { ApiResult } from "./api-widget";
+import type { SkyData } from "./sky";
 import type { SystemStats } from "./system-stats";
+import { NO_MEDIA_CARDS, isMediaCard, type MediaCardAudience, type MediaCardAudiences, type MediaCardType } from "./media-access";
+import type { MediaCard } from "./media";
 
 // How many days the week covers, today first; how many of a day's events
 // the page carries, and how many of them a day lists at a time (it turns
@@ -32,6 +36,7 @@ export const AMBIENT_DAY_LISTED = 6;
 export const AMBIENT_COMING_UP = 30;
 export const AMBIENT_CLOCKS = 6;
 
+const MEDIA_FORM = "Its titles, large, each with when, a page at a time.";
 // What the view makes of each kind of widget: how it draws one, or why it
 // leaves one out. Typed over every kind, so a new one has to say: 3.6.0's
 // view drew seven kinds and dropped the rest without a word. The board's
@@ -42,8 +47,9 @@ export const AMBIENT_FORMS: Record<WidgetType, { draws: string } | { leavesOut: 
   headerCard: { draws: "The clock, large, with the weather and status beside it." },
   clock: { draws: "The clock and the date, large." },
   weather: { draws: "The weather beside the clock, and each day's forecast in the week." },
+  sky: { draws: "Sunrise and sunset, the moon and the next holidays, large, in a panel of their own." },
   status: { draws: "Status as a ring beside the clock." },
-  calendar: { draws: "Its events on the week's seven days. Later ones are listed under Coming up." },
+  calendar: { draws: "Its events, and what it's set to show beside them, on the week's seven days. Later ones are listed under Coming up." },
   notes: { draws: "Its words, large, in a panel of their own." },
   feed: { draws: "Its headlines, large, a page at a time." },
   countdown: { draws: "Its dates, under Coming up." },
@@ -51,6 +57,9 @@ export const AMBIENT_FORMS: Record<WidgetType, { draws: string } | { leavesOut: 
   systemStats: { draws: "Each figure as a large number." },
   integration: { draws: "Its headline as a large number." },
   api: { draws: "Each value as a large number." },
+  mediaAdded: { draws: MEDIA_FORM },
+  mediaEpisodes: { draws: MEDIA_FORM },
+  mediaFilms: { draws: MEDIA_FORM },
   favorites: { draws: "The apps pinned on the tablet, large, to open from the wall." },
   apps: { leavesOut: "Apps are for pressing, so the favorites pinned on the tablet stand in for them." },
   bookmarks: { leavesOut: "Bookmarks are for pressing, and this view is for reading." },
@@ -66,6 +75,9 @@ type Row = { id: string; type: WidgetType; hidden?: boolean };
 export type AmbientParts = {
   weather: boolean;
   status: boolean;
+  // The status cards the ring stands for, which can each be about some of
+  // the apps (#1227), or null where the header card has every app's.
+  statusCards: string[] | null;
   calendars: string[];
   countdowns: string[];
   feeds: string[];
@@ -91,6 +103,7 @@ export function ambientParts(rows: readonly Row[]): AmbientParts {
   return {
     weather: has("weather", "headerCard"),
     status: has("status", "headerCard"),
+    statusCards: has("headerCard") ? null : ids("status"),
     calendars: ids("calendar"),
     countdowns: ids("countdown"),
     feeds: ids("feed"),
@@ -137,16 +150,32 @@ function emptyReason(w: WidgetInstance): string | null {
       return w.integration === "" ? "No integration is picked for it yet." : null;
     case "api":
       return w.url.trim() === "" ? "It has no address yet." : null;
+    case "sky":
+      return w.parts.length === 0 ? "Nothing on it is switched on." : null;
     default:
       return null;
   }
 }
 
+// Why a kiosk, which is signed out, doesn't get a card of the Media page's,
+// or null when it does.
+const mediaWhyNot = (audience: MediaCardAudience): string | null =>
+  audience === "off"
+    ? "The Media page is off, on General."
+    : audience === "unfed"
+      ? "None of the integrations chosen for the Media page, on General, feeds it."
+      : audience === "members"
+        ? "Only those signed in see the Media page, and a kiosk is signed out. Set its Who sees it to Everyone, on General, to show this there."
+        : null;
+
 export function ambientPlan(
   rows: readonly Row[],
   instances: readonly WidgetInstance[],
   labels: Readonly<Record<string, string>>,
-  site: { weather: boolean; status: boolean },
+  // `status`: the checked apps a visitor sees, none with checks off.
+  // `media`: who the Media page's cards are for (#1202). `holidays`: whether
+  // a country is chosen for them (#1229).
+  site: { weather: boolean; status: readonly Pick<AppItem, "id" | "group" | "tags">[]; media?: MediaCardAudiences; holidays?: boolean },
   // Each integration's name by its id: a tile goes by its service's
   // ("Sonarr 4K"), as it does on the view, not by "Integration" (#892).
   integrations: Readonly<Record<string, string>> = {}
@@ -162,6 +191,13 @@ export function ambientPlan(
       return (w.type === "integration" ? integrations[w.integration] : undefined) ?? labels[r.id] ?? r.type;
     })
   );
+  // A calendar that shows the holidays has them on the week and in Coming up.
+  const holidaysSaid =
+    site.holidays !== false &&
+    listed.some((r) => {
+      const w = byId.get(r.id)!;
+      return w.type === "calendar" && w.url.trim() !== "" && w.sources.includes("holidays");
+    });
   for (const [i, r] of listed.entries()) {
     const w = byId.get(r.id)!;
     const label = names[i];
@@ -174,13 +210,18 @@ export function ambientPlan(
       );
     else if (w.type === "apps" && w.filter.private === "only") out("Private apps aren't shown on a kiosk, which is signed out.");
     else if (empty) out(empty);
+    else if (isMediaCard(w.type) && mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])) out(mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])!);
     else if (w.type === "weather" && !site.weather) out("The weather is off for the site.");
-    else if (w.type === "status" && !site.status) out("Status checks are off, or no app is checked.");
+    else if (w.type === "sky" && site.holidays === false && w.parts.every((p) => p === "holidays")) out("No country is chosen for its holidays, on General.");
+    else if (w.type === "status" && site.status.length === 0) out("Status checks are off, or no app is checked.");
+    else if (w.type === "status" && !site.status.some((a) => statusMatches(a, w.filter))) out("Visitors don't see any of the apps it's about.");
     else if ("leavesOut" in form) out(form.leavesOut);
     else if (w.type === "headerCard") {
       // Its clock is always drawn; the rest follows what's on for the site.
-      const beside = [site.weather ? "the weather" : null, site.status ? "status as a ring" : null].filter(Boolean).join(" and ");
+      const beside = [site.weather ? "the weather" : null, site.status.length > 0 ? "status as a ring" : null].filter(Boolean).join(" and ");
       plan.shows.push({ id: r.id, label, how: beside ? `The clock, large, with ${beside} beside it.` : "The clock and the date, large." });
+    } else if (w.type === "sky" && w.parts.includes("holidays") && w.parts.length > 1 && holidaysSaid) {
+      plan.shows.push({ id: r.id, label, how: "Sunrise and sunset and the moon, large, in a panel of their own, with the holidays while the board's calendar has none coming up." });
     } else plan.shows.push({ id: r.id, label, how: form.draws });
   }
   plan.clockUnsaid = !plan.shows.some((s) => ["clock", "headerCard"].includes(byId.get(s.id)!.type));
@@ -198,10 +239,18 @@ export type AmbientForecast = { current: CurrentWeather; daily: AmbientForecastD
 // when it was published.
 export type AmbientHeadline = { title: string; source?: string; at: number | null };
 
+// A title on a card of the Media page's (#1202): its words, for reading from
+// across the room, without its poster.
+export type AmbientTitle = Pick<MediaCard, "key" | "name" | "year" | "detail" | "at" | "allDay" | "release" | "on">;
+
 // A large number with its name: an integration's headline, an API card's
 // value, a figure from the system stats. `unit` follows the value, small;
 // `detail` sits under the name.
-export type AmbientNumber = { name: string; value: string; unit?: string; detail?: string; tone?: "warn" | "critical" };
+export type AmbientNumber = { name: string; value: string; unit?: string; detail?: string; tone?: "warn" | "critical"; detailTone?: "critical" };
+
+// A panel read from a source that may not have answered yet: a feed's, or a
+// card of the Media page's.
+export const isRead = (p: AmbientPanel): p is Extract<AmbientPanel, { pending?: boolean }> => p.kind === "news" || p.kind === "media";
 
 // The ids of the two panels no one widget stands behind: what's coming up,
 // and the numbers together. A widget's id has no dot in it, so neither can
@@ -238,9 +287,16 @@ export function uniqueNames(names: readonly string[], taken: readonly string[] =
 // drawn only where it stood while it was read, until the next turn (#903).
 export type AmbientPanel =
   | { kind: "news"; id: string; title: string; items: AmbientHeadline[]; pending?: boolean; unread?: boolean }
+  | { kind: "media"; id: string; title: string; type: MediaCardType; items: AmbientTitle[]; pending?: boolean; unread?: boolean }
   | { kind: "comingUp"; id: string }
   | { kind: "note"; id: string; title: string; content: string }
+  | { kind: "sky"; id: string; title: string; parts: SkyPart[]; sky: SkyData }
   | { kind: "numbers"; id: string; items: AmbientNumber[] };
+
+// An event of the week's: a calendar's, or an announcement that's on until
+// it's taken down (#1224), which is never over. `detail` is what it is,
+// where its name doesn't say: "S02E03", "digital release", "maintenance".
+export type WeekEvent = CalendarEvent & { untilRemoved?: boolean; detail?: string };
 
 // The view's data, drawn by the server and read by components/Ambient.
 export type AmbientData = {
@@ -251,13 +307,15 @@ export type AmbientData = {
   // reading and forecast to start from.
   weather: boolean;
   initialForecast: AmbientForecast | null;
-  // The status ring, where the board shows status and checks are on.
+  // The status ring, where the board shows status and checks are on, and
+  // the apps it's about where its status cards are about only some (#1227).
   status: boolean;
+  statusApps?: string[];
   // The board's calendars' events from today on, or null when it has none
   // that can be read. `eventsUnsure` when one of several couldn't be, or
   // hasn't answered yet: the week may hold more than is known, so a quiet
   // one isn't said to be.
-  events: CalendarEvent[] | null;
+  events: WeekEvent[] | null;
   eventsUnsure?: boolean;
   // A calendar that has never answered is still being read (#892): the
   // week and Coming up keep their places and say so, where the week used
@@ -308,13 +366,18 @@ const isoInstant = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const endOf = (e: CalendarEvent) => e.end ?? (e.allDay ? e.start + DAY_MS : e.start);
 // Over where it's read: an all-day event lasts until its day ends in `tz`
 // (#849), not 24 hours from midnight UTC.
-const ended = (e: CalendarEvent, now: number, tz: string) => eventOverAt(e, tz) <= now;
+const ended = (e: WeekEvent, now: number, tz: string) => !e.untilRemoved && eventOverAt(e, tz) <= now;
 
 // The days an event is on, first and last: all day or a day long and more,
 // every day it covers; a shorter one the day it starts, or today when it
-// started earlier and is still on (a late film).
-function span(e: CalendarEvent, tz: string, today: string): [string, string] {
+// started earlier and is still on (a late film). An announcement that's on
+// until it's taken down is on today, once it has begun.
+function span(e: WeekEvent, tz: string, today: string): [string, string] {
   const first = eventDayKey(e, tz);
+  if (e.untilRemoved) {
+    const day = e.allDay || first < today ? today : first;
+    return [day, day];
+  }
   if (!e.allDay && endOf(e) - e.start < DAY_MS) {
     const day = first < today ? today : first;
     return [day, day];
@@ -328,6 +391,8 @@ export type AmbientEvent = {
   // "9 AM", "4:30 PM", "until 11 AM" for a short one that began last night;
   // "" for one that takes the day (all day, or a day long and carried over).
   time: string;
+  // What it is, where its name doesn't say (WeekEvent).
+  detail?: string;
 };
 export type AmbientDay = {
   iso: string;
@@ -348,10 +413,10 @@ export type AmbientDay = {
 // The week: the seven days from today, each with its events in order, the
 // ones that take the day first. An event already over is gone. A quiet day
 // is still a day: the view shows its forecast.
-export function ambientWeek(events: readonly CalendarEvent[], now: number, tz: string): AmbientDay[] {
+export function ambientWeek(events: readonly WeekEvent[], now: number, tz: string, format: TimeFormat = "12h"): AmbientDay[] {
   const today = dayKeyAt(now, tz);
   const last = addDays(today, AMBIENT_DAYS - 1);
-  const byDay = new Map<string, { e: CalendarEvent; carried: boolean }[]>();
+  const byDay = new Map<string, { e: WeekEvent; carried: boolean }[]>();
   for (const e of events) {
     if (ended(e, now, tz)) continue;
     const [from, to] = span(e, tz, today);
@@ -367,14 +432,14 @@ export function ambientWeek(events: readonly CalendarEvent[], now: number, tz: s
     const iso = addDays(today, i);
     // What takes the day: all day, or carried over and a day long or more.
     // A short one carried from last night (a night shift) says when it ends.
-    const whole = (x: { e: CalendarEvent; carried: boolean }) => x.e.allDay || (x.carried && endOf(x.e) - x.e.start >= DAY_MS);
-    const when = (x: { e: CalendarEvent; carried: boolean }) =>
+    const whole = (x: { e: WeekEvent; carried: boolean }) => x.e.allDay || (x.carried && (x.e.untilRemoved === true || endOf(x.e) - x.e.start >= DAY_MS));
+    const when = (x: { e: WeekEvent; carried: boolean }) =>
       whole(x)
         ? ""
         : x.carried
-          ? `until ${hourIn(endOf(x.e), tz)}`
+          ? `until ${hourIn(endOf(x.e), tz, format)}`
           : // On the hour, the hour is enough: "9 AM".
-            eventWhen(x.e, tz, now).time.replace(":00", "");
+            hourIn(x.e.start, tz, format);
     const list = (byDay.get(iso) ?? []).sort((a, b) => Number(whole(b)) - Number(whole(a)) || a.e.start - b.e.start);
     const at = isoInstant(iso);
     return {
@@ -386,6 +451,7 @@ export function ambientWeek(events: readonly CalendarEvent[], now: number, tz: s
       events: list.slice(0, AMBIENT_DAY_EVENTS).map((x) => ({
         summary: x.e.summary.trim() || "(untitled)",
         time: when(x),
+        ...(x.e.detail ? { detail: x.e.detail } : {}),
       })),
       more: Math.max(0, list.length - AMBIENT_DAY_EVENTS),
     };
@@ -519,11 +585,10 @@ export function refitWeek(fit: WeekFit, seen: WeekSeen): WeekFit | null {
 }
 
 // "11 AM", "4:30 PM", in `tz`.
-function hourIn(ms: number, tz: string): string {
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz })
-    .format(new Date(ms))
-    .replace(/\u202f/g, " ")
-    .replace(":00", "");
+function hourIn(ms: number, tz: string, format: TimeFormat = "12h"): string {
+  const time = normalizeIntlSpaces(formatInZone(new Date(ms), tz, timeOpts(format)));
+  // "16:00" on a 24-hour clock: "16" isn't a time.
+  return format === "24h" ? time : time.replace(":00", "");
 }
 
 export type ComingUp = {
@@ -532,6 +597,8 @@ export type ComingUp = {
   days: number;
   // "Thu, Dec 17".
   date: string;
+  // "digital release", say (WeekEvent).
+  detail?: string;
 };
 
 // "Today", "Tomorrow", "In 12 days".
@@ -539,25 +606,33 @@ export const inDays = (days: number): string => (days === 0 ? "Today" : days ===
 
 // What's coming up: the board's countdowns still ahead, and its calendars'
 // events past this week, soonest first. A countdown is a date to count down
-// to, so it's here even inside the week.
+// to, so it's here even inside the week, unless a calendar has it on the
+// week already (#1224); past the week, one they share is here once. Past the
+// most it holds, the countdowns stay: they were put on the board to be
+// counted down to.
 export function ambientComingUp(
-  events: readonly CalendarEvent[] | null,
+  events: readonly WeekEvent[] | null,
   countdowns: readonly AmbientCountdown[],
   now: number,
   tz: string
 ): ComingUp[] {
   const today = dayKeyAt(now, tz);
   const items: ComingUp[] = [];
+  const shown = (label: string, days: number) => (events ?? []).some((e) => e.allDay && e.summary.trim() === label && daysBetween(today, span(e, tz, today)[0]) === days);
   for (const c of countdowns) {
     if (!isCalendarDate(c.date) || !c.label.trim()) continue;
     const days = daysBetween(today, c.date.trim());
+    if (days < AMBIENT_DAYS && shown(c.label.trim(), days)) continue;
     if (days >= 0) items.push({ label: c.label.trim(), days, date: SHORT_DAY.format(isoInstant(c.date.trim())) });
   }
   for (const e of events ?? []) {
+    if (items.length >= AMBIENT_COMING_UP) break;
     if (ended(e, now, tz)) continue;
     const [day] = span(e, tz, today);
     const days = daysBetween(today, day);
-    if (days >= AMBIENT_DAYS) items.push({ label: e.summary.trim() || "(untitled)", days, date: SHORT_DAY.format(isoInstant(day)) });
+    const label = e.summary.trim() || "(untitled)";
+    if (days < AMBIENT_DAYS || items.some((i) => i.days === days && i.label === label)) continue;
+    items.push({ label, days, date: SHORT_DAY.format(isoInstant(day)), ...(e.detail ? { detail: e.detail } : {}) });
   }
   return items.sort((a, b) => a.days - b.days || a.label.localeCompare(b.label)).slice(0, AMBIENT_COMING_UP);
 }
@@ -583,14 +658,28 @@ export function ageOf(at: number | null, now: number): string {
 // tile's first that says something its headline doesn't (#883: "20 this
 // week" stood beside "20 grabbed or imported"): what the headline counts
 // where the tile says ("Grabbed or imported"), and never a line that opens
-// with the headline itself ("Direct play" under "3 streams", not "3 streams
-// active").
-export function tileNumber(tile: { label: string; center: string; caption: string; alert?: boolean; calm?: boolean; lines: string[]; counts?: string }): AmbientNumber {
+// with the headline itself. What turned a tile red goes before either, and
+// in red itself where the headline is a good number (#1138: "5 guests
+// running" with "5 problems" in grey, and UniFi's devices down not said).
+export function tileNumber(tile: {
+  label: string;
+  center: string;
+  caption: string;
+  alert?: boolean;
+  calm?: boolean;
+  lines: string[];
+  arc?: string;
+  counts?: string;
+  wrong?: string;
+}): AmbientNumber {
   // The headline in a line, plural or singular ("1 stream active" under
   // "1 streams").
   const heads = [tile.caption, tile.caption.replace(/s$/, "")].map((c) => `${tile.center} ${c}`);
   const opens = (line: string) => heads.some((h) => line === h || line.startsWith(`${h} `));
-  const detail = tile.counts ? tile.counts.charAt(0).toUpperCase() + tile.counts.slice(1) : tile.lines.find((line) => !tile.caption || !opens(line));
+  const good = tile.alert && tile.calm;
+  // Red on the board with nothing in it a visitor is told: said as that.
+  const wrong = tile.alert ? (tile.wrong ?? (good ? "Something needs fixing" : undefined)) : undefined;
+  const detail = wrong ?? (tile.counts ? tile.counts.charAt(0).toUpperCase() + tile.counts.slice(1) : [...tile.lines, ...(tile.arc ? [tile.arc] : [])].find((line) => !tile.caption || !opens(line)));
   return {
     name: tile.label,
     value: tile.center,
@@ -598,6 +687,7 @@ export function tileNumber(tile: { label: string; center: string; caption: strin
     ...(detail ? { detail } : {}),
     // A calm alert's headline is the good number (#755): not red on the wall.
     ...(tile.alert && !tile.calm ? { tone: "critical" as const } : {}),
+    ...(good ? { detailTone: "critical" as const } : {}),
   };
 }
 
@@ -708,6 +798,24 @@ export function panelColumns(count: number, columns: number, rows: number, width
     }
   }
   return best;
+}
+
+// Where `count` items end each of `columns` columns, shared evenly, the
+// first the fuller: 5 over 2 is [3, 5].
+export function columnEnds(count: number, columns: number): number[] {
+  const over = Math.min(count, columns);
+  return Array.from({ length: over }, (_, i) => Math.floor(count / over) * (i + 1) + Math.min(i + 1, count % over));
+}
+
+// How many of a list's columns the first of its two groups could have, the
+// best first: at least one for each, and the ones that leave the fullest
+// column the least full. On a tie, the second group starts a page (of
+// `onPage` columns), or else the first has the fewer.
+export function groupColumns(first: number, second: number, columns: number, onPage = columns): number[] {
+  const fullest = (n: number) => Math.max(Math.ceil(first / n), Math.ceil(second / (columns - n)));
+  return Array.from({ length: Math.max(0, columns - 1) }, (_, i) => i + 1).sort(
+    (a, b) => fullest(a) - fullest(b) || Number(a % onPage > 0) - Number(b % onPage > 0) || a - b
+  );
 }
 
 // The panels themselves in those pages and rows, in order.

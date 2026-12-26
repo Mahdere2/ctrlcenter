@@ -1,7 +1,8 @@
 "use client";
 
-import { AddButton, Hint, ListPanel, MoveButtons, RemoveButton, TextField, controlClasses } from "../../ui";
+import { AddButton, Hint, ListPanel, ListRow, MoveButtons, RemoveButton, TextField, controlClasses } from "../../ui";
 import { useKeyedRows } from "../useKeyedRows";
+import { Seconds } from "./ClockSettings";
 import type { InstanceEditorProps } from "./index";
 
 type Item = { label: string; timeZone: string };
@@ -22,35 +23,34 @@ export default function WorldClocksSettings({ w, label, onChange }: InstanceEdit
       />
       <ListPanel label="Time zones">
         {w.items.map((item, i) => (
-          <div key={rows.keys[i] ?? i} className="flex items-center gap-2">
-            {w.items.length > 1 && (
-              <MoveButtons
-                index={i}
-                count={w.items.length}
-                label={`${label} clock ${i + 1}`}
-                onMove={rows.move}
+          <ListRow
+            key={rows.keys[i] ?? i}
+            move={w.items.length > 1 && <MoveButtons index={i} count={w.items.length} label={`${label} clock ${i + 1}`} onMove={rows.move} />}
+            first={
+              <input
+                value={item.label}
+                onChange={(e) => updateItem(i, { label: e.target.value })}
+                placeholder="Label (optional)"
+                aria-label={`${label} clock ${i + 1} label`}
+                className={`${controlClasses} min-w-0 flex-1`}
               />
-            )}
-            <input
-              value={item.label}
-              onChange={(e) => updateItem(i, { label: e.target.value })}
-              placeholder="Label (optional)"
-              aria-label={`${label} clock ${i + 1} label`}
-              className={`${controlClasses} min-w-0 flex-1`}
-            />
-            <input
-              list="settings-tz"
-              value={item.timeZone}
-              onChange={(e) => updateItem(i, { timeZone: e.target.value })}
-              placeholder="Time zone…"
-              aria-label={`${label} clock ${i + 1} time zone`}
-              className={`${controlClasses} min-w-0 flex-1`}
-            />
-            <RemoveButton label={`Remove ${label} clock ${i + 1}`} onClick={() => rows.removeAt(i)} />
-          </div>
+            }
+            second={
+              <input
+                list="settings-tz"
+                value={item.timeZone}
+                onChange={(e) => updateItem(i, { timeZone: e.target.value })}
+                placeholder="Time zone…"
+                aria-label={`${label} clock ${i + 1} time zone`}
+                className={`${controlClasses} min-w-0 flex-1`}
+              />
+            }
+            remove={<RemoveButton label={`Remove ${label} clock ${i + 1}`} onClick={() => rows.removeAt(i)} />}
+          />
         ))}
         <AddButton onClick={() => rows.add({ label: "", timeZone: "" })}>+ Add time zone</AddButton>
       </ListPanel>
+      <Seconds checked={w.seconds} onChange={(seconds) => onChange({ seconds })} />
       <Hint>
         Each clock shows the current time in its own zone. Leave the label
         blank to use the zone&apos;s city name.

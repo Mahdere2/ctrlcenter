@@ -2,8 +2,8 @@
 
 import type { InstanceOf } from "@/lib/schema";
 import type { InstancePatch } from "./instancePatch";
-import { MAX_FEED_URLS } from "@/lib/schema";
-import { AddButton, ListPanel, MoveButtons, NumberRow, RemoveButton, TextField, ToggleRow, controlClasses } from "../ui";
+import { MAX_FEED_URLS, type FeedReading } from "@/lib/schema";
+import { AddButton, ListPanel, ListRow, MoveButtons, NumberRow, RemoveButton, SelectField, TextField, ToggleRow, controlClasses } from "../ui";
 import FeedTest from "../FeedTest";
 import { FeedHealthBadge } from "../FeedHealth";
 import type { FeedHealth } from "@/lib/feed";
@@ -11,7 +11,8 @@ import { useKeyedRows } from "./useKeyedRows";
 
 // One feed widget's fields in its editor on Admin → Boards & widgets (#167,
 // #297): its URL list (each row with a Test/autodiscover button and passive
-// fetch-health badge), title, entry count and summaries toggle. The editor
+// fetch-health badge), title, entry count, summaries and pictures toggles, and how it's
+// shown on the Reading page (#1147). The editor
 // around it carries the name, the Shown switch and Remove. Owns its
 // URL-rows keying, so it must be its own component (hooks can't be called
 // inside the parent's map).
@@ -35,29 +36,36 @@ export function FeedCardEditor({
       <ListPanel label="Feed URLs (RSS, Atom, or JSON Feed)">
         {feed.urls.map((url, i) => (
           <div key={urlRows.keys[i] ?? i} className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-2">
-              {feed.urls.length > 1 && (
-                <MoveButtons
-                  index={i}
-                  count={feed.urls.length}
-                  label={`${label} URL ${i + 1}`}
-                  onMove={urlRows.move}
+            <ListRow
+              ruled={false}
+              move={
+                feed.urls.length > 1 && (
+                  <MoveButtons
+                    index={i}
+                    count={feed.urls.length}
+                    label={`${label} URL ${i + 1}`}
+                    onMove={urlRows.move}
+                  />
+                )
+              }
+              first={
+                <input
+                  value={url}
+                  onChange={(e) => updateUrl(i, e.target.value)}
+                  placeholder="https://example.com/feed.xml"
+                  aria-label={`${label} URL ${i + 1}`}
+                  className={`${controlClasses} min-w-0 flex-1`}
                 />
-              )}
-              <input
-                value={url}
-                onChange={(e) => updateUrl(i, e.target.value)}
-                placeholder="https://example.com/feed.xml"
-                aria-label={`${label} URL ${i + 1}`}
-                className={`${controlClasses} min-w-0 flex-1`}
-              />
-              {/* Named as its box is: the type's label is "RSS feed" already,
-                  and "Remove RSS feed feed 1" said it twice (#951). */}
-              <RemoveButton
-                label={`Remove ${label} URL ${i + 1}`}
-                onClick={() => urlRows.removeAt(i)}
-              />
-            </div>
+              }
+              // Named as its box is: the type's label is "RSS feed" already,
+              // and "Remove RSS feed feed 1" said it twice (#951).
+              remove={
+                <RemoveButton
+                  label={`Remove ${label} URL ${i + 1}`}
+                  onClick={() => urlRows.removeAt(i)}
+                />
+              }
+            />
             {url.trim() !== "" && (
               <div className="flex flex-col gap-1.5">
                 <FeedTest url={url} onPick={(picked) => updateUrl(i, picked)} />
@@ -90,6 +98,22 @@ export function FeedCardEditor({
         checked={feed.summaries}
         onChange={(summaries) => onChange({ summaries })}
       />
+      <ToggleRow
+        label="Show pictures"
+        hint="A small picture beside each entry that has one, where the card is wide enough: half the board on a large screen."
+        checked={feed.pictures}
+        onChange={(pictures) => onChange({ pictures })}
+      />
+      <SelectField
+        label="On the Reading page"
+        hint="Reading shows every feed card's stories together, with more of each. The card on its board stays as it is."
+        value={feed.reading}
+        onChange={(e) => onChange({ reading: e.target.value as FeedReading })}
+      >
+        <option value="shown">Its stories and their pictures</option>
+        <option value="noPictures">Its stories, without pictures</option>
+        <option value="hidden">Not shown</option>
+      </SelectField>
     </>
   );
 }

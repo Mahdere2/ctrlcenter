@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { OPEN_AGAIN } from "@/lib/admin-search";
+import { replaceAddress } from "@/lib/replace-address";
 import { useLeaveGuard } from "../AdminContext";
 import {
   CLOSED,
@@ -77,13 +79,25 @@ export type ItemEditorOptions<D> = {
 type OpenOptions<D> = {
   // The element the admin pressed, so the page can hold it still (rule 7).
   anchor?: Element | null;
+  // Only if this item is still the open one, for what's asked once a save is
+  // back.
+  from?: string;
   // Start from this draft instead of the stored item's.
   seed?: D;
   section?: string;
+  // The field the keyboard goes to, by its data-field.
+  field?: string;
 };
+
+// The field of an open editor named in the address (?field=, #875), by its
+// data-field.
+const fieldIn = (editor: Element, name: string | undefined) =>
+  name ? editor.querySelector<HTMLElement>(`[data-editor-pane] [data-field="${CSS.escape(name)}"]:not(:disabled)`) : null;
 
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+const byTouch = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 
 export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   const router = useRouter();
@@ -112,7 +126,16 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // What the next render has to do to the page: keep a pressed row still,
   // bring a new editor into view, or hand the focus back to a row.
-  const after = useRef<{ anchorTop?: number; reveal?: boolean; focusRow?: string; focusEditor?: boolean; focusOpener?: boolean } | null>(null);
+  const after = useRef<{
+    anchorTop?: number;
+    reveal?: boolean;
+    focusRow?: string;
+    focusEditor?: boolean;
+    field?: string;
+    focusOpener?: boolean;
+  } | null>(null);
+  // Bumped to do it with nothing else to draw.
+  const [, setDraws] = useState(0);
   // What opened a new item's editor ("Connect a service", "New app"), for
   // the keyboard to go back to when it closes unsaved (#881): with no row
   // of its own to return to, focus fell to the page, which stayed scrolled
@@ -136,7 +159,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // with ?section=, #613): tidied in place, not pushed over. Pushing
       // over it would make Close go Back to it, and that opens it again.
       const named = new URLSearchParams(window.location.search).get("edit") === target.id;
-      if (pushed.current || named) window.history.replaceState(null, "", want);
+      if (pushed.current || named) replaceAddress(want);
       else {
         window.history.pushState(null, "", want);
         pushed.current = true;
@@ -147,7 +170,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       pushed.current = false;
       window.history.back();
     } else {
-      window.history.replaceState(null, "", want);
+      replaceAddress(want);
     }
   }, []);
 
@@ -196,6 +219,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
             anchorTop: from?.anchor?.getBoundingClientRect().top,
             reveal: true,
             focusEditor: true,
+            field: from?.field,
           };
           syncUrl(leave.target);
         } else {
@@ -324,6 +348,8 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
 
   const requestOpen = useCallback(
     (target: Target, how: OpenOptions<D> = {}) => {
+      const open = stateRef.current.open;
+      if (how.from !== undefined && !(open?.kind === "item" && open.id === how.from)) return;
       seed.current = how;
       dispatch({ type: "leave", leave: { to: "open", target } });
       // Held back (a save first, or a question): the seed waits with it.
@@ -371,6 +397,9 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   }, [dispatch, flash]);
 
   const keepEditing = useCallback(() => {
+    // What was to open next isn't now, and nor is the draft it came with: the
+    // next one opened took it for its own.
+    seed.current = null;
     dispatch({ type: "keepEditing" });
     // Back was pressed and then thought better of: the address is the item's
     // again.
@@ -428,6 +457,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         // Arrived by Back or Forward: there is an entry behind this one.
         pushed.current = true;
         if (open?.kind === "item" && open.id === id) return;
+        seed.current = null;
         dispatch({ type: "leave", leave: { to: "open", target: { kind: "item", id } } });
       } else if (open?.kind === "item") {
         pushed.current = false;
@@ -435,13 +465,81 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       }
     };
     if (opts.current.initialEdit) {
-      // On the section the address names, when it names one.
-      seed.current = opts.current.initialSection ? { section: opts.current.initialSection } : null;
+      // On the section the address names, when it names one, and the field.
+      seed.current = {
+        section: opts.current.initialSection,
+        field: new URLSearchParams(window.location.search).get("field") ?? undefined,
+      };
       dispatch({ type: "leave", leave: { to: "open", target: { kind: "item", id: opts.current.initialEdit } } });
     }
     window.addEventListener("popstate", fromAddress);
     return () => window.removeEventListener("popstate", fromAddress);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A link followed on this page to an item, or to add one (a result of the
+  // admin's search): the page stays, so nothing above sees it, and the
+  // address changed with nothing opened. The address also changes as an
+  // editor opens and closes, and goes Back and Forward: by then what it
+  // names is open.
+  const address = useSearchParams()?.toString() ?? "";
+  const firstAddress = useRef(true);
+  useEffect(() => {
+    if (firstAddress.current) {
+      firstAddress.current = false;
+      return;
+    }
+    if (window.location.pathname !== opts.current.basePath) return;
+    const asked = new URLSearchParams(address);
+    const follow = () => {
+      // Moved on since, by an editor that opened or closed.
+      if (new URLSearchParams(window.location.search).toString() !== address) return;
+      const id = asked.get("edit");
+      const open = stateRef.current.open;
+      const at = { section: asked.get("section") ?? undefined, field: asked.get("field") ?? undefined };
+      if (id && open?.kind === "item" && open.id === id) {
+        if (!at.section && !at.field) return;
+        // The entry behind this one is wherever the link was followed from:
+        // the item itself, say, which Close would go Back to and reopen.
+        pushed.current = false;
+        setSection(at.section ?? "");
+        after.current = { reveal: true, focusEditor: true, field: at.field };
+        setDraws((n) => n + 1);
+        syncUrl(open);
+      } else if (id) {
+        pushed.current = false;
+        seed.current = at;
+        dispatch({ type: "leave", leave: { to: "open", target: { kind: "item", id } } });
+      } else if (asked.has("add") && open?.kind !== "new") {
+        pushed.current = false;
+        const from = opts.current.initialAdd?.seed;
+        seed.current = from === undefined ? null : { seed: from };
+        dispatch({ type: "leave", leave: { to: "open", target: { kind: "new" } } });
+      } else if (asked.has("add")) {
+        after.current = { reveal: true, focusEditor: true };
+        setDraws((n) => n + 1);
+        syncUrl(open);
+      }
+    };
+    const frame = requestAnimationFrame(follow);
+    return () => cancelAnimationFrame(frame);
+  }, [address, dispatch, syncUrl]);
+
+  // A link to the one that's open, whose address is this page's already.
+  useEffect(() => {
+    let frame = 0;
+    const again = () => {
+      frame = requestAnimationFrame(() => {
+        if (window.location.pathname !== opts.current.basePath || !stateRef.current.open) return;
+        after.current = { reveal: true, focusEditor: true };
+        setDraws((n) => n + 1);
+      });
+    };
+    window.addEventListener(OPEN_AGAIN, again);
+    return () => {
+      window.removeEventListener(OPEN_AGAIN, again);
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   // While a change is held, Back closes the editor here first, as it does
@@ -472,10 +570,15 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
 
   // A new item, when the address asks for one: on load, and when a link on
   // this page asks (a Jump to a setting result, #735). Opening it tidies
-  // the address back to the list's, so Back doesn't open it again.
+  // the address back to the list's, so Back doesn't open it again: the page
+  // comes back as it was first asked for, the ?add= with it (#1349).
   const wantsAdd = Boolean(options.initialAdd);
   useEffect(() => {
     if (!wantsAdd || opts.current.initialEdit || stateRef.current.open?.kind === "new") return;
+    if (!new URLSearchParams(window.location.search).has("add")) return;
+    // The editor that was open made the entry behind this one: going Back to
+    // it would open it again in the new one's place.
+    pushed.current = false;
     const from = opts.current.initialAdd?.seed;
     seed.current = from === undefined ? null : { seed: from };
     dispatch({ type: "leave", leave: { to: "open", target: { kind: "new" } } });
@@ -495,14 +598,23 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (!orHeld && heldOf(d)) return null;
       return { id: st.open.id, draft: d };
     };
+    let sent: D | null = null;
+    const store = () => {
+      const s = storable();
+      if (!s || sent === s.draft) return;
+      sent = s.draft;
+      void opts.current.save(s.id, s.draft, { keepalive: true, leaving: true }).catch(() => (sent = null));
+    };
+    // Stored before the next page is asked for (#937). As this one is taken
+    // away the next is already drawn: a reload straight after an edit showed
+    // the page without it, and the next edit there stored it so.
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       const st = stateRef.current;
       if (st.open && st.dirty && !storable()) e.preventDefault();
+      else store();
     };
-    const onPageHide = () => {
-      const s = storable();
-      if (s) void opts.current.save(s.id, s.draft, { keepalive: true, leaving: true }).catch(() => undefined);
-    };
+    // Where the browser doesn't say so beforehand (iOS).
+    const onPageHide = store;
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("pagehide", onPageHide);
     return () => {
@@ -565,8 +677,15 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     }
     if (todo.reveal) {
       const { top } = editor.getBoundingClientRect();
-      if (top < 0 || top > window.innerHeight * 0.6) {
-        editor.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+      // At once where no row was pressed, as from a link: a smooth scroll
+      // stopped short when a card above the list came in on its way.
+      const behavior = reducedMotion() || todo.anchorTop === undefined ? "auto" : "smooth";
+      // Opened on a part of itself (#775): a push check's address was under
+      // the message that said to copy it, or below the screen.
+      const start = editor.querySelector<HTMLElement>("[data-editor-start]");
+      if (start) start.scrollIntoView({ behavior, block: "center" });
+      else if (top < 0 || top > window.innerHeight * 0.6) {
+        editor.scrollIntoView({ behavior, block: "start" });
       }
     }
     if (todo.focusEditor) {
@@ -574,8 +693,16 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // integration's name rather than the Turned on switch above it
       // (#875: opened from the admin's search, the switch took the
       // keyboard). A new one starts at its first, Connect's Service.
+      const named = fieldIn(editor, todo.field);
+      const saved = stateRef.current.open?.kind === "item";
       const first =
-        (stateRef.current.open?.kind === "item"
+        named ??
+        editor.querySelector<HTMLElement>("[data-editor-start] textarea") ??
+        // By touch, a saved one is opened to be looked at first: a field
+        // with the keyboard brought the screen's own up over half of it
+        // (#1347). The editor has it, so Escape and Tab go on from there.
+        (saved && byTouch() ? editor : null) ??
+        (saved
           ? editor.querySelector<HTMLElement>(
               '[data-editor-pane] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled), [data-editor-pane] textarea:not(:disabled)'
             )
@@ -583,6 +710,11 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         editor.querySelector<HTMLElement>("[data-editor-pane] input, [data-editor-pane] select, [data-editor-pane] textarea") ??
         editor;
       first.focus({ preventScroll: true });
+      // One lower down the form than the screen shows, or under a bar.
+      if (named) {
+        const box = named.getBoundingClientRect();
+        if (box.top < 96 || box.bottom > window.innerHeight - 96) named.scrollIntoView({ block: "center" });
+      }
     }
   });
 

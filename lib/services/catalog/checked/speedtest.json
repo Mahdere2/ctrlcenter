@@ -1,0 +1,39 @@
+{
+  "service": "speedtest",
+  "version": "1.15.3",
+  "image": "ghcr.io/linuxserver/speedtest-tracker:latest",
+  "on": "container",
+  "date": "2026-12-25",
+  "untried": [],
+  "replies": {
+    "latest": {
+      "data": {
+        "id": 1,
+        "service": "ookla",
+        "ping": 19.133,
+        "download": 115625000,
+        "upload": 113750000,
+        "download_bits": 925000000,
+        "upload_bits": 910000000,
+        "download_bits_human": "925.00 Mbps",
+        "upload_bits_human": "910.00 Mbps",
+        "download_bytes": 230789788,
+        "upload_bytes": 124297377,
+        "download_bytes_human": "220 MB",
+        "upload_bytes_human": "119 MB",
+        "benchmarks": null,
+        "healthy": null,
+        "status": "completed",
+        "scheduled": false,
+        "dispatched_by": null,
+        "comments": null,
+        "data": {
+          "type": "result"
+        },
+        "created_at": "2026-12-25 07:00:03",
+        "updated_at": "2026-12-25 07:00:03"
+      },
+      "message": "ok"
+    }
+  }
+}

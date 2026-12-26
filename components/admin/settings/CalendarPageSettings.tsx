@@ -30,7 +30,7 @@ export default function CalendarPageSettings({ d }: { d: SettingsDraft }) {
             calendar page
           </Link>{" "}
           shows beside the calendars on your boards. Each date&apos;s weather, sun and moon, your countdowns and your announcements are
-          always on it.
+          always on it. A Calendar card can show the holidays, episodes and movies too: its settings say which. A Sun, moon &amp; holidays card lists the next three holidays.
         </>
       }
     >

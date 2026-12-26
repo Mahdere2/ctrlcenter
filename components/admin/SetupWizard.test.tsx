@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { PrefsProvider } from "@/components/PrefsProvider";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -11,6 +13,13 @@ vi.mock("next/navigation", () => ({
 const { default: SetupWizard } = await import("./SetupWizard");
 
 const settings = configSchema.parse({}).settings;
+
+// The page's own: a preview asks it for the site's fonts.
+const Page = ({ children }: { children: ReactNode }) => (
+  <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={{ mode: "dark", design: "glass", scene: "aurora", font: "jakarta", accentFrom: "#a78bfa", accentTo: "#22d3ee" }}>
+    {children}
+  </PrefsProvider>
+);
 
 describe("SetupWizard", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -35,7 +44,7 @@ describe("SetupWizard", () => {
         return Response.json({});
       })
     );
-    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await user.click(screen.getByRole("button", { name: "Skip this step" }));
     await user.type(
       screen.getByLabelText(/^Paste your apps' addresses/),
@@ -73,7 +82,7 @@ describe("SetupWizard", () => {
         return Response.json({});
       })
     );
-    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await user.click(screen.getByRole("button", { name: "Skip this step" }));
     await user.type(screen.getByLabelText(/^Paste your apps' addresses/), "http://192.168.1.20:8096\nhttps://nextcloud.home.lan\nnot a url\n10.0.0.9:8080");
     expect(screen.getByText(/^3 apps:/).textContent).toBe("3 apps: Jellyfin, Nextcloud, 10.0.0.9");
@@ -92,7 +101,7 @@ describe("SetupWizard", () => {
   it("names an app from after its address, and says what was listed twice", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
-    render(<SetupWizard settings={{ ...settings, setupStep: 1 }} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 1 }} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await user.type(screen.getByLabelText(/^Paste your apps' addresses/), "http://10.0.0.7 NAS\nhttp://10.0.0.9\nhttp://10.0.0.9");
     expect(screen.getByText(/^2 apps:/).textContent).toBe("2 apps: NAS, 10.0.0.9");
     expect(screen.queryByText(/Skipped/)).toBeNull();
@@ -105,7 +114,7 @@ describe("SetupWizard", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     const { resolveThemeGallery } = await import("@/lib/theme");
     const packs = resolveThemeGallery([]).map((r) => r.pack);
-    render(<SetupWizard settings={{ ...settings, setupStep: 4, theme: { ...settings.theme, preset: "Gone" } }} packs={packs} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 4, theme: { ...settings.theme, preset: "Gone" } }} packs={packs} twoFactorEnabled={false} />, { wrapper: Page });
     expect(screen.queryAllByTestId("pack-preview")).toHaveLength(0);
     expect(screen.getByText(/Pick one to see it/)).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: packs[1].name }));
@@ -120,9 +129,7 @@ describe("SetupWizard", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     const { resolveThemeGallery } = await import("@/lib/theme");
     const packs = resolveThemeGallery([]).map((r) => r.pack);
-    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />);
-    // In the page's own order, not placed by CSS: a screen reader read it
-    // before all sixteen themes (WCAG 1.3.2).
+    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />, { wrapper: Page });
     const preview = () => document.querySelector("[data-setup-preview]")!;
     const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     const tiles = screen.getAllByRole("radio");
@@ -154,13 +161,49 @@ describe("SetupWizard", () => {
     expect(scrolled[0]).toBe(-520);
   });
 
+  // #1308: Back, and on again, put Default there in its place.
+  it("keeps the theme picked while another step is looked at", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const { resolveThemeGallery } = await import("@/lib/theme");
+    const packs = resolveThemeGallery([]).map((r) => r.pack);
+    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />, { wrapper: Page });
+    await user.click(screen.getByRole("radio", { name: "Outrun" }));
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await user.click(screen.getByRole("button", { name: "Skip this step" }));
+    await screen.findByText("Step 5 of 5");
+    expect(screen.getByRole("radio", { name: "Outrun" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  // #1371: picking a theme keeps the site's own heading font and type
+  // settings, as from a config.yaml, and the preview left them out.
+  it("previews a theme in the site's own heading font and type settings where it has none", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const { resolveThemeGallery } = await import("@/lib/theme");
+    const packs = resolveThemeGallery([]).map((r) => r.pack);
+    render(
+      <PrefsProvider
+        defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }}
+        weatherEnabled={false}
+        defaultTheme={{ mode: "dark", design: "glass", scene: "aurora", font: "jakarta", headingFont: "lora", typography: { textSize: "large" }, accentFrom: "#a78bfa", accentTo: "#22d3ee" }}
+      >
+        <SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />
+      </PrefsProvider>
+    );
+    const { style } = screen.getAllByTestId("pack-preview")[0];
+    expect(style.getPropertyValue("--font-heading")).toBe("var(--font-lora)");
+    expect(style.getPropertyValue("--text-size")).toBe("1.15");
+    // For the eye alone: its sample words came in the middle of the themes.
+    expect(document.querySelector("[data-setup-preview]")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
   // A last tile alone in its row has the preview after it.
   it("places the preview after a last tile alone in its row", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     const { resolveThemeGallery } = await import("@/lib/theme");
     const packs = resolveThemeGallery([]).map((r) => r.pack).slice(0, 5);
-    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />, { wrapper: Page });
     const radios = screen.getAllByRole("radio");
     await user.click(radios[4]);
     const group = screen.getByRole("radiogroup", { name: "Theme" });
@@ -183,7 +226,7 @@ describe("SetupWizard", () => {
     const { resolveThemeGallery } = await import("@/lib/theme");
     const packs = resolveThemeGallery([]).map((r) => r.pack);
     expect(settings.theme.preset).toBeUndefined();
-    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />, { wrapper: Page });
     expect(screen.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
     expect(screen.getAllByTestId("pack-preview")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Save and finish" }));
@@ -197,7 +240,7 @@ describe("SetupWizard", () => {
     const user = userEvent.setup();
     const { resolveThemeGallery } = await import("@/lib/theme");
     const packs = resolveThemeGallery([]).map((r) => r.pack);
-    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />, { wrapper: Page });
     const radios = screen.getAllByRole("radio");
     const at = radios.findIndex((r) => r.getAttribute("aria-checked") === "true");
     expect(radios.filter((r) => r.tabIndex === 0)).toEqual([radios[at]]);
@@ -229,11 +272,45 @@ describe("SetupWizard", () => {
     const { resolveThemeGallery } = await import("@/lib/theme");
     const packs = resolveThemeGallery([]).map((r) => r.pack);
     const observatory = packs.find((p) => p.name === "Observatory")!;
-    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={packs} twoFactorEnabled={false} />, { wrapper: Page });
     await user.click(screen.getByRole("radio", { name: "Observatory" }));
     await user.click(screen.getByRole("button", { name: "Save and finish" }));
     const theme = saved.find((b) => b.theme)?.theme as Record<string, unknown>;
     expect(theme).toMatchObject({ accentFrom: observatory.dark.accentFrom, accentFromLight: observatory.light.accentFrom, accentToLight: observatory.light.accentTo });
+  });
+
+  // #1289: a first run can come after a config.yaml with fonts of its own.
+  // A picked theme's go over them, and they're kept for when it's changed.
+  it("wears the picked theme's fonts over the site's own, and keeps those beside them", async () => {
+    const user = userEvent.setup();
+    const saved: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/settings" && init?.method === "PUT") saved.push(JSON.parse(String(init.body)));
+        return Response.json({});
+      })
+    );
+    const { resolveThemeGallery } = await import("@/lib/theme");
+    const packs = resolveThemeGallery([]).map((r) => r.pack);
+    const [plain, typed] = [
+      { ...packs[1], name: "Plain", key: "t-plain", font: undefined, headingFont: undefined, typography: undefined },
+      { ...packs[2], name: "Typed", key: "t-typed", font: "lora" as const, typography: { textSize: "large" as const } },
+    ];
+    const own = { ...settings, setupStep: 4, theme: { ...settings.theme, font: "inter" as const, headingFont: "oswald" as const } };
+    const { unmount } = render(<SetupWizard settings={own} packs={[...packs, plain, typed]} twoFactorEnabled={false} />, { wrapper: Page });
+    await user.click(screen.getByRole("radio", { name: "Typed" }));
+    await user.click(screen.getByRole("button", { name: "Save and finish" }));
+    expect(saved.find((b) => b.theme)?.theme).toMatchObject({ font: "lora", headingFont: "oswald", typography: { textSize: "large" }, ownType: { font: "inter", headingFont: "oswald" } });
+    // One without fonts is worn in the site's own, with nothing to keep.
+    unmount();
+    saved.length = 0;
+    render(<SetupWizard settings={own} packs={[...packs, plain, typed]} twoFactorEnabled={false} />, { wrapper: Page });
+    await user.click(screen.getByRole("radio", { name: "Plain" }));
+    await user.click(screen.getByRole("button", { name: "Save and finish" }));
+    const theme = saved.find((b) => b.theme)?.theme as Record<string, unknown>;
+    expect(theme).toMatchObject({ font: "inter", headingFont: "oswald" });
+    expect("ownType" in theme).toBe(false);
   });
 
   // #681: leaving partway lost the steps after the apps.
@@ -250,7 +327,7 @@ describe("SetupWizard", () => {
         return Response.json({});
       })
     );
-    const { unmount } = render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />);
+    const { unmount } = render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await user.click(screen.getByRole("button", { name: "Skip this step" }));
     await screen.findByText("Step 2 of 5");
     await user.click(screen.getByRole("button", { name: "Skip this step" }));
@@ -262,7 +339,7 @@ describe("SetupWizard", () => {
     expect(progress).toEqual([1, 2]);
     unmount();
 
-    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     expect(screen.getByText("Step 3 of 5")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Status and alerts");
   });
@@ -272,7 +349,7 @@ describe("SetupWizard", () => {
   it("says turning checks on offers where alerts go", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
-    render(<SetupWizard settings={{ ...settings, setupStep: 2, statusChecks: false }} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 2, statusChecks: false }} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     const toggle = screen.getByRole("switch", { name: "Status checks" });
     expect(screen.getByText(/choose where alerts go/)).toBeTruthy();
     expect(screen.queryByLabelText(/^Webhook URL/)).toBeNull();
@@ -284,7 +361,7 @@ describe("SetupWizard", () => {
   it("lists a skipped step as skipped, and a saved one as done", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
-    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await user.click(screen.getByRole("button", { name: "Skip this step" }));
     await screen.findByText("Step 2 of 5");
     await user.click(screen.getByRole("button", { name: "Save and continue" }));
@@ -301,7 +378,7 @@ describe("SetupWizard", () => {
   // A step passed on an earlier visit isn't known to be either.
   it("says neither of a step passed before the setup was resumed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
-    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Location and time",
       "Your first apps",
@@ -314,7 +391,7 @@ describe("SetupWizard", () => {
   // #910: arriving by Continue setup, focus was on nothing in particular.
   it("puts focus on the step's heading when it opens", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
-    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 2 }} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Status and alerts" }));
   });
 
@@ -323,12 +400,12 @@ describe("SetupWizard", () => {
   it("ends on the dashboard, and Skip setup on the Overview", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
-    const { unmount } = render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={[]} twoFactorEnabled={false} />);
+    const { unmount } = render(<SetupWizard settings={{ ...settings, setupStep: 4 }} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     push.mockClear();
     await user.click(screen.getByRole("button", { name: "Skip and finish" }));
     expect(push).toHaveBeenLastCalledWith("/?setup=done");
     unmount();
-    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await user.click(screen.getByRole("button", { name: "Skip setup" }));
     expect(push).toHaveBeenLastCalledWith("/admin");
   });
@@ -345,7 +422,7 @@ describe("SetupWizard", () => {
         return Response.json({});
       })
     );
-    render(<SetupWizard settings={{ ...settings, setupStep: 1 }} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 1 }} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     push.mockClear();
     await user.click(screen.getByRole("button", { name: "Finish setup and open the importer" }));
     expect(sent.some((r) => (r.body as { setupComplete?: boolean } | null)?.setupComplete === true)).toBe(true);
@@ -355,7 +432,7 @@ describe("SetupWizard", () => {
   it("stays on the step, with the reason, when the progress can't be saved", async () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "Disk full" }, { status: 500 })));
-    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await user.click(screen.getByRole("button", { name: "Skip this step" }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/Disk full|Couldn't save your progress/);
     expect(screen.getByText("Step 1 of 5")).toBeTruthy();
@@ -383,7 +460,7 @@ describe("SetupWizard", () => {
         return Response.json({});
       })
     );
-    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={settings} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await user.type(screen.getByRole("combobox", { name: "Where you are" }), "chicago");
     await user.click(await screen.findByRole("option", { name: "Chicago, Illinois, US" }));
     expect((screen.getByLabelText(/^Time zone/) as HTMLInputElement).value).toBe("America/Chicago");
@@ -423,7 +500,7 @@ describe("SetupWizard", () => {
         ],
       },
     };
-    render(<SetupWizard settings={resumed} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={resumed} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await screen.findByText("Step 3 of 5");
     await user.type(screen.getByLabelText(/^Webhook URL/), "https://hooks.example/new");
     await user.click(screen.getByRole("button", { name: "Save and continue" }));
@@ -454,7 +531,7 @@ describe("SetupWizard", () => {
         return Response.json({});
       })
     );
-    render(<SetupWizard settings={{ ...settings, setupStep: 3 }} packs={[]} twoFactorEnabled={false} />);
+    render(<SetupWizard settings={{ ...settings, setupStep: 3 }} packs={[]} twoFactorEnabled={false} />, { wrapper: Page });
     await screen.findByText("Step 4 of 5");
     await user.click(screen.getByRole("button", { name: "Enable" }));
     await user.type(await screen.findByLabelText(/6-digit code/), "123456");

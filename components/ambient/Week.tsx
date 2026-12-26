@@ -171,7 +171,10 @@ function DayName({ day, today, className = "" }: { day: AmbientDay; today: boole
         </>
       )}
       {!today && (
-        <span className="shrink-0 text-[0.85em] font-normal text-ink-60 tabular-nums">
+        // The day of the month is part of a date, in the text's font: in
+        // a theme's wide font for numbers it cut the day's name short
+        // (#824: "Wednes… 23").
+        <span className="shrink-0 text-[0.85em] font-normal text-ink-60 even-figures">
           <span className="sr-only">{day.date}</span>
           <span aria-hidden>{day.dayOfMonth}</span>
         </span>
@@ -278,7 +281,7 @@ export default function Week({
   const reading = what !== null;
   const counts = days.map((d) => d.events.length);
   // Fitted anew for other events, or other names: what's long isn't the same.
-  const names = days.map((d) => d.events.map((e) => e.summary).join("\n")).join("\n\n");
+  const names = days.map((d) => d.events.map((e) => `${e.summary} ${e.detail ?? ""}`).join("\n")).join("\n\n");
   const fit = useFit(list, `${large}|${held}|${fill}|${current ? 1 : 0}|${days.map((d) => `${d.iso}:${d.events.length}:${forecast.has(d.iso) ? 1 : 0}`).join()}|${names}`, counts, large);
   // Each day's events a page at a time, as many to a page as to any other.
   const pages = days.map((day, i) => evenPages(day.events.length, fit.days[i]?.listed ?? AMBIENT_DAY_LISTED));
@@ -369,25 +372,25 @@ export default function Week({
               >
                 <DayName day={day} today={i === 0} />
                 {weather && (
-                  <p className={`flex shrink-0 items-center gap-[0.4em] text-[1.05em] leading-none tabular-nums ${sky.line}`}>
+                  <p className={`flex shrink-0 items-center gap-[0.4em] text-[1.05em] leading-none ${sky.line}`}>
                     <span className="wx-icon text-[1.25em]" aria-hidden>
                       {weatherCodeToIcon(weather.code)}
                     </span>
                     {words(weather.code)}
                     <span className="sr-only">{weatherCodeLabel(weather.code).replace("—", "")}, high</span>
-                    <span className={`font-semibold ${sky.figure}`}>{Math.round(weather.max)}°</span>
+                    <span className={`font-semibold tabular-nums ${sky.figure}`}>{Math.round(weather.max)}°</span>
                     <span className="sr-only">low</span>
-                    <span className={`text-ink-60 ${sky.figure}`}>{Math.round(weather.min)}°</span>
+                    <span className={`text-ink-60 tabular-nums ${sky.figure}`}>{Math.round(weather.min)}°</span>
                   </p>
                 )}
                 {now && (
-                  <p className={`flex shrink-0 items-center gap-[0.4em] text-[1.05em] leading-none tabular-nums ${sky.line}`}>
+                  <p className={`flex shrink-0 items-center gap-[0.4em] text-[1.05em] leading-none ${sky.line}`}>
                     <span className="wx-icon text-[1.25em]" aria-hidden>
                       {weatherCodeToIcon(now.code, now.isDay)}
                     </span>
                     {words(now.code)}
                     <span className="sr-only">{weatherCodeLabel(now.code).replace("—", "")}, now</span>
-                    <span className={`font-semibold ${sky.figure}`}>{Math.round(now.temperature)}°</span>
+                    <span className={`font-semibold tabular-nums ${sky.figure}`}>{Math.round(now.temperature)}°</span>
                     {/* The reading now has no low: its place is kept, so
                         the figure stands under the highs. */}
                     {skies && <span aria-hidden className={`hidden wall-tall:block ${sky.figure}`} />}
@@ -395,7 +398,7 @@ export default function Week({
                 )}
                 {turns && !aside && (
                   // For the eye: a screen reader has every page.
-                  <p aria-hidden data-week-count className="col-span-2 hidden text-[0.88em] leading-tight whitespace-nowrap text-ink-60 tabular-nums wall-tall:block">
+                  <p aria-hidden data-week-count className="col-span-2 hidden text-[0.88em] leading-tight whitespace-nowrap text-ink-60 even-figures wall-tall:block">
                     {count(pages[i][at])}
                   </p>
                 )}
@@ -425,19 +428,20 @@ export default function Week({
                             data-event={`${i}:${from + n}`}
                             className={`flex gap-[0.7em] ${EVENT_LINES[lines]} ${e.time ? "" : "-ml-[calc(0.32em+2px)] border-l-2 border-[var(--accent-from)] pl-[0.32em]"}`}
                           >
-                            <span className={`w-[4.4em] shrink-0 whitespace-nowrap text-ink-60 tabular-nums wall-wide:mr-[0.4em] wall-wide:w-auto wall-wide:text-[0.88em] ${e.time ? "" : "wall-wide:sr-only"}`}>
+                            <span className={`w-[4.4em] shrink-0 whitespace-nowrap text-ink-60 wall-wide:mr-[0.4em] wall-wide:w-auto wall-wide:text-[0.88em] ${e.time ? "tabular-nums" : "wall-wide:sr-only"}`}>
                               {e.time || "All day"}
                             </span>{" "}
                             <span
                               className={`min-w-0 [overflow-wrap:anywhere] text-ink-90 ${fit.long?.includes(`${i}:${from + n}`) ? "wall-wide:hyphens-auto" : "wall-wide:[overflow-wrap:normal]"} ${NAME_LINES[Math.min(lines, 3)]} ${lines === 1 ? "wall-wide:truncate" : ""}`}
                             >
                               {e.summary}
+                              {e.detail && <span className="text-ink-60">, {e.detail}</span>}
                             </span>
                           </li>
                         ))}
                       </ul>
                       {turns && (
-                        <p aria-hidden data-week-count className={`hidden shrink-0 text-[0.88em] whitespace-nowrap text-ink-60 tabular-nums wall-wide:block ${aside ? "wall-tall:block" : ""}`}>
+                        <p aria-hidden data-week-count className={`hidden shrink-0 text-[0.88em] whitespace-nowrap text-ink-60 even-figures wall-wide:block ${aside ? "wall-tall:block" : ""}`}>
                           {count([from, to])}
                         </p>
                       )}

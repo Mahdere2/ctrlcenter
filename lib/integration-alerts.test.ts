@@ -630,6 +630,8 @@ describe("mergeEvents", () => {
         // each said, a line apiece, when not every one brought a row.
         headline: "ap1 is offline and 2 more",
         facts: [{ label: "Problems", value: "ap1 is offline\nap2 is offline\nap3 is offline" }],
+        // So one kept for a channel goes once all of them have cleared (#875).
+        covers: ["net|device|ap1", "net|device|ap2", "net|device|ap3"],
       },
     ]);
   });

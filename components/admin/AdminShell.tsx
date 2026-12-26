@@ -4,20 +4,23 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { ADMIN_NAV, ADMIN_OVERVIEW, adminPageAt, type AdminPage } from "@/lib/admin-nav";
-import { JUMP_TARGETS, jumpMatches, jumpWhy, ownTargets, type JumpTarget } from "@/lib/admin-search";
+import { JUMP_TARGETS, jumpHref, jumpMatches, jumpWhy, openAgain, ownTargets, type JumpTarget } from "@/lib/admin-search";
 import type { NavBadge, Overview } from "@/lib/admin-overview";
 import { buttonClasses } from "@/lib/buttons";
 import { landsOn } from "@/lib/nav";
 import { signOut } from "@/lib/sign-out";
+import { paletteTheme } from "@/lib/site-theme";
 import type { UpgradeSummary } from "@/lib/config/upgrade";
 import { ToastProvider } from "./Toast";
 import { ConfirmProvider } from "./Confirm";
 import ReauthDialog from "./ReauthDialog";
 import { useFocusTrap } from "./useFocusTrap";
+import { showIn, useScrollFade } from "./useScrollFade";
 import UpgradeBanner from "./UpgradeBanner";
 import { AdminProvider, useAdmin, type AdminInitial } from "./AdminContext";
 import { NO_ZONES, getBrowserZones, subscribeZonesNever } from "./settings/zones";
 import { SiteNavigateContext, type SiteNavigate } from "../site-bar/navigate";
+import { StoredSiteBarContext } from "../site-bar/stored";
 
 // The admin's frame (#584): one sidebar listing every page, in place of the
 // site strip, the header buttons, the tabs and the Settings rail that used
@@ -40,7 +43,6 @@ export default function AdminShell({
   account,
   upgradeNotice = null,
   siteBar = null,
-  siteSearch = false,
   children,
 }: {
   initial: AdminInitial;
@@ -50,15 +52,17 @@ export default function AdminShell({
   upgradeNotice?: UpgradeSummary | null;
   // The site bar, from the layout.
   siteBar?: ReactNode;
-  // Whether it shows its search field.
-  siteSearch?: boolean;
   children: ReactNode;
 }) {
+  // Kept here, above what AdminProvider puts up anew: someone back in Admin
+  // had gone on to a setting or a page before what's stored was read again,
+  // and it opened at its top, the focus on nothing (#1350).
+  const goingRef = useRef<Going>({ card: null, heading: null });
   return (
     <ToastProvider>
       <ConfirmProvider>
         <AdminProvider initial={initial}>
-          <Frame account={account} upgradeNotice={upgradeNotice} siteBar={siteBar} siteSearch={siteSearch}>
+          <Frame account={account} upgradeNotice={upgradeNotice} siteBar={siteBar} goingRef={goingRef}>
             {children}
           </Frame>
         </AdminProvider>
@@ -68,6 +72,11 @@ export default function AdminShell({
     </ToastProvider>
   );
 }
+
+// Where the frame is on its way to: the card of a setting picked in the search,
+// and the page followed from the list, whose heading takes the keyboard, with
+// the page it was followed from.
+type Going = { card: { path: string; card: string } | null; heading: { path: string; from: string | null } | null };
 
 function Glyph({ d, className = "h-[18px] w-[18px]" }: { d: string; className?: string }) {
   return (
@@ -100,6 +109,9 @@ const BADGE: Record<NavBadge["level"], string> = {
   info: "bg-fg/10 text-ink-70",
 };
 
+// "down" and "new" fit beside any page's name.
+const SHORT_WORD = 4;
+
 function NavItem({
   page,
   current,
@@ -116,6 +128,8 @@ function NavItem({
   // The page's link was followed, for the frame to take the keyboard to it.
   onFollow: (href: string) => void;
 }) {
+  // "26 problems", "1 down", "3".
+  const [, count = "", word = ""] = /^(\d+)(?: (.+))?$/.exec(badge?.text ?? "") ?? [];
   return (
     <Link
       href={page.href}
@@ -127,21 +141,33 @@ function NavItem({
       }}
       className={itemClasses(current, roomy)}
     >
-      <Glyph d={page.icon} />
-      <span className="min-w-0 flex-1">{page.label}</span>
-      {badge && (
-        <span data-nav-badge={page.id} className={`shrink-0 rounded-full px-2 py-px text-[11px] font-semibold whitespace-nowrap ${BADGE[badge.level]}`}>
-          {/* "3" alone says little read out after the page's name. */}
-          {/^\d+$/.test(badge.text) ? (
-            <>
-              {badge.text}
-              <span className="sr-only"> to look at</span>
-            </>
-          ) : (
-            badge.text
-          )}
+      {/* A badge too wide to stand beside the name, as in a mono font, goes
+          under it. */}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+        <span className="flex flex-1 items-center gap-2.5">
+          <Glyph d={page.icon} />
+          {page.label}
         </span>
-      )}
+        {badge && (
+          <span
+            data-nav-badge={page.id}
+            title={count && word.length > SHORT_WORD ? badge.text : undefined}
+            className={`ml-auto shrink-0 rounded-full px-2 py-px text-[11px] font-semibold whitespace-nowrap ${BADGE[badge.level]}`}
+          >
+            {/* "3" alone says little read out after the page's name. A longer
+                word is only read out in the sidebar: "26 problems" took a line
+                of its own there (#1308). */}
+            {!count ? (
+              badge.text
+            ) : (
+              <>
+                {count}
+                <span className={!word || (!roomy && word.length > SHORT_WORD) ? "sr-only" : undefined}> {word || "to look at"}</span>
+              </>
+            )}
+          </span>
+        )}
+      </span>
     </Link>
   );
 }
@@ -179,11 +205,12 @@ function NavList({
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
   // The admin's own integrations and channels too, by name (#784).
-  const { draft } = useAdmin();
+  const { draft, themePacks } = useAdmin();
   const channels = draft.settings.alerts.channels;
+  const theme = paletteTheme(draft.settings.theme, themePacks);
   const targets = useMemo(
-    () => [...JUMP_TARGETS, ...ownTargets({ integrations: draft.integrations, channels })],
-    [draft.integrations, channels]
+    () => [...JUMP_TARGETS, ...ownTargets({ integrations: draft.integrations, channels, theme })],
+    [draft.integrations, channels, theme]
   );
   // The first eight, and how many more there are (#875).
   const matches = useMemo(() => jumpMatches(query, targets), [query, targets]);
@@ -193,6 +220,15 @@ function NavList({
   const listId = useId();
   const searching = query.trim() !== "";
   const badges = overview?.badges ?? {};
+
+  // The sidebar's scrolls when it's taller than the window: it fades where it
+  // goes on, and the page you're on is in sight. A phone's menu scrolls whole.
+  const list = useRef<HTMLDivElement>(null);
+  useScrollFade(list, !roomy);
+  useEffect(() => {
+    const here = list.current?.querySelector('[aria-current="page"]');
+    if (list.current && here) showIn(list.current, here);
+  }, [current]);
 
   const go = (target: JumpTarget) => {
     setQuery("");
@@ -206,7 +242,7 @@ function NavList({
       {field && (
         <label
           className={`flex items-center gap-2 rounded-lg border border-fg/10 bg-fg/[0.06] px-2.5 text-ink-60 transition-colors focus-within:border-[var(--accent-to)] hover:border-fg/25 ${
-            roomy ? "py-2.5" : "py-1.5"
+            roomy ? "min-h-11 py-2.5" : "py-1.5"
           }`}
         >
           <Glyph d={SEARCH} className="h-4 w-4" />
@@ -248,7 +284,7 @@ function NavList({
                 setPicked(0);
               }
             }}
-            className="min-w-0 flex-1 bg-transparent text-sm text-ink-90 outline-none placeholder:text-ink-50"
+            className="min-h-0 min-w-0 flex-1 bg-transparent text-sm text-ink-90 outline-none placeholder:text-ink-50"
           />
           {!searching && (
             <kbd aria-hidden className="rounded-md border border-fg/15 px-1.5 font-mono text-[11px] leading-[18px] text-ink-50 pointer-coarse:hidden">
@@ -260,13 +296,14 @@ function NavList({
 
       {/* The pages scroll between the field and the links under them, which
           stay put however short the window is. */}
-      <div className={`flex flex-col gap-1 ${roomy ? "" : "-mx-1 min-h-0 flex-1 overflow-y-auto px-1"}`}>
+      <div ref={list} className={`flex flex-col gap-1 ${roomy ? "" : "-mx-1 min-h-0 flex-1 scroll-py-10 overflow-y-auto px-1"}`}>
         {searching ? (
           <>
             <div id={listId} role="listbox" aria-label="Pages and settings" className="flex flex-col gap-px pt-1">
               {results.map((t, i) => {
                 // Why a page was found, when its name doesn't say (#875).
                 const why = jumpWhy(t, query);
+                const href = jumpHref(t, query);
                 return (
                   <Link
                     key={t.id}
@@ -274,8 +311,11 @@ function NavList({
                     role="option"
                     aria-selected={i === active}
                     tabIndex={-1}
-                    href={t.href}
-                    onClick={() => go(t)}
+                    href={href}
+                    onClick={(e) => {
+                      if (openAgain(href)) e.preventDefault();
+                      go(t);
+                    }}
                     onMouseMove={() => setPicked(i)}
                     className={`${itemClasses(i === active, roomy)} justify-between`}
                   >
@@ -303,7 +343,7 @@ function NavList({
             </div>
             {ADMIN_NAV.map((group) => (
               <div key={group.title} className="flex flex-col gap-px">
-                <p className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-ink-50 uppercase">{group.title}</p>
+                <p className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-ink-50 section-label">{group.title}</p>
                 {group.pages.map((p) => (
                   <NavItem key={p.id} page={p} current={current?.id === p.id} roomy={roomy} badge={badges[p.id]} onNavigate={onNavigate} onFollow={onFollow} />
                 ))}
@@ -356,24 +396,24 @@ function Frame({
   account,
   upgradeNotice,
   siteBar,
-  siteSearch,
+  goingRef,
   children,
 }: {
   account: { id: string; name: string };
   upgradeNotice: UpgradeSummary | null;
   siteBar: ReactNode;
-  siteSearch: boolean;
+  goingRef: RefObject<Going>;
   children: ReactNode;
 }) {
+  const { draft, leaveGuardRef, overview, refreshOverview, rereading, siteBar: storedBar } = useAdmin();
   // Under the site bar, the sidebar is the admin's pages alone; it keeps its
   // own field only when the site bar has none.
   const inSite = siteBar !== null && siteBar !== undefined;
-  const field = !(inSite && siteSearch);
+  const field = !(inSite && storedBar.searchField);
   // A labelled region rather than a second banner (#669).
   const SlimBar = inSite ? "section" : "header";
   const pathname = usePathname();
   const current = adminPageAt(pathname);
-  const { draft, leaveGuardRef, overview, refreshOverview } = useAdmin();
 
   // A page with an in-place editor open gets a say before a link takes the
   // admin away from it (#585): it saves what is pending first, and asks
@@ -411,8 +451,8 @@ function Frame({
   }, [pathname, refreshOverview]);
 
   // "Jump to a setting" (#591) lands on the card a setting is in: scrolled
-  // to and marked for a moment, once the page it is on is up.
-  const landing = useRef<{ path: string; card: string } | null>(null);
+  // to and marked for a moment, once the page it is on is up. Not on one
+  // held while what's stored is read again: that one is about to go.
   const land = useCallback((card: string) => {
     // A checklist row comes once the page has read the checklist in, which
     // can be a while on a slow server: it's looked for by the clock, where
@@ -427,11 +467,12 @@ function Frame({
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
       // No further than it takes to show the card: one already on screen
       // stays where it is, under the page's heading. One taller than the
-      // window shows from its top.
+      // window shows from its top, and so does a heading, which stands for
+      // the list under it (Apps' own, #1101).
       let mine = true;
       const show = () => {
         if (!mine || !el.isConnected) return;
-        const fits = el.getBoundingClientRect().height <= window.innerHeight - 96;
+        const fits = el.tagName !== "H2" && el.getBoundingClientRect().height <= window.innerHeight - 96;
         el.scrollIntoView({ block: fits ? "nearest" : "start", behavior: still ? "auto" : "smooth" });
       };
       show();
@@ -464,10 +505,10 @@ function Frame({
   const jumpTo = useCallback(
     (href: string, card?: string) => {
       if (!card) return;
-      if (href === window.location.pathname) land(card);
-      else landing.current = { path: href, card };
+      if (href === window.location.pathname && !rereading) land(card);
+      else goingRef.current.card = { path: href, card };
     },
-    [land]
+    [land, rereading, goingRef]
   );
   const onJump = useCallback((target: JumpTarget) => jumpTo(target.href, target.card), [jumpTo]);
   // A page followed from the list (#794): the keyboard goes to its heading,
@@ -478,7 +519,6 @@ function Frame({
   // button as it closes. The heading draws no ring, as the page doesn't
   // after Skip to content (globals.css): the next Tab goes on from it. A
   // move by any other route forgets it.
-  const toHeading = useRef<string | null>(null);
   const headingFocus = useCallback(() => {
     const heading = document.querySelector<HTMLElement>("#main-content h1");
     if (!heading) return;
@@ -487,22 +527,24 @@ function Frame({
   }, []);
   const onFollow = useCallback(
     (href: string) => {
-      if (href === pathname) requestAnimationFrame(headingFocus);
-      else toHeading.current = href;
+      if (href === pathname && !rereading) requestAnimationFrame(headingFocus);
+      else goingRef.current.heading = { path: href, from: href === pathname ? null : pathname };
     },
-    [pathname, headingFocus]
+    [pathname, headingFocus, rereading, goingRef]
   );
   useEffect(() => {
-    const want = toHeading.current;
-    toHeading.current = null;
-    if (want === pathname) headingFocus();
-  }, [pathname, headingFocus]);
+    const want = goingRef.current.heading;
+    // Not left yet: this is the frame put up anew.
+    if (rereading || !want || want.from === pathname) return;
+    goingRef.current.heading = null;
+    if (want.path === pathname) headingFocus();
+  }, [pathname, headingFocus, rereading, goingRef]);
   useEffect(() => {
-    const due = landing.current;
-    if (!due || due.path !== pathname) return;
-    landing.current = null;
+    const due = goingRef.current.card;
+    if (rereading || !due || due.path !== pathname) return;
+    goingRef.current.card = null;
     land(due.card);
-  }, [pathname, land]);
+  }, [pathname, land, rereading, goingRef]);
   // A setting the site search found from outside the admin names its card
   // in the address (#669), and the Overview's item for a checklist row its
   // row (#960): looked for on each page the frame arrives at, as a link
@@ -526,6 +568,7 @@ function Frame({
       const guard = leaveGuardRef.current;
       const away = to.pathname !== window.location.pathname || to.search !== window.location.search;
       if (away && guard && !guard(to.pathname + to.search)) return false;
+      if (openAgain(href)) return false;
       jumpTo(to.pathname, card);
       return true;
     },
@@ -633,7 +676,11 @@ function Frame({
 
   return (
     <>
-      {inSite && <SiteNavigateContext.Provider value={navigate}>{siteBar}</SiteNavigateContext.Provider>}
+      {inSite && (
+        <StoredSiteBarContext.Provider value={storedBar}>
+          <SiteNavigateContext.Provider value={navigate}>{siteBar}</SiteNavigateContext.Provider>
+        </StoredSiteBarContext.Provider>
+      )}
       <div className="mx-auto flex min-h-screen w-full max-w-8xl flex-col md:flex-row md:items-start md:gap-4 md:px-4 md:pt-6 min-[900px]:gap-6 min-[900px]:px-6">
         {/* Shared zone suggestions for every `list="settings-tz"` input (the
             default time zone, the world clocks), here so no one page owns it. */}
@@ -742,7 +789,7 @@ function Frame({
           )}
         </aside>
 
-        <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-6 px-4 pt-5 pb-24 sm:px-6 md:px-0 md:pt-1">
+        <main id="main-content" tabIndex={-1} inert={rereading} className="flex min-w-0 flex-1 flex-col gap-6 px-4 pt-5 pb-24 sm:px-6 md:px-0 md:pt-1">
           {upgradeNotice && <UpgradeBanner notice={upgradeNotice} />}
           {children}
         </main>

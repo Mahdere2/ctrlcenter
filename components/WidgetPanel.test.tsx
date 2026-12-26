@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { newInstance } from "@/lib/schema";
+import { newInstance, type WidgetInstance } from "@/lib/schema";
 import { ConfirmProvider } from "./admin/Confirm";
 import WidgetPanel from "./WidgetPanel";
 
@@ -20,12 +20,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 function setup() {
   const onRemoved = vi.fn();
-  render(
+  const { unmount } = render(
     <ConfirmProvider>
       <WidgetPanel id="notes-2" label="Notes 2" onClose={vi.fn()} onSaved={vi.fn()} onRemoved={onRemoved} />
     </ConfirmProvider>
   );
-  return { onRemoved };
+  return { onRemoved, unmount };
 }
 
 describe("WidgetPanel Remove", () => {
@@ -51,6 +51,53 @@ describe("WidgetPanel Remove", () => {
   });
 });
 
+// Its card stays in sight while it's changed (#1324): on a phone the panel is a
+// sheet, which was over the card, and on a desktop it covered the right of the
+// board.
+describe("WidgetPanel and its card", () => {
+  const scrolled = vi.fn();
+  const shift = () => document.documentElement.style.getPropertyValue("--board-shift");
+  const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 100, width: right - left, height: 100, x: left, y: 0 }) as DOMRect;
+  const open = (large: boolean, at: DOMRect = box(700, 1000)) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: large && query.includes("min-width"), addEventListener() {}, removeEventListener() {} }));
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return this.hasAttribute("data-widget-panel") ? box(864, 1280) : at;
+    });
+    Element.prototype.scrollIntoView = function (this: Element, opts) {
+      scrolled(this.getAttribute("data-widget-id"), (opts as ScrollIntoViewOptions).block);
+    };
+    const card = document.createElement("div");
+    card.dataset.widgetId = "notes-2";
+    document.body.append(card);
+    const { unmount } = setup();
+    card.remove();
+    return unmount;
+  };
+  beforeEach(() => scrolled.mockClear());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("brings it up above the sheet on a small screen", () => {
+    open(false);
+    expect(scrolled.mock.calls).toEqual([["notes-2", "start"]]);
+    expect(shift()).toBe("");
+  });
+
+  it("slides the board aside on a large one, and back once it's closed", () => {
+    const close = open(true);
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(shift()).toBe("160px");
+    close();
+    expect(shift()).toBe("");
+  });
+
+  it("moves nothing for a card that's clear of the panel, nor one as wide as the board past its start", () => {
+    open(true, box(40, 600))();
+    expect(shift()).toBe("");
+    open(true, box(80, 1200));
+    expect(shift()).toBe("56px");
+  });
+});
+
 // The manual option beside the panel's autosave (#589), as on the admin's
 // pages.
 describe("WidgetPanel Save now", () => {
@@ -64,7 +111,7 @@ describe("WidgetPanel Save now", () => {
     screen.getByText("Changes save as you make them");
     const title = screen.getByRole("textbox", { name: "Card title" });
     // Kept once saved, so a load of the page to show another device's change
-    // loses nothing; not while it waits to be (reloadWhenFree.ts).
+    // loses nothing; not while it waits to be (whenFree.ts).
     const kept = () => title.closest("[data-text-kept]")?.getAttribute("data-text-kept");
     expect(kept()).toBe("true");
     await user.type(title, "!");
@@ -77,5 +124,73 @@ describe("WidgetPanel Save now", () => {
     await vi.waitFor(() => expect(saveNow.disabled).toBe(true));
     screen.getByText("Saved");
     expect(kept()).toBe("true");
+  });
+});
+
+// A barcode scanner or a text expander types like this. A letter went missing
+// at each 50th key, with React's "Maximum update depth exceeded" (#1262).
+describe("WidgetPanel, typed into with no pause between the keys", () => {
+  it("keeps every letter", async () => {
+    setup();
+    const title = await screen.findByRole<HTMLInputElement>("textbox", { name: "Card title" });
+    const thrown = vi.fn((e: ErrorEvent) => e.preventDefault());
+    window.addEventListener("error", thrown);
+    // As in a browser, where React draws in its own time.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const type = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      const typed = Array.from({ length: 200 }, (_, i) => i % 10).join("");
+      type.call(title, "");
+      title.dispatchEvent(new Event("input", { bubbles: true }));
+      for (const letter of typed) {
+        type.call(title, title.value + letter);
+        title.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      expect(thrown).not.toHaveBeenCalled();
+      expect(title.value).toBe(typed);
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+      window.removeEventListener("error", thrown);
+    }
+  });
+});
+
+// A card's own look (#831), for every kind of card and saved with the rest of
+// it.
+describe("WidgetPanel Look", () => {
+  const show = (widget: WidgetInstance, onLook = vi.fn()) => {
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) =>
+      Response.json(init?.method === "PUT" ? { ok: true } : { widget, groups: [], tags: [], integrations: [], boards: ["Home"] })
+    );
+    render(
+      <ConfirmProvider>
+        <WidgetPanel id={widget.id} label="Card" onLook={onLook} onClose={vi.fn()} onSaved={vi.fn()} onRemoved={vi.fn()} />
+      </ConfirmProvider>
+    );
+    return onLook;
+  };
+  const puts = (id: string) => fetchMock.mock.calls.filter(([url, init]) => url === `/api/widgets/${id}` && init?.method === "PUT");
+
+  it("shows a choice on the board at once, and saves it as part of the widget", async () => {
+    const user = userEvent.setup();
+    const onLook = show(notes);
+    const look = await screen.findByRole("region", { name: "Look" });
+    await user.click(within(within(look).getByRole("group", { name: "Fill" })).getByRole("button", { name: "None" }));
+    expect(onLook).toHaveBeenLastCalledWith({ fill: "none" });
+    await user.click(screen.getByRole("button", { name: "Save now" }));
+    await vi.waitFor(() => expect(puts("notes-2")).toHaveLength(1));
+    expect(JSON.parse(String(puts("notes-2")[0][1].body))).toEqual({ ...notes, look: { fill: "none" } });
+  });
+
+  it("is there for a card with nothing else to set", async () => {
+    const user = userEvent.setup();
+    const clock = newInstance("clock", "clock");
+    show(clock);
+    const look = await screen.findByRole("region", { name: "Look" });
+    await user.click(within(within(look).getByRole("group", { name: "Accent" })).getByRole("button", { name: "Sky" }));
+    await user.click(screen.getByRole("button", { name: "Save now" }));
+    await vi.waitFor(() => expect(puts("clock")).toHaveLength(1));
+    expect(JSON.parse(String(puts("clock")[0][1].body))).toEqual({ ...clock, look: { accent: "sky" } });
   });
 });

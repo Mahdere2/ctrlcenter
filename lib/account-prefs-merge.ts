@@ -15,7 +15,9 @@
 //   that `dashboard` hides: hiding an app unpins it.
 // - The dashboard: hidden apps and hidden groups the same way, as sets.
 //   The start board and My board are single choices: the account's stays
-//   if both changed it, otherwise whichever side changed.
+//   if both changed it, otherwise whichever side changed. But one chosen
+//   just now (`latest`), on a page that didn't know of the other yet, is
+//   the later of the two, and stays (#1110).
 //
 // When the account already holds all of it, its own value comes back as it
 // is. The server's PATCH runs this for a page left open, and the page-load
@@ -28,7 +30,8 @@ export function mergeDashboardPref(
   base: string | null,
   mine: string | null,
   theirs: string | null,
-  dashboard: string | null
+  dashboard: string | null,
+  latest?: boolean
 ): string | null {
   const parse = (s: string | null): unknown => {
     try {
@@ -66,9 +69,10 @@ export function mergeDashboardPref(
     if (Array.isArray(board)) out.mine = ids(board);
     return out;
   };
-  // A single choice: the account's where it changed it, else this device's.
+  // A single choice: the account's where it changed it, else this device's;
+  // this device's first where it's the latest made.
   const same = (a: unknown, b: unknown) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
-  const choice = (k: string): unknown => (same(now[k], was[k]) ? here[k] : now[k]);
+  const choice = (k: string): unknown => ((latest && !same(here[k], was[k])) || same(now[k], was[k]) ? here[k] : now[k]);
   const out = shape(
     merge(ids(was.hiddenApps), ids(here.hiddenApps), ids(now.hiddenApps)),
     merge(ids(was.hiddenGroups), ids(here.hiddenGroups), ids(now.hiddenGroups)),
@@ -81,6 +85,30 @@ export function mergeDashboardPref(
   const hidden = out.hiddenApps as string[];
   const groups = out.hiddenGroups as string[];
   return hidden.length === 0 && groups.length === 0 && !("start" in out) && !("mine" in out) ? null : JSON.stringify(out);
+}
+
+// What to say a list was changed from, when it was changed again here after
+// a send whose answer never came (`sent`): the account may hold that send or
+// not. An app pinned in it and unpinned since counts as pinned before, so
+// the merge takes it out where it got there, and does nothing where it
+// didn't. The rest of `base` stays, so what's still pinned is still added.
+export function sinceSent(base: string | null, sent: string | null, mine: string | null): string | null {
+  const parse = (s: string | null): unknown => {
+    try {
+      return s ? JSON.parse(s) : null;
+    } catch {
+      return null;
+    }
+  };
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const list = (was: unknown, out: unknown, here: unknown): string[] => [
+    ...new Set([...ids(was), ...ids(out).filter((x) => !ids(here).includes(x))]),
+  ];
+  const [was, out, here] = [parse(base), parse(sent), parse(mine)];
+  if ([was, out, here].some(Array.isArray)) return JSON.stringify(list(was, out, here));
+  const fields = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+  const [w, o, h] = [fields(was), fields(out), fields(here)];
+  return JSON.stringify({ ...w, hiddenApps: list(w.hiddenApps, o.hiddenApps, h.hiddenApps), hiddenGroups: list(w.hiddenGroups, o.hiddenGroups, h.hiddenGroups) });
 }
 
 // The single choices of the dashboard's changed here, "start" (the start
@@ -114,4 +142,29 @@ export function droppedChoices(base: string | null, mine: string | null, merged:
   const out: string[] = [];
   for (let i = 0; i < here.length; i++) if (here[i] !== was[i] && here[i] !== kept[i]) out.push(names[i]);
   return out;
+}
+
+// Which of the preferences changed here aren't what the account kept
+// (#1110), by their name in the stored value: they're one value, so a
+// change to the units went with another device's to the time zone, and the
+// page could only say "Preferences". Plain, self-contained script, as
+// above, for the page-load script too.
+export function droppedPrefs(base: string | null, mine: string | null, kept: string | null): string[] {
+  const fields = (s: string | null): Record<string, unknown> => {
+    try {
+      const v: unknown = s ? JSON.parse(s) : null;
+      return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  };
+  const was = fields(base);
+  const here = fields(mine);
+  const now = fields(kept);
+  const text = (v: unknown) => JSON.stringify(v === undefined ? null : v);
+  return ["timezone", "timeFormat", "units", "location"].filter((k) => {
+    // A place guessed from the connection is nobody's change.
+    const guess = k === "location" && fields(text(here[k])).source === "ip";
+    return !guess && text(here[k]) !== text(was[k]) && text(here[k]) !== text(now[k]);
+  });
 }

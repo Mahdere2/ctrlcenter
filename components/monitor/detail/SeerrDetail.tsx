@@ -98,7 +98,7 @@ export default function SeerrDetail({
     }
   };
   const decline = async (r: SeerrRequest) => {
-    if (busy === String(r.id)) return;
+    if (busy.has(String(r.id))) return;
     const ok = await confirm({
       title: "Decline request",
       message: `Decline “${r.title}”, requested by ${r.requester}?`,
@@ -219,7 +219,7 @@ export default function SeerrDetail({
                         variant="ghost"
                         size="sm"
                         className={BUSY}
-                        aria-disabled={busy === String(r.id) || undefined}
+                        aria-disabled={busy.has(String(r.id)) || undefined}
                         onClick={() => decide(r, "approve")}
                       >
                         Approve
@@ -229,7 +229,7 @@ export default function SeerrDetail({
                         variant="danger"
                         size="sm"
                         className={BUSY}
-                        aria-disabled={busy === String(r.id) || undefined}
+                        aria-disabled={busy.has(String(r.id)) || undefined}
                         onClick={() => decline(r)}
                       >
                         Decline

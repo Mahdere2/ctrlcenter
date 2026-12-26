@@ -2,12 +2,12 @@ import net from "node:net";
 import tls from "node:tls";
 import dns from "node:dns/promises";
 import { execFile } from "node:child_process";
-import { DNS_PROBE_NAME, gatewayWarning, isDnsName, matchesStatus, passingOnGateway, type AppStatus } from "./status";
+import { DNS_PROBE_NAME, checkQuestion, gatewayWarning, isDnsName, matchesStatus, passingOnGateway, type AppStatus } from "./status";
 import { readCapped, timeoutSignal } from "./fetch-body";
 import { CONTENT_REASONS, DNS_NAME_REASONS, PING_REASONS, PUSH_REASONS, failureReason } from "./check-failure";
 import { evaluateJsonQuery, parseJsonQuery } from "./json-query";
-import { firstCheckedAt, lastPushAt, pingedSinceStart } from "./push";
-import { hasHistory } from "./status-history";
+import { firstCheckedAt, lastPushAt, pingedSinceStart, pushFailed, pushOverdue } from "./push";
+import { lastRead } from "./status-history";
 import type { AppItem } from "./schema";
 import { checkPort } from "./check-port";
 
@@ -163,27 +163,37 @@ function certificateExpiry(app: CheckInput): Promise<{ expiresAt: number | null;
 // interval plus a minute of slack — set the interval to how often the job
 // runs. There's no request to time, so nothing is (`untimed`).
 //
-// A new push app, which nothing has pinged and which has no history, waits
-// for its first ping (#766): pending for its first interval, then down. It
-// read Up, at 0 ms, when the server had started within the interval, and
-// Down at once when it hadn't. After a restart, an app with history keeps
-// the grace from the start of the process, so a restart marks none down.
-// Down says why (#873): no ping yet, or the last one is overdue.
+// A push app nothing has ever pinged waits for its first ping (#766): pending
+// for its first interval, an hour at least, to give its job the address in,
+// then down. It read Up, at 0 ms, when the server had started within the
+// interval, and Down at once when it hadn't.
+//
+// Its last ping is kept across a restart (#1360), and only a run that was due
+// while the server was off is let go, twice in a row at most (pushDue). One
+// that was down before the start stays down until it's pinged: it read as up
+// after a restart, or once it was given a longer interval, though nothing had
+// called it (#775's try-out).
+// Down says why (#873): no ping yet, the last one is overdue, or the job
+// called to say it had failed.
+const FIRST_PING_MS = 60 * 60_000;
 function checkPush(app: CheckInput, ctx: CheckContext): AppStatus {
   const id = app.id ?? "";
   const now = Date.now();
-  const graceMs = ((app.interval ?? ctx.intervalMinutes ?? 5) + 1) * 60_000;
-  const pinged = pingedSinceStart(id);
-  if (!pinged && !hasHistory(id)) {
-    const waitedMs = now - firstCheckedAt(id, now);
-    return waitedMs <= graceMs
-      ? { up: false, status: null, ms: 0, untimed: true, pending: true }
-      : { up: false, status: null, ms: 0, untimed: true, reason: PUSH_REASONS.none };
+  const every = app.interval ?? ctx.intervalMinutes ?? 5;
+  const last = lastPushAt(id);
+  const none = { up: false, status: null, ms: 0, untimed: true } as const;
+  const down = (reason: string): AppStatus => ({ ...none, reason });
+  const missed = last ? PUSH_REASONS.late : PUSH_REASONS.none;
+  if (pushFailed(id)) return down(PUSH_REASONS.failed);
+  if (!pingedSinceStart(id)) {
+    const was = lastRead(id, checkQuestion({ url: "", checkType: "push" }));
+    if (!last && was === null) {
+      const waitMs = Math.max((every + 1) * 60_000, FIRST_PING_MS);
+      return now - firstCheckedAt(id, now) <= waitMs ? { ...none, pending: true } : down(missed);
+    }
+    if (was && !was.up && was.at > last) return down(was.reason ?? missed);
   }
-  const sinceMs = now - lastPushAt(id);
-  return sinceMs <= graceMs
-    ? { up: true, status: null, ms: 0, untimed: true }
-    : { up: false, status: null, ms: 0, untimed: true, reason: pinged ? PUSH_REASONS.late : PUSH_REASONS.none };
+  return pushOverdue(id, every, now) ? down(missed) : { up: true, status: null, ms: 0, untimed: true };
 }
 
 function checkOnce(app: CheckInput): Promise<AppStatus> {

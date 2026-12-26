@@ -16,8 +16,11 @@ import {
   MIN_UI_SCALE,
   MAX_UI_SCALE,
   DEFAULT_UI_SCALE,
+  type PhoneRow,
   type WidgetSpace,
 } from "../layout";
+import { MAX_AREA_ID, MAX_AREA_TITLE, NEW_AREA_TITLE } from "../areas";
+import { MAX_HAD } from "../layout-merge";
 import { lenientArray } from "./shared";
 
 // A board's widget arrangement: an ordered list of placed widget instances
@@ -78,6 +81,8 @@ export const layoutSectionSchema = z
       .optional()
       .catch(undefined),
     space: lenientSpaceSchema.optional().catch(undefined),
+    // The section it's in (#829), one of the board's `areas`.
+    area: z.string().min(1).max(MAX_AREA_ID).optional().catch(undefined),
   })
   .transform(({ space, ...row }) => {
     const resolvedSpace = cleanSpace(space);
@@ -128,8 +133,24 @@ export type LayoutConfig = z.infer<typeof layoutSchema>;
 // the file's schemaVersion (the per-layout `columns` marker that told 1.3's
 // 12-column spans apart went with 3.0, #305 — that conversion is frozen in
 // the v1→v2 migration).
+// The phone's own arrangement (#828), left out while it follows the rows: the
+// cards in order, each shown unless hidden. Only that: a width means nothing
+// in one column, and a height or spacing is the card's, whichever screen.
+export const phoneRowSchema = z
+  .object({ widget: z.string().min(1), hidden: z.boolean().optional().catch(undefined) })
+  .transform(({ widget, hidden }): PhoneRow => (hidden ? { widget, hidden } : { widget }));
+// A section (#829): a title over the cards whose rows name it. One written
+// into the file with no title has a new one's, and a long one is cut. YAML
+// has a year as a number.
+export const areaSchema = z.object({
+  id: z.string().min(1).max(MAX_AREA_ID),
+  title: z.preprocess((v) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, MAX_AREA_TITLE) : "") || NEW_AREA_TITLE, z.string()),
+  collapsed: z.boolean().optional().catch(undefined),
+});
 export const boardLayoutSchema = z.object({
   sections: lenientArray(layoutSectionSchema).default([]),
+  phone: lenientArray(phoneRowSchema).optional(),
+  areas: lenientArray(areaSchema).optional(),
 });
 export type BoardLayout = z.infer<typeof boardLayoutSchema>;
 
@@ -152,13 +173,51 @@ export const layoutRowInputSchema = z.object({
   hideLabel: z.boolean().optional(),
   height: z.number().int().min(MIN_WIDGET_HEIGHT).max(MAX_WIDGET_HEIGHT).optional(),
   space: widgetSpaceSchema.optional(),
+  area: z.string().min(1).max(MAX_AREA_ID).optional(),
 });
 
+// A row of the phone's arrangement, as admin input.
+export const phoneRowInputSchema = z.object({
+  widget: z.string().min(1).max(64),
+  hidden: z.boolean().optional(),
+});
+
+// A section, as admin input.
+export const areaInputSchema = z.object({
+  id: z.string().min(1).max(MAX_AREA_ID),
+  title: z.string().trim().min(1).max(MAX_AREA_TITLE),
+  collapsed: z.boolean().optional(),
+});
 // How many rows one board can hold: every instance once, with room to spare.
 export const MAX_BOARD_ROWS = 128;
+// A section has a card, so there are never more of them than rows. The editor
+// stops well before (MAX_AREAS), but a config.yaml with more is still saved.
+export const areasInputSchema = z.array(areaInputSchema).max(MAX_BOARD_ROWS).nullable();
+
+// What a save's change was made to (#1314): the board as its page had it from
+// the server, then as any save left it that got no answer, which may be
+// stored all the same. A page from before this sends none, and what it sends
+// is stored as it is.
+export const hadLayoutsSchema = z
+  .array(
+    z.object({
+      sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS),
+      phone: z.array(phoneRowInputSchema).max(MAX_BOARD_ROWS).nullable().optional(),
+      areas: areasInputSchema.optional(),
+    })
+  )
+  .min(1)
+  .max(MAX_HAD)
+  .optional();
 
 // The layout editor's save (PUT /api/boards/<id>/layout): the board's rows,
 // and the page-level values the editor's toolbar tunes alongside them.
 export const boardLayoutUpdateSchema = layoutUpdateSchema.extend({
-  sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS),
+  // Left out, the stored ones stay: only what changed is sent. A phone's list
+  // as null, and a phone follows the rows again; the sections (#829) as null,
+  // and there are none.
+  sections: z.array(layoutRowInputSchema).max(MAX_BOARD_ROWS).optional(),
+  phone: z.array(phoneRowInputSchema).max(MAX_BOARD_ROWS).nullable().optional(),
+  areas: areasInputSchema.optional(),
+  was: hadLayoutsSchema,
 });

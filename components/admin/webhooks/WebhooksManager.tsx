@@ -243,7 +243,7 @@ export default function WebhooksManager({ d }: { d: SettingsDraft }) {
             />
             {/* The preview renders the draft; its Send sample reads the
                 saved config, so it also waits out a failed save. */}
-            <WebhookPreview webhooks={webhooks} integrations={integrations} alerts={alerts} siteTitle={settings.title} timeZone={settings.timezone} saving={saving || status === "error"} />
+            <WebhookPreview webhooks={webhooks} integrations={integrations} alerts={alerts} siteTitle={settings.title} timeZone={settings.timezone} timeFormat={settings.timeFormat} saving={saving || status === "error"} />
           </Card>
         </>
       )}

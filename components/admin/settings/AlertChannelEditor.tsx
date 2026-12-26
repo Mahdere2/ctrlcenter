@@ -4,7 +4,8 @@ import type { AlertChannel, AlertType, QuietKind } from "@/lib/schema";
 import { ALERT_TYPES, CHANNEL_TYPES } from "@/lib/schema";
 import { CHANNEL_LABELS, channelKind, missingFields, subjectFilterKey } from "@/lib/alert-channels";
 import { quietEnd } from "@/lib/quiet-hours";
-import { formatInZone } from "@/lib/datetime";
+import { formatInZone, timeOpts } from "@/lib/datetime";
+import { useViewerZone } from "@/components/PrefsProvider";
 import { useNow } from "@/components/useNow";
 import { ChipGroup, ChipToggles } from "@/components/ChipGroup";
 import { ControlRow, NumberField, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
@@ -202,6 +203,7 @@ export function ChannelQuiet({
   const time = (key: "start" | "end") => (e: { target: { value: string } }) => {
     if (CLOCK.test(e.target.value)) set({ [key]: e.target.value });
   };
+  const { timeFormat } = useViewerZone();
   const until = quietEnd(q, now, timeZone);
   return (
     <>
@@ -249,7 +251,7 @@ export function ChannelQuiet({
           </div>
           {until !== null && q.hold.length > 0 && (
             <p role="status" className="text-xs text-ink-70">
-              Quiet now, until {formatInZone(new Date(until), timeZone, { hour: "numeric", minute: "2-digit" })}.
+              Quiet now, until {formatInZone(new Date(until), timeZone, timeOpts(timeFormat))}.
             </p>
           )}
         </>
@@ -278,6 +280,7 @@ function ChannelFields({
 }) {
   const url = (label: string, placeholder: string, hint?: string) => (
     <TextField
+      data-field="address"
       label={label}
       placeholder={placeholder}
       value={ch.url}
@@ -287,6 +290,7 @@ function ChannelFields({
   );
   const secret = (key: "token" | "userKey" | "chatId", label: string, hint?: string) => (
     <TextField
+      data-field="secret"
       label={label}
       type="password"
       autoComplete="new-password"
@@ -328,6 +332,7 @@ function ChannelFields({
         <>
           {secret("token", "Bot token", "From @BotFather when you create the bot.")}
           <TextField
+            data-field="chat"
             label="Chat ID"
             placeholder="123456789"
             value={ch.chatId}
@@ -373,9 +378,10 @@ function ChannelFields({
     case "email":
       return (
         <>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
               <TextField
+                data-field="address"
                 label="SMTP host"
                 placeholder="mail.smtp2go.com"
                 value={ch.smtp.host}
@@ -397,12 +403,14 @@ function ChannelFields({
             onChange={(secure) => smtp({ secure })}
           />
           <TextField
+            data-field="username"
             label="Username"
             autoComplete="off"
             value={ch.smtp.user}
             onChange={(e) => smtp({ user: e.target.value })}
           />
           <TextField
+            data-field="secret"
             label="Password"
             type="password"
             autoComplete="new-password"
@@ -417,6 +425,7 @@ function ChannelFields({
             onChange={(e) => smtp({ from: e.target.value })}
           />
           <TextField
+            data-field="to"
             label="To address"
             placeholder="you@example.com"
             value={ch.smtp.to}

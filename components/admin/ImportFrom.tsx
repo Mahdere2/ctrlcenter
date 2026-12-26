@@ -11,7 +11,9 @@ import type { AlertType } from "@/lib/schema/alerts";
 import { BINARY_IMPORT, IMPORTED_ICON, IMPORT_UP_OK, MAX_IMPORT_BINARY_BYTES, MAX_IMPORT_FILES, type ImportFile, type ImportPreview } from "@/lib/import/types";
 import { MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 import { Button, Card, TextArea, subCardClasses } from "./ui";
+import { CopyUrlField, useOrigin } from "./CopyUrlField";
 import { useToast } from "./Toast";
+import { checkHref, intervalWords } from "./checks/checksView";
 import { apiErrorMessage } from "./apiError";
 import { fetchWithReauth } from "./reauth";
 
@@ -53,7 +55,7 @@ const CHECK_WORDS: Record<CheckType, string> = {
   tcp: "port checked",
   icmp: "ping",
   dns: "DNS check",
-  push: "push",
+  push: "push check",
   tls: "certificate check",
 };
 // The checks whose answer has a status code to be up on.
@@ -83,7 +85,7 @@ function detail(kind: Kind, item: ImportPreview[Kind][number]): string {
     const settings = c.monitor
       ? [
           c.expectStatus ? `up on ${c.expectStatus}` : CODED.has(c.checkType) ? `up on ${IMPORT_UP_OK}` : "",
-          c.interval ? `every ${plural(c.interval, "min", "min")}` : "",
+          c.interval ? (c.checkType === "push" ? `expected every ${intervalWords(c.interval)}` : `every ${plural(c.interval, "min", "min")}`) : "",
           c.timeout ? `gives up after ${c.timeout} s` : "",
           c.retries ? plural(c.retries, "retry", "retries") : "",
           c.certWarnDays ? "certificate watched" : "",
@@ -123,6 +125,9 @@ async function base64Of(f: File): Promise<string> {
 // What starts picked, and what a kind's box takes: not what's here already,
 // nor what won't work as it comes (#914), which are ticked on purpose.
 const takes = (item: { exists?: boolean; held?: boolean }) => !item.exists && !item.held;
+// What's here already: not one that shares only its name with an app at
+// another address (#1138), which left unpicked still isn't here.
+const isHere = (item: { exists?: boolean; elsewhere?: boolean }) => !!item.exists && !item.elsewhere;
 
 // The picks a preview starts with: what isn't here already, the integrations
 // no more than fit (#914): all of them were picked, past the room, and the
@@ -143,7 +148,7 @@ function layoutLeftOut(p: ImportPreview, picked: Set<string>): string {
   if (out.length === 0) return "";
   const named = out.length === 1 ? out[0] : out.length === 2 ? `${out[0]} and ${out[1]}` : `${out[0]}, ${out[1]} and ${out.length - 2} more`;
   const appsOf = (g: string) => p.apps.filter((a) => a.onBoards !== false && a.group.trim().toLowerCase() === g.trim().toLowerCase());
-  const here = out.every((g) => appsOf(g).every((a) => a.exists));
+  const here = out.every((g) => appsOf(g).every(isHere));
   const one = out.length === 1;
   return `${named} ${one ? "isn't" : "aren't"} among them: ${here ? `${one ? "its" : "their"} apps are here already` : `none of ${one ? "its" : "their"} apps are picked`}.`;
 }
@@ -236,6 +241,9 @@ const labelOf = (kind: Kind, item: ImportPreview[Kind][number]): string =>
 // in the tab doesn't say it again. `at` tells one import's from the next.
 const ADDED_KEY = "ctrlcenter:imported";
 const ADDED_SHOWN_MS = 5000;
+// How many push checks' addresses the note opens with; the rest are a press
+// away.
+const PUSHES_FIRST = 5;
 
 // Forgets the note in storage, unless it's another import's by now.
 const forgetAdded = (raw: string | undefined) => {
@@ -248,12 +256,18 @@ const forgetAdded = (raw: string | undefined) => {
 // `cards`: Applications cards put on the home board (#778).
 // `layoutNote`: why the home page was left as it was, when asked (#778).
 // `iconNote`: icons that came with the files and didn't fit (#756).
+// `offHome`: the apps no card on the home page shows, and their groups
+// (#1136).
+// `pushes`: the push checks among them, whose jobs need their new addresses
+// (#775).
 // `left`, `leftMore`: what the files held that wasn't brought in (#914).
 // `raw`: the note as stored, to forget it by.
 type AddedCounts = Record<Kind, number> & {
   cards?: number;
   layoutNote?: string;
   iconNote?: string;
+  offHome?: { apps: number; groups: string[] };
+  pushes?: { id: string; name: string }[];
   left?: ImportPreview["skipped"];
   leftMore?: number;
   raw?: string;
@@ -275,6 +289,8 @@ function readAdded(): AddedCounts | null {
       cards: v.cards ?? 0,
       layoutNote: v.layoutNote,
       iconNote: v.iconNote,
+      offHome: v.offHome,
+      pushes: Array.isArray(v.pushes) ? v.pushes : [],
       left: Array.isArray(v.left) ? v.left : [],
       leftMore: v.leftMore ?? 0,
       raw,
@@ -294,6 +310,65 @@ const addedLine = (c: AddedCounts): string => {
   ].filter(Boolean) as string[];
   return said.length < 2 ? said.join("") : `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`;
 };
+
+// The apps the home page doesn't show yet, and why: "7 of the apps aren't on
+// the home page: no card there shows their groups, Media and Network."
+function offHomeLine({ apps, groups }: { apps: number; groups: string[] }, added: number): string {
+  const one = apps === 1;
+  const who = added === apps ? (one ? "The app isn't" : "The apps aren't") : one ? "One of the apps isn't" : `${apps} of the apps aren't`;
+  const named = groups.filter(Boolean);
+  const listed = [...named.slice(0, 3), ...(named.length > 3 ? [`${named.length - 3} more`] : [])];
+  const list = listed.length < 2 ? listed.join("") : `${listed.slice(0, -1).join(", ")} and ${listed.at(-1)}`;
+  const loose = named.length < groups.length ? "apps in no group" : "";
+  const what = named.length === 0 ? "" : named.length === 1 ? `the group ${list}` : `their groups, ${list}`;
+  return `${who} on the home page: no card there shows ${[what, loose].filter(Boolean).join(", or ")}.`;
+}
+
+// A push check hears nothing until its job calls it (#775): each one's new
+// address, to copy from here. One at a time from each app's own page, the
+// note was gone after the first (its try-out). They're asked for as it shows,
+// never kept with it: they're as good as keys.
+function PushAddresses({ pushes }: { pushes: { id: string; name: string }[] }) {
+  const id = useId();
+  const origin = useOrigin();
+  const [all, setAll] = useState(false);
+  const [tokens, setTokens] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    const gone = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch("/api/apps", { cache: "no-store", signal: gone.signal });
+        const apps = res.ok ? ((await res.json()) as { id: string; pushToken?: string }[]) : [];
+        if (!gone.signal.aborted) setTokens(new Map(apps.flatMap((a) => (a.pushToken ? [[a.id, a.pushToken] as const] : []))));
+      } catch {
+        // Each one's own page still has it.
+      }
+    })();
+    return () => gone.abort();
+  }, []);
+  const shown = all ? pushes : pushes.slice(0, PUSHES_FIRST);
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3 border-t border-fg/10 pt-3">
+      <p id={`${id}-title`} className="text-ink-60">
+        {pushes.length === 1 ? "A push check waits for its job to call its new address:" : `${pushes.length} push checks wait for their jobs to call their new addresses:`}
+      </p>
+      <ul className="flex flex-col gap-3">
+        {shown.map((p, i) => (
+          <li key={p.id} id={`${id}-${i}`} tabIndex={-1} className="flex flex-col gap-1 outline-none">
+            {origin && tokens.has(p.id) ? (
+              <CopyUrlField label={p.name} ariaLabel={`Push URL for ${p.name}`} url={`${origin}/api/push/${tokens.get(p.id)}`} />
+            ) : (
+              <Link href={checkHref(p.id)} className="self-start underline underline-offset-2 hover:text-ink-90">
+                {p.name}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+      {shown.length < pushes.length && <ShowRest left={pushes.length - shown.length} firstId={`${id}-${shown.length}`} onShow={() => setAll(true)} />}
+    </section>
+  );
+}
 
 // After the reload: what came in, where it is, and what still keeps it
 // from doing anything (#739): checks and alerts are off on a new install.
@@ -334,6 +409,17 @@ function AddedNote({ counts, checksOn, alertsOn }: { counts: AddedCounts; checks
             ))}
           </p>
         )}
+        {/* What came in and can't be seen there (#1136): Homepage's groups
+            had no card, and only the integrations were spoken of. */}
+        {!!counts.offHome?.apps && (
+          <p className="text-ink-60">
+            {offHomeLine(counts.offHome, counts.apps)} Add an Applications card for {counts.offHome.apps === 1 ? "it" : "them"} under{" "}
+            <Link href={adminPage("boards").href} className="underline underline-offset-2 hover:text-ink-90">
+              {adminPage("boards").label}
+            </Link>
+            .
+          </p>
+        )}
         {/* Where an integration's numbers go on a board (#934): Homepage
             showed them on each service's card, and nothing said how to get
             them back. */}
@@ -365,6 +451,7 @@ function AddedNote({ counts, checksOn, alertsOn }: { counts: AddedCounts; checks
           </p>
         )}
       </div>
+      {!!counts.pushes?.length && <PushAddresses pushes={counts.pushes} />}
       {/* What was left behind, such as a Docker socket, said again: the
           reload took the preview's list with it (#914). */}
       {!!counts.left?.length && <Skipped list={counts.left} more={counts.leftMore} open={counts.left.length <= 5} />}
@@ -551,7 +638,7 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
   // What the file holds, and how much of it isn't here already: the button
   // says which of them left nothing to add (#934).
   const inFile = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].length, 0) : 0;
-  const fresh = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].filter((i) => !i.exists).length, 0) : 0;
+  const fresh = preview ? KINDS.reduce((n, { kind }) => n + preview[kind].filter((i) => !isHere(i)).length, 0) : 0;
   // Read, and every item in it here already (#934).
   const allHere = inFile > 0 && fresh === 0;
   // More integrations picked than the config has room for (#657).
@@ -696,7 +783,8 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                         ? "One of these comes in as a check"
                         : `${offBoards} of these come in as checks`}
                     , on no board: checked, alerted on and listed on the status page. An app&apos;s{" "}
-                    <strong>On boards</strong> switch, under Visibility, puts it on the boards.
+                    <strong>On boards</strong> switch, under Visibility, puts it on the boards
+                    {(items as ImportPreview["apps"]).some((a) => a.onBoards === false && a.url === "") ? "; a push check needs a URL as well, to open." : "."}
                   </p>
                 )}
                 <ul className={`${subCardClasses} flex flex-col p-1`}>
@@ -713,8 +801,10 @@ export default function ImportFrom({ checksOn = true, alertsOn = true }: { check
                         {kind !== "channels" && <Icon icon={iconOf(kind, item, preview.icons ?? {})} name={labelOf(kind, item)} size={20} />}
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap items-center gap-x-2 text-sm font-medium">
-                            {labelOf(kind, item)}
-                            {item.exists && <span className="text-xs font-normal text-status-warning">already here</span>}
+                            {labelOf(kind, item)}{" "}
+                            {item.exists && (
+                              <span className="text-xs font-normal text-status-warning">{isHere(item) ? "already here" : "same name here"}</span>
+                            )}
                           </span>
                           <span className="block text-xs text-ink-55 [overflow-wrap:anywhere]">{detail(kind, item)}</span>
                           {item.note && <span className="block text-xs text-ink-70 [overflow-wrap:anywhere]">{item.note}</span>}

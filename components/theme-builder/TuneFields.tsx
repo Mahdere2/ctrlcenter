@@ -2,6 +2,7 @@
 
 import { DEFAULT_TUNE, TUNE_FIELDS, isDefaultTune, type Tune, type TuneKey } from "@/lib/theme";
 import { buttonClasses } from "@/lib/buttons";
+import { Slider } from "./Slider";
 
 // The six fine-tune sliders (#326), shared by the theme builder's Tune tab and
 // the admin pack editor. `value` null means the design untouched (every knob
@@ -12,11 +13,14 @@ export function TuneFields({
   onChange,
   idPrefix,
   compact = false,
+  notes,
 }: {
   value: Tune | null;
   onChange: (tune: Tune | null) => void;
   idPrefix: string;
   compact?: boolean;
+  // What to say under a slider in place of its description.
+  notes?: Partial<Record<TuneKey, string>>;
 }) {
   const tune = value ?? DEFAULT_TUNE;
   const set = (key: TuneKey, v: number) => {
@@ -27,6 +31,7 @@ export function TuneFields({
     <div className={compact ? "space-y-2" : "grid gap-x-6 gap-y-3 sm:grid-cols-2"}>
       {TUNE_FIELDS.map((f) => {
         const id = `${idPrefix}-${f.key}`;
+        const said = notes?.[f.key] ?? (compact ? null : f.description);
         return (
           <div key={f.key} className="space-y-1">
             <div className="flex items-baseline justify-between gap-2">
@@ -37,20 +42,18 @@ export function TuneFields({
                 {tune[f.key]}%
               </output>
             </div>
-            <input
+            <Slider
               id={id}
-              type="range"
               min={0}
               max={f.max}
               step={5}
               value={tune[f.key]}
               onChange={(e) => set(f.key, Number(e.target.value))}
-              aria-describedby={compact ? undefined : `${id}-desc`}
-              className="tune-range w-full"
+              aria-describedby={said ? `${id}-desc` : undefined}
             />
-            {!compact && (
+            {said && (
               <p id={`${id}-desc`} className="text-[10px] text-ink-40">
-                {f.description}
+                {said}
               </p>
             )}
           </div>

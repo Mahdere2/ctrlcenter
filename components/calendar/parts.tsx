@@ -1,10 +1,14 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { clock, entryOver, entryTimeOn, type CalendarEntry, type CalendarPageData, type CalendarSource } from "@/lib/calendar-page";
+import { clock, entryOver, headerEntries, entryTimeOn, type CalendarEntry, type CalendarPageData, type CalendarSource } from "@/lib/calendar-page";
+import { zoneTag, type TimeFormat } from "@/lib/datetime";
 import { MOON_PHASES } from "@/lib/moon";
 import { temperatureIn, weatherCodeLabel, weatherCodeToIcon, type Units } from "@/lib/weather";
 import MoonGlyph from "./MoonGlyph";
+import { SourceDot, sourceColor } from "./SourceDot";
+
+export { SourceDot, sourceColor };
 
 // What every part of the calendar page (#839) reads: the page's data, the
 // reader's zone, today and units, the entries on show by their days, and
@@ -14,6 +18,7 @@ export type CalendarShared = {
   sources: ReadonlyMap<string, CalendarSource>;
   byDay: ReadonlyMap<string, CalendarEntry[]>;
   timezone: string;
+  timeFormat: TimeFormat;
   today: string;
   now: number;
   units: Units;
@@ -34,19 +39,12 @@ export function useCalendar(): CalendarShared {
 // " among the calendars shown", where a chip hides some.
 export const shownOnly = (hiding: boolean) => (hiding ? " among the calendars shown" : "");
 
-export const sourceColor = (source: CalendarSource | undefined) => `var(--cal-${source?.color ?? 1})`;
-
 // Give the focus to the first element matching `selector` that's on screen
 // (until the page knows its screen it lays out a phone's views and a wider
 // screen's), else the first at all.
 export function focusFirst(selector: string, within: ParentNode = document): void {
   const all = [...within.querySelectorAll<HTMLElement>(selector)];
   (all.find((el) => el.getClientRects().length > 0) ?? all[0])?.focus();
-}
-
-// A source's colour as a mark: a dot beside a title, a swatch on its chip.
-export function SourceDot({ source, className = "h-2 w-2" }: { source: CalendarSource | undefined; className?: string }) {
-  return <span aria-hidden className={`inline-block shrink-0 rounded-full ${className}`} style={{ background: sourceColor(source) }} />;
 }
 
 // A temperature in the reader's units, from the site's.
@@ -82,35 +80,66 @@ export function DayForecast({ day, low = false, className = "" }: { day: string;
 
 // The moon on a day it's new, full or at a quarter: its glyph, named. Other
 // days draw nothing here (the day's own panel names every day's moon).
-export function MoonMark({ day, size = 14 }: { day: string; size?: number }) {
+// `named`: with its name in words, where there's room.
+export function MoonMark({ day, size = 14, named = false }: { day: string; size?: number; named?: boolean }) {
   const { data } = useCalendar();
   const moon = data.moon[day];
   if (!moon || moon[0] % 2 !== 0) return null;
   return (
-    <span className="inline-flex items-center" title={MOON_PHASES[moon[0]]}>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={named ? undefined : MOON_PHASES[moon[0]]}>
       <MoonGlyph phase={moon[0]} lit={moon[1]} southern={data.southern} size={size} />
-      <span className="sr-only">{MOON_PHASES[moon[0]]}</span>
+      <span className={named ? "text-ink-60" : "sr-only"}>{MOON_PHASES[moon[0]]}</span>
     </span>
   );
 }
 
 // The sun's times on a day, by the clock of the place it rises and sets
-// over.
-export function sunTimes(data: CalendarPageData, day: string): { rise: string; set: string } | null {
-  const sun = data.sun[day];
-  if (!sun || typeof sun === "string") return null;
-  return { rise: clock(sun[0], data.placeZone), set: clock(sun[1], data.placeZone) };
+// over, and that clock's name where it isn't the reader's: "Chicago" (#1150).
+export function useSunTimes(): (day: string) => { rise: string; set: string; zone: string } | null {
+  const { data, timezone, timeFormat } = useCalendar();
+  return (day) => {
+    const sun = data.sun[day];
+    if (!sun || typeof sun === "string") return null;
+    return { rise: clock(sun[0], data.placeZone, timeFormat), set: clock(sun[1], data.placeZone, timeFormat), zone: zoneTag(data.placeZone, timezone) };
+  };
+}
+
+// How many of today's entries the header lists before it counts the rest,
+// and which they are.
+const TODAY_LISTED = 4;
+export function useHeaderEntries(): CalendarEntry[] {
+  const { byDay, today, now, timezone } = useCalendar();
+  return headerEntries(byDay.get(today) ?? [], TODAY_LISTED, now, timezone);
+}
+
+// Where a view would list today again under the header that lists it: that
+// it's up there, and whether the rest follow (#1150).
+export function TodayAbove({ rest, className = "" }: { rest: number; className?: string }) {
+  const above = useHeaderEntries().length;
+  if (above === 0) return null;
+  return (
+    <p className={`text-sm text-ink-60 ${className}`} suppressHydrationWarning>
+      {rest > 0
+        ? `${above} of today's are at the top of the page; the rest:`
+        : above === 1
+          ? "One thing on today, at the top of the page."
+          : `${above} things on today, at the top of the page.`}
+    </p>
+  );
 }
 
 // An entry on a row: its time on that day, its source's colour, and what it
 // is. Pressed, it opens its details. `narrow`: in a column too slim for the
 // time beside the title (a week's seven on a wide screen), the time goes
-// over the title there.
+// over the title there, and its few words take two lines.
 export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry; day: string; narrow?: boolean }) {
-  const { sources, timezone, now, open } = useCalendar();
+  const { sources, timezone, timeFormat, now, open } = useCalendar();
   const source = sources.get(entry.source);
   const over = entryOver(entry, now, timezone);
-  const time = entryTimeOn(entry, day, timezone);
+  const time = entryTimeOn(entry, day, timezone, timeFormat);
+  // A time is a number, in the theme's font for them (#824); "All day"
+  // is words, and keeps the text's.
+  const figures = /\d/.test(time) ? "tabular-nums" : "";
   // One that's over is set back a step, in inks that still read (#273):
   // fading the row whole took its smaller words under AA.
   const title = over ? "text-ink-60" : "text-ink-90";
@@ -119,25 +148,25 @@ export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry;
     <button
       type="button"
       onClick={() => open(entry)}
-      className={`flex min-h-11 w-full items-stretch gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-fg/[0.06] ${narrow ? "xl:gap-2" : ""}`}
+      className={`flex min-h-11 w-full items-stretch gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-fg/[0.06] ${narrow ? "lg:gap-2 lg:px-1 xl:px-2" : ""}`}
     >
       {/* Read out as one line: "3:00 PM, Dentist, High Street, Family". */}
       <span className="sr-only" suppressHydrationWarning>
         {time},{" "}
       </span>
-      <span aria-hidden className={`w-[4.25rem] shrink-0 pt-0.5 text-xs tabular-nums ${small} ${narrow ? "xl:hidden" : ""}`} suppressHydrationWarning>
+      <span aria-hidden className={`w-[4.25rem] shrink-0 pt-0.5 text-xs ${figures} ${small} ${narrow ? "lg:hidden" : ""}`} suppressHydrationWarning>
         {time}
       </span>
       <span aria-hidden className={`w-1 shrink-0 rounded-full ${over ? "opacity-50" : ""}`} style={{ background: sourceColor(source) }} />
       <span className="min-w-0 flex-1">
         {narrow && (
-          <span className={`hidden text-xs tabular-nums xl:block ${small}`} aria-hidden suppressHydrationWarning>
+          <span className={`hidden text-xs lg:block ${figures} ${small}`} aria-hidden suppressHydrationWarning>
             {time}
           </span>
         )}
         <span className={`block text-sm [overflow-wrap:anywhere] ${title}`}>{entry.title}</span>
         {(entry.detail || entry.where) && (
-          <span className={`block truncate text-xs ${over ? "text-ink-50" : "text-ink-55"}`}>
+          <span className={`text-xs ${narrow ? "line-clamp-2 [overflow-wrap:anywhere]" : "block truncate"} ${over ? "text-ink-50" : "text-ink-55"}`}>
             <span className="sr-only">, </span>
             {[entry.detail, entry.where].filter(Boolean).join(" · ")}
           </span>
@@ -151,7 +180,7 @@ export function EntryRow({ entry, day, narrow = false }: { entry: CalendarEntry;
 // A heading for a card's part, in the page's one small-heading style.
 export function PartHeading({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <h3 id={id} className="text-xs font-semibold tracking-[0.16em] text-ink-55 uppercase">
+    <h3 id={id} className="text-xs font-semibold tracking-[0.16em] text-ink-55 section-label">
       {children}
     </h3>
   );

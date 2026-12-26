@@ -1,24 +1,126 @@
 {
   "service": "syncthing",
-  "version": "v2.2.0",
+  "version": "2.2.0",
   "image": "ghcr.io/linuxserver/syncthing:latest",
   "on": "container",
-  "date": "2026-12-16",
-  "untried": [
-    "Connected",
-    "Devices",
-    "Folders"
-  ],
+  "date": "2026-12-25",
+  "untried": [],
   "replies": {
+    "version": {
+      "arch": "amd64",
+      "codename": "Hafnium Hornet",
+      "container": true,
+      "date": "2026-12-19T05:40:33Z",
+      "extra": "",
+      "isBeta": false,
+      "isCandidate": false,
+      "isRelease": true,
+      "longVersion": "syncthing v2.2.0 \"Hafnium Hornet\" (go1.27.5 linux-amd64) root@buildkitsandbox 2026-12-19 05:40:33 UTC [modernc-sqlite, noupgrade]",
+      "os": "linux",
+      "stamp": "1797658833",
+      "tags": [
+        "modernc-sqlite",
+        "noupgrade"
+      ],
+      "user": "root",
+      "version": "v2.2.0"
+    },
     "connections": {
-      "connections": {},
+      "connections": {
+        "MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD": {
+          "at": "0001-01-01T00:00:00Z",
+          "inBytesTotal": 0,
+          "outBytesTotal": 0,
+          "startedAt": "0001-01-01T00:00:00Z",
+          "connected": false,
+          "paused": false,
+          "clientVersion": "",
+          "address": "",
+          "type": "",
+          "isLocal": false,
+          "crypto": "",
+          "primary": {
+            "at": "0001-01-01T00:00:00Z",
+            "inBytesTotal": 0,
+            "outBytesTotal": 0,
+            "startedAt": "0001-01-01T00:00:00Z",
+            "address": "",
+            "type": "",
+            "isLocal": false,
+            "crypto": ""
+          }
+        }
+      },
       "total": {
-        "at": "2026-12-16T15:19:33Z",
+        "at": "2026-12-25T07:02:04Z",
         "inBytesTotal": 0,
         "outBytesTotal": 0
       }
     },
-    "folders": [],
+    "folders": [
+      {
+        "id": "photos",
+        "label": "Photos",
+        "filesystemType": "basic",
+        "path": "/config/photos",
+        "type": "sendreceive",
+        "devices": [
+          {
+            "deviceID": "OSYWDR4-WZCBCNK-NEIVMD5-FJAO42V-ISAVYIP-UVBWOWJ-WRJCYO6-WCPQQAK",
+            "introducedBy": "",
+            "encryptionPassword": ""
+          }
+        ],
+        "group": "",
+        "rescanIntervalS": 3600,
+        "fsWatcherEnabled": true,
+        "fsWatcherDelayS": 10,
+        "fsWatcherTimeoutS": 0,
+        "ignorePerms": false,
+        "autoNormalize": true,
+        "minDiskFree": {
+          "value": 1,
+          "unit": "%"
+        },
+        "versioning": {
+          "type": "",
+          "params": {},
+          "cleanupIntervalS": 3600,
+          "fsPath": "",
+          "fsType": "basic"
+        },
+        "copiers": 0,
+        "pullerMaxPendingKiB": 0,
+        "hashers": 0,
+        "order": "random",
+        "ignoreDelete": false,
+        "scanProgressIntervalS": 0,
+        "pullerPauseS": 0,
+        "pullerDelayS": 1,
+        "maxConflicts": 10,
+        "disableSparseFiles": false,
+        "paused": false,
+        "markerName": ".stfolder",
+        "copyOwnershipFromParent": false,
+        "modTimeWindowS": 0,
+        "maxConcurrentWrites": 16,
+        "disableFsync": false,
+        "blockPullOrder": "standard",
+        "copyRangeMethod": "standard",
+        "caseSensitiveFS": false,
+        "junctionsAsDirs": false,
+        "syncOwnership": false,
+        "sendOwnership": false,
+        "syncXattrs": false,
+        "sendXattrs": false,
+        "blockIndexing": true,
+        "xattrFilter": {
+          "entries": [],
+          "maxSingleEntrySize": 1024,
+          "maxTotalSize": 4096
+        }
+      }
+    ],
     "errors": {
       "errors": null
     }

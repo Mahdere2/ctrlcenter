@@ -10,6 +10,11 @@ import { emptyItems, type ImportCheck, type ImportItems, type ImportedChannel } 
 
 type Read = { as: string; items: ImportItems; notes: string[] };
 
+const DAY_MINUTES = 24 * 60;
+// A weekly job's monitor is often given some slack, which a push check here
+// has of its own: up to half a day past the week, it's still weekly.
+const WEEKLY_MINUTES = PUSH_MAX_MINUTES + DAY_MINUTES / 2;
+
 const int = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? Math.round(v) : null);
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
@@ -49,13 +54,25 @@ export function readUptimeKuma(doc: unknown, ctx: ReadContext): Read | null {
     pings > 0
       ? [`${pings === 1 ? "Its ping check needs" : `Its ${pings} ping checks need`} CtrlCenter's container to be allowed to ping, as Docker allows by default; where it isn't, set the net.ipv4.ping_group_range sysctl.`]
       : [];
+  // A push monitor's job calls Kuma until it's given its address here (#775).
+  const pushes = out.apps.filter((a) => a.check.checkType === "push" && a.check.monitor).length;
+  if (pushes > 0) {
+    notes.push(
+      pushes === 1
+        ? "Its push check gets a new address, for its job to call in place of Uptime Kuma's: it's shown here once it's added."
+        : `Its ${pushes} push checks get new addresses, for their jobs to call in place of Uptime Kuma's: they're shown here once they're added.`
+    );
+  }
   return { as: "Uptime Kuma backup", items: out, notes };
 }
 
 function monitor(m: Record<string, unknown>, groups: Map<unknown, string>, out: ImportItems, ctx: ReadContext) {
-  const name = cutText(m.name, 80);
-  if (!name) return;
   const type = text(m.type, 40);
+  const name = cutText(m.name, 80);
+  if (!name) {
+    out.skipped.push({ what: `A ${type ? `${type} ` : ""}monitor with no name`, why: "An app needs one: name it in Uptime Kuma and export again." });
+    return;
+  }
   const skip = (why: string) => out.skipped.push({ what: name, why });
   if (m.upsideDown === true) return skip("It's up when the service is down, and CtrlCenter has no check the wrong way round.");
   const host = text(m.hostname, 255);
@@ -145,48 +162,54 @@ function monitor(m: Record<string, unknown>, groups: Map<unknown, string>, out: 
       } else notes.push(`CtrlCenter asks this server for ${DNS_PROBE_NAME}, so it shows whether the server answers.`);
       break;
     }
-    case "push": {
-      // How often Kuma expected its job, in seconds: the interval the app
-      // needs, which the note gives in CtrlCenter's minutes (#873).
-      const every = int(m.interval);
-      const minutes = every && every > 0 ? Math.max(1, Math.round(every / 60)) : null;
-      const interval = !minutes
-        ? ""
-        : minutes > PUSH_MAX_MINUTES
-          ? ` Uptime Kuma expected it every ${minutes} minutes; CtrlCenter waits up to a week, so set its interval under Advanced check settings to ${PUSH_MAX_MINUTES}.`
-          : ` Uptime Kuma expected it every ${minutes} ${minutes === 1 ? "minute" : "minutes"}: set that as its interval under Advanced check settings.`;
-      return skip(`A push check here is an app's: add the app, then choose Push on its Monitoring section for a new address to send to.${interval}`);
-    }
+    case "push":
+      // It waits for its job, so there's no address to check or open (#775).
+      url = "";
+      checkType = "push";
+      break;
     default:
       return skip(`CtrlCenter has no ${type || "such"} check.`);
   }
-  if (!url) return skip("It has no web address or host to check.");
+  if (url === null) return skip("It has no web address or host to check.");
   // Kuma counts in seconds; CtrlCenter's interval is minutes, and both cap
   // what they take.
   const interval = int(m.interval);
   const timeout = int(m.timeout);
   const retries = int(m.maxretries);
   const minutes = interval ? Math.round(interval / 60) : null;
-  if (minutes && minutes > CHECK_MAX_MINUTES) {
+  // A push monitor's is how often its job runs, up to a week (#775). One
+  // that runs less often would be down most of the time, so it isn't ticked.
+  const push = checkType === "push";
+  const most = push ? PUSH_MAX_MINUTES : CHECK_MAX_MINUTES;
+  const checked = push ? "expected" : "checked";
+  const held = push && !!minutes && minutes > WEEKLY_MINUTES;
+  if (held) {
+    notes.push(`Uptime Kuma expected it every ${Math.round(minutes / DAY_MINUTES)} days; CtrlCenter waits a week at most, so it would read as down between runs.`);
+  } else if (push && minutes && minutes > most) {
+    notes.push("Uptime Kuma waited a little over a week for it; CtrlCenter waits a week at most, and a minute more.");
+  } else if (minutes && minutes > most) {
     notes.push(`Uptime Kuma checked it every ${minutes} minutes; CtrlCenter checks at least hourly, so it's every ${CHECK_MAX_MINUTES}.`);
   }
   // Rounded to a minute as a long one is cut, and said as that is (#874).
-  if (interval && interval > 0 && interval % 60 !== 0 && (!minutes || minutes <= CHECK_MAX_MINUTES)) {
-    const every = Math.max(1, Math.min(CHECK_MAX_MINUTES, Math.round(interval / 60)));
+  if (interval && interval > 0 && interval % 60 !== 0 && (!minutes || minutes <= most)) {
+    const every = Math.max(1, Math.min(most, Math.round(interval / 60)));
     notes.push(
-      `Uptime Kuma checked it every ${interval < 120 ? `${interval} seconds` : `${Math.floor(interval / 60)} min ${interval % 60} s`}; CtrlCenter counts in minutes, so it's every ${every === 1 ? "minute" : `${every} min`}.`
+      `Uptime Kuma ${checked} it every ${interval < 120 ? `${interval} seconds` : `${Math.floor(interval / 60)} min ${interval % 60} s`}; CtrlCenter counts in minutes, so it's every ${every === 1 ? "minute" : `${every} min`}.`
     );
   }
   // What CtrlCenter can't take as it was, said (#874).
-  if (timeout && timeout > 60) notes.push(`Uptime Kuma gave it ${timeout} seconds to answer; CtrlCenter gives a check 60 at most.`);
-  if (retries !== null && retries > 5) notes.push(`Uptime Kuma retried it ${retries} times; CtrlCenter retries 5 at most.`);
+  if (!push && timeout && timeout > 60) notes.push(`Uptime Kuma gave it ${timeout} seconds to answer; CtrlCenter gives a check 60 at most.`);
+  if (push && retries !== null && retries > 0) {
+    notes.push(`Uptime Kuma waited ${retries === 1 ? "once more" : `${retries} more times`} before calling it down; CtrlCenter does after one missed run.`);
+  } else if (retries !== null && retries > 5) notes.push(`Uptime Kuma retried it ${retries} times; CtrlCenter retries 5 at most.`);
   const check: ImportCheck = {
     monitor: m.active !== 0 && m.active !== false,
     checkType,
     ...extra,
-    ...(interval ? { interval: clamp(Math.round(interval / 60), 1, CHECK_MAX_MINUTES) } : {}),
-    ...(timeout && timeout > 0 ? { timeout: clamp(Math.round(timeout), 1, 60) } : {}),
-    ...(retries !== null && retries > 0 ? { retries: clamp(retries, 0, 5) } : {}),
+    ...(interval ? { interval: clamp(Math.round(interval / 60), 1, most) } : {}),
+    // A push check sends nothing, so it has nothing to time or retry.
+    ...(!push && timeout && timeout > 0 ? { timeout: clamp(Math.round(timeout), 1, 60) } : {}),
+    ...(!push && retries !== null && retries > 0 ? { retries: clamp(retries, 0, 5) } : {}),
   };
   if (!check.monitor) notes.push("It was paused in Uptime Kuma, and isn't checked here either.");
   out.apps.push({
@@ -198,6 +221,7 @@ function monitor(m: Record<string, unknown>, groups: Map<unknown, string>, out: 
     group: groups.get(m.parent) ?? "Uptime Kuma",
     check,
     onBoards: false,
+    ...(held ? { held: true } : {}),
     ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
   });
 }

@@ -45,7 +45,7 @@ export default async function HelpTopicPage({ params }: Params) {
               on a narrow one. */}
           <aside aria-label="Help topics" className="flex flex-col gap-5 lg:sticky lg:top-8 lg:w-60 lg:shrink-0">
             <HelpSearch compact />
-            <details className="group rounded-xl border border-fg/10 lg:hidden">
+            <details className="page-control group rounded-xl border border-fg/10 lg:hidden">
               <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-2 text-sm">
                 <span className="min-w-0">
                   <span className="text-ink-60">{group.title} · </span>
@@ -58,32 +58,32 @@ export default async function HelpTopicPage({ params }: Params) {
                 <TopicList isAdmin={isAdmin} current={topic.id} />
               </div>
             </details>
-            <nav aria-label="All help topics" className="hidden lg:block">
+            <nav aria-label="All help topics" className="page-sheet hidden lg:block">
               <TopicList isAdmin={isAdmin} current={topic.id} />
             </nav>
           </aside>
 
           <article className="flex min-w-0 flex-1 flex-col gap-8 lg:max-w-[46rem]">
             <header className="flex flex-col gap-3">
-              <p className="text-sm text-ink-60">
+              <p className="on-page text-sm text-ink-60">
                 <Link href="/help" className="hover:text-fg hover:underline">
                   Help
                 </Link>{" "}
                 / {group.title}
               </p>
               <div className="flex flex-wrap items-start justify-between gap-4">
-                <h1 className="text-4xl font-bold tracking-tight">{topic.title}</h1>
+                <h1 className="on-page-plain text-4xl font-bold tracking-tight">{topic.title}</h1>
                 {visible && topic.admin && (
                   <Link href={topic.admin.href} className={buttonClasses("primary")}>
                     Open {topic.admin.label} in the admin
                   </Link>
                 )}
               </div>
-              <p className="text-lg leading-relaxed text-ink-75">{topic.line}</p>
+              <p className="on-page text-lg leading-relaxed text-ink-75">{topic.line}</p>
             </header>
 
             {visible ? (
-              <div className="flex flex-col gap-10">{tree}</div>
+              <div className="page-sheet flex flex-col gap-10">{tree}</div>
             ) : (
               <div className="glass-card flex flex-col gap-3 p-6">
                 <p className="font-semibold">This topic is part of the admin guide.</p>
@@ -92,9 +92,9 @@ export default async function HelpTopicPage({ params }: Params) {
             )}
 
             {(prev || next) && (
-              <nav aria-label="Next and previous topics" className="flex flex-wrap justify-between gap-4 border-t border-fg/10 pt-5 text-sm">
+              <nav aria-label="Next and previous topics" className="on-page flex flex-wrap justify-between gap-4 border-t border-fg/10 pt-5 text-sm">
                 {prev ? (
-                  <Link href={helpHref(prev.id)} className="flex flex-col hover:underline">
+                  <Link href={helpHref(prev.id)} className="flex min-h-11 flex-col justify-center hover:underline md:not-pointer-coarse:min-h-0">
                     <span className="text-xs text-ink-60">Previous</span>
                     <span className="font-medium text-ink-85">{prev.title}</span>
                   </Link>
@@ -102,7 +102,7 @@ export default async function HelpTopicPage({ params }: Params) {
                   <span />
                 )}
                 {next && (
-                  <Link href={helpHref(next.id)} className="flex flex-col text-right hover:underline">
+                  <Link href={helpHref(next.id)} className="flex min-h-11 flex-col justify-center text-right hover:underline md:not-pointer-coarse:min-h-0">
                     <span className="text-xs text-ink-60">Next</span>
                     <span className="font-medium text-ink-85">{next.title}</span>
                   </Link>
@@ -112,13 +112,15 @@ export default async function HelpTopicPage({ params }: Params) {
           </article>
 
           {parts.length > 1 && (
-            <nav aria-label="On this page" className="hidden flex-col gap-2 text-sm xl:sticky xl:top-8 xl:flex xl:w-52 xl:shrink-0">
-              <p className="mb-1 text-[11px] font-semibold tracking-[0.15em] text-ink-60 uppercase">On this page</p>
-              {parts.map((p) => (
-                <a key={p.id} href={`#${p.id}`} className="text-ink-70 hover:text-fg hover:underline">
-                  {p.title}
-                </a>
-              ))}
+            <nav aria-label="On this page" className="hidden xl:sticky xl:top-8 xl:block xl:w-52 xl:shrink-0">
+              <div className="page-sheet flex flex-col gap-2 text-sm">
+                <p className="mb-1 text-[11px] font-semibold tracking-[0.15em] text-ink-60 section-label">On this page</p>
+                {parts.map((p) => (
+                  <a key={p.id} href={`#${p.id}`} className="text-ink-70 hover:text-fg hover:underline">
+                    {p.title}
+                  </a>
+                ))}
+              </div>
             </nav>
           )}
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { daysBetween, formatInZone, normalizeIntlSpaces, withZone } from "@/lib/datetime";
+import { daysBetween, formatInZone, normalizeIntlSpaces, timeOpts, withZone, type TimeFormat } from "@/lib/datetime";
 
 // Labels that depend on the viewer's clock and time zone render only after
 // mount (the server has neither), so they can't mismatch on hydration.
@@ -46,6 +46,6 @@ export function dayName(at: number, now: number, timeZone: string): string {
 
 // "9:00 PM" in the viewer's zone, with its name where it isn't the site's
 // ("9:00 PM Berlin", #752): `tag` is useLocalePrefs().zoneTag.
-export function clock(at: number, timeZone: string, tag = ""): string {
-  return withZone(normalizeIntlSpaces(formatInZone(new Date(at), timeZone, { hour: "numeric", minute: "2-digit", hour12: true })), tag);
+export function clock(at: number, timeZone: string, tag = "", format: TimeFormat = "12h"): string {
+  return withZone(normalizeIntlSpaces(formatInZone(new Date(at), timeZone, timeOpts(format))), tag);
 }

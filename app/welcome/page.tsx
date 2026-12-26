@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { readPublicConfig } from "@/lib/api-auth";
+import { boardApps } from "@/lib/schema";
 import { resolveThemePacks } from "@/lib/theme";
+import { siteThemeKey } from "@/lib/site-theme";
 import { usesEnvPassword } from "@/lib/accounts";
 import WelcomeFlow from "@/components/welcome/WelcomeFlow";
 
@@ -25,9 +27,11 @@ export default async function Welcome() {
         displayName={account.name}
         id={account.id}
         choosePassword={account.mustChangePassword && !usesEnvPassword(account)}
-        apps={config.apps.map((a) => ({ id: a.id, name: a.name, icon: a.icon }))}
+        // A check alone has nothing to pin (#662, #775).
+        apps={boardApps(config.apps).map((a) => ({ id: a.id, name: a.name, icon: a.icon }))}
         theme={{
           packs: resolveThemePacks(config.themes),
+          siteTheme: siteThemeKey(config.settings.theme, resolveThemePacks(config.themes)),
           policy: isAdmin ? "all" : config.settings.visitorTheming,
         }}
       />

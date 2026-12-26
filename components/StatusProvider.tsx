@@ -8,17 +8,23 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { downSince, inPlainWords, isOutage, statusSummary, wordsText, type AppStatus, type StatusResponse } from "@/lib/status";
+import { CANT_CHECK_WORDS, downSince, emptySummary, inPlainWords, isOutage, statusSummary, waitingWords, wordsText, type AppStatus, type StatusResponse, type StatusTone } from "@/lib/status";
 import { activeIncidents } from "@/lib/status-announcements";
 import type { StatusAnnouncement } from "@/lib/schema";
 import { useNow } from "./useNow";
 import { useViewerZone } from "./PrefsProvider";
-import { TONE_DOT, downSinceLine } from "./StatusTimeline";
+import { STATE_DOT, TONE_DOT, downSinceLine } from "./StatusTimeline";
 import { usePolling } from "./usePolling";
+import type { Who } from "@/lib/visibility";
+import StateWord from "./StateWord";
+import { pastWord, STATE_WORDS, stateCard, stateOf, type BoardStatusStyle, type State } from "@/lib/status-style";
 
 const StatusContext = createContext<Map<string, AppStatus> | null>(null);
-// Whether the viewer is an admin, for how much a dot's tooltip says.
-const AdminContext = createContext(false);
+// Who's looking, for how much a dot's tooltip says (#1191).
+const WhoContext = createContext<Who>("visitor");
+// How the boards show a status (#833).
+const StyleContext = createContext<BoardStatusStyle>("dot");
+export const useBoardStatusStyle = (): BoardStatusStyle => useContext(StyleContext);
 // The site's incident announcements (#767), for the summaries to name one
 // in force.
 const IncidentsContext = createContext<readonly StatusAnnouncement[]>([]);
@@ -33,6 +39,25 @@ export function useActiveIncidents(): string[] {
 export const POLL_MS = 60_000;
 export const ANSWER_MS = 20_000;
 
+// A signal for one asking in a poll, which gives up once ANSWER_MS is past
+// as well as when the poll's own does; `done` once it's over. `every`: how
+// often the poll asks, where that's sooner. The next asking takes this one's
+// place, so this one gives up a second before, or nothing would ever say
+// that no answer came.
+export function answerWithin(signal: AbortSignal, every = Infinity): { own: AbortSignal; done: () => void } {
+  const own = new AbortController();
+  const stop = () => own.abort();
+  signal.addEventListener("abort", stop);
+  const timer = setTimeout(stop, Math.min(ANSWER_MS, every - 1000));
+  return {
+    own: own.signal,
+    done: () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+    },
+  };
+}
+
 // How the asking goes (#819's second try-out: the wall's ring said nothing
 // while /api/status couldn't be read, and kept saying what it last heard
 // for minutes after, as if it were now): `at`, when the last answer came
@@ -45,16 +70,19 @@ export const useStatusHealth = (): StatusHealth => useContext(HealthContext);
 // Polls /api/status and exposes the latest results by app id. Wraps the whole
 // page (header status row + per-app dots) so a single fetch backs every
 // indicator; pass enabled={false} to skip polling when status checks are off or
-// there are no apps to monitor. `isAdmin`: the viewer is one (StatusDot).
+// there are no apps to monitor. `who`: who's looking (useAppMark).
+// `style`: how a tile and a status card show it (#833).
 export function StatusProvider({
   enabled = true,
   incidents = [],
-  isAdmin = false,
+  who = "visitor",
+  style = "dot",
   children,
 }: {
   enabled?: boolean;
   incidents?: readonly StatusAnnouncement[];
-  isAdmin?: boolean;
+  who?: Who;
+  style?: BoardStatusStyle;
   children: ReactNode;
 }) {
   const [statuses, setStatuses] = useState<Map<string, AppStatus>>(new Map());
@@ -66,26 +94,22 @@ export function StatusProvider({
     // isn't a failure, so before the first answer the wall said it was
     // checking for good). Let go by the next ask, or the page going, it
     // says nothing.
-    const own = new AbortController();
-    const stop = () => own.abort();
-    signal.addEventListener("abort", stop);
-    const timer = setTimeout(stop, ANSWER_MS);
+    const { own, done } = answerWithin(signal);
     const failed = () => {
       if (!signal.aborted) setHealth((h) => (h.failing ? h : { ...h, failing: true }));
     };
     try {
-      const res = await fetch("/api/status", { cache: "no-store", signal: own.signal });
+      const res = await fetch("/api/status", { cache: "no-store", signal: own });
       if (!res.ok) return failed();
       const data: StatusResponse = await res.json();
-      if (own.signal.aborted) return failed();
+      if (own.aborted) return failed();
       setStatuses(new Map(data.results.map((d) => [d.id, d])));
       setHealth({ at: Date.now(), failing: false });
     } catch {
       // Network hiccups leave the previous statuses in place, and say so.
       failed();
     } finally {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", stop);
+      done();
     }
   }, []);
   usePolling(load, POLL_MS, { enabled });
@@ -93,9 +117,11 @@ export function StatusProvider({
   return (
     <StatusContext.Provider value={statuses}>
       <HealthContext.Provider value={health}>
-        <AdminContext.Provider value={isAdmin}>
-          <IncidentsContext.Provider value={incidents}>{children}</IncidentsContext.Provider>
-        </AdminContext.Provider>
+        <WhoContext.Provider value={who}>
+          <StyleContext.Provider value={style}>
+            <IncidentsContext.Provider value={incidents}>{children}</IncidentsContext.Provider>
+          </StyleContext.Provider>
+        </WhoContext.Provider>
       </HealthContext.Provider>
     </StatusContext.Provider>
   );
@@ -107,59 +133,69 @@ export function useStatuses(): Map<string, AppStatus> | null {
   return useContext(StatusContext);
 }
 
-// Renders a small up/down dot for an app. Renders nothing when status
-// checks are disabled (no provider) or before the first poll resolves. It
-// says the state in the status page's words (#917), where it said "Online"
-// and "Offline".
-export function StatusDot({ id }: { id: string }) {
+// What an app's tile shows of its status (#833): its state, what a screen
+// reader is told, and what it says under a pointer.
+export type AppMark = { style: BoardStatusStyle; state: State; label: string; title: string };
+
+// An app's, or null when status checks are disabled (no provider), when it
+// isn't checked, or before the first poll resolves. It says the state in the
+// status page's words (#917), where it said "Online" and "Offline".
+export function useAppMark(id: string): AppMark | null {
   const statuses = useContext(StatusContext);
-  const isAdmin = useContext(AdminContext);
+  const who = useContext(WhoContext);
+  const style = useContext(StyleContext);
   const status = statuses?.get(id);
-  if (!status) return null;
+  const state = stateOf(status);
+  if (!status || !state) return null;
 
   const words = inPlainWords(status);
-  // Why it's down: an admin reads a keyword or JSON check's miss over the
-  // code it got (#1071). Everyone else reads what they did before, the code
-  // first, while what the household sees here is the maintainer's to say
-  // (#1075).
+  const signedIn = who !== "visitor";
+  // A proxy's code (#667) isn't a visitor's to read either.
+  const warning = signedIn ? status.warning : status.warning?.replace(/^Its proxy answered HTTP \d+: the app behind it/, "The app behind its proxy");
+  // The code, the reason and the time it took are for anyone signed in; a
+  // visitor reads the Status page's plain words alone (#1191). Why it's down
+  // is a keyword or JSON check's miss over the code it got (#1071).
   const why =
-    status.reason && (isAdmin || !status.status) ? ` · ${status.reason}` : status.status ? ` · HTTP ${status.status}` : "";
+    status.reason ? ` · ${status.reason}` : status.status ? ` · HTTP ${status.status}` : "";
   const title = status.up
-    ? status.warning
-      ? `${words} · ${status.warning}`
-      : `${words}${status.status ? ` · HTTP ${status.status}` : ""}${status.untimed ? "" : ` · ${status.ms}ms`}`
-    : status.maintenance
+    ? warning
+      ? `${words} · ${warning}`
+      : !signedIn
+        ? words
+        : `${words}${status.status ? ` · HTTP ${status.status}` : ""}${status.untimed ? "" : ` · ${status.ms}ms`}`
+    : status.maintenance || !signedIn
       ? words
       : `${words}${why}`;
-  // Up with a warning (a certificate near expiry, #294) shows amber; down for
-  // maintenance (#293) a sky ring.
-  const warn = status.up && Boolean(status.warning);
-  const label = warn ? `${words}, ${status.warning}` : words;
+  if (style === "dot") return { style, state, label: state === "warning" ? `${words}, ${warning}` : words, title };
+  // The other styles have a word of their own for it, so what's heard and what's
+  // said under a pointer start with that one, not another for the same thing.
+  const word = STATE_WORDS[state];
+  const more = state === "warning" ? warning : pastWord(words);
+  const rest = pastWord(title);
+  return { style, state, label: more ? `${word}: ${more}` : word, title: rest ? `${word} · ${rest}` : word };
+}
 
+// What an app's tile draws of its mark, beside the classes the tile itself
+// takes (stateCard) and the ring around its icon (StateRing). A dot has its
+// own corner. The others take none: anything but up has its word on the
+// card's edge, as every state does in the pill style, and the tile says the
+// rest under a pointer.
+export function TileMark({ mark }: { mark: AppMark }) {
+  const { style, state, label, title } = mark;
+  if (style === "dot")
+    return (
+      // Smaller on a phone's tile, and above the name, whose first line runs
+      // to the tile's edge: it covered a long name's last letter (#1332).
+      <span className="app-dot absolute top-3 right-3 flex h-2.5 w-2.5 on-phone:top-1 on-phone:h-2 on-phone:w-2" title={title} role="img" aria-label={label}>
+        {state === "up" && <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-status-up/60" />}
+        <span className={`relative inline-flex h-full w-full rounded-full ${STATE_DOT[state]}`} />
+      </span>
+    );
   return (
-    <span
-      className="absolute top-3 right-3 flex h-2.5 w-2.5"
-      title={title}
-      role="img"
-      aria-label={label}
-    >
-      {status.up && !warn && (
-        <span className="absolute inline-flex h-full w-full motion-safe:animate-ping rounded-full bg-status-up/60" />
-      )}
-      {/* Up is a solid dot, down a hollow ring, so the state reads by shape
-          as well as color for color-blind visitors (#273). */}
-      <span
-        className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-          warn
-            ? "bg-status-warning-mark"
-            : status.up
-              ? "bg-status-up"
-              : status.maintenance
-                ? "border-2 border-status-info"
-                : "border-2 border-status-down"
-        }`}
-      />
-    </span>
+    <>
+      <span role="img" aria-label={label} className="sr-only" />
+      {(style === "pill" || state !== "up") && <StateWord state={state} tag />}
+    </>
   );
 }
 
@@ -174,33 +210,75 @@ const SUMMARY_VARIANTS: Record<"row" | "card", string> = {
   // there: the same padding, so the right edges meet, and as a line of
   // text, so the dot stays with the words when they wrap.
   // It spans the card, its line with it, keeping its words to the middle
-  // 33rem past 36rem, under the weather and clock (#1027).
-  row: "group flex items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right @min-[36rem]:px-[calc(50%-16.5rem)]",
-  card: "group glass-card flex w-full items-center gap-2 px-6 py-4 text-sm text-ink-70 transition-colors hover:text-fg sm:w-auto",
+  // 33rem past 36rem, under the weather and clock (#1027). Its height is a
+  // line of text and its padding, 45px, which a theme's small text would
+  // take under the 44 a finger needs (#824): it's 44 at least.
+  row: "card-part card-wash group flex min-h-11 items-center gap-2 border-t border-fg/10 px-6 py-3 text-sm text-ink-70 transition-colors hover:bg-fg/[0.03] hover:text-fg focus-visible:-outline-offset-2 @max-[16rem]:block @max-[16rem]:px-4 @max-[16rem]:text-right [--card-center:calc(50%_-_16.5rem)] @min-[36rem]:px-(--card-center)",
+  card: "group glass-card flex w-full items-center gap-2 px-6 py-4 text-sm text-ink-70 transition-colors hover:text-fg off-small:w-auto",
 };
+
+// A summary's tone as a tile's state: an incident in force is a warning, as its
+// dot is.
+const TONE_STATE: Record<StatusTone, State | null> = {
+  checking: null,
+  up: "up",
+  warning: "warning",
+  incident: "warning",
+  maintenance: "maintenance",
+  down: "down",
+};
+
+// Not in a header card narrower than 20rem either (a third of a small kiosk's
+// width), where it squeezed what's down into six short lines (#1267).
+const TO_STATUS = (
+  <span className="ml-auto hidden @max-[20rem]:hidden! ps-3 text-xs whitespace-nowrap text-ink-40 transition-colors group-hover:text-ink-75 group-focus-visible:text-ink-75 off-small:inline">
+    Uptime & outages
+  </span>
+);
 
 export function StatusSummary({
   apps,
   variant = "row",
+  some = false,
 }: {
   apps: { id: string; name: string }[];
   variant?: "row" | "card";
+  // `apps` are some of those the viewer could see (#1227).
+  some?: boolean;
 }) {
   const statuses = useContext(StatusContext);
+  const health = useStatusHealth();
+  const style = useContext(StyleContext);
   const incidents = useActiveIncidents();
-  const { timezone, zoneTag } = useViewerZone();
+  const { timezone, zoneTag, timeFormat } = useViewerZone();
   const now = useNow(60_000);
   // Until the first poll, its room, with nothing said in it: the card is its
   // full height from the first paint, so the board's layout doesn't move
   // when the words come (#957).
-  if (!statuses || statuses.size === 0)
+  // Unless nothing answers: both then say so, where the header card had an
+  // empty strip (#1332).
+  const unanswered = health.failing && health.at === null;
+  if (!statuses || (statuses.size === 0 && !unanswered && (variant === "row" || health.at === null)))
     return apps.length > 0 ? (
       <div aria-hidden className={SUMMARY_VARIANTS[variant]}>
         <span className="invisible">{"\u00a0"}</span>
       </div>
     ) : null;
   const monitored = apps.filter((a) => statuses.has(a.id));
-  if (monitored.length === 0) return null;
+  // Answered, with nothing of the apps it's about: a card says why it has
+  // nothing to say (#1227), under a heading of its own or not.
+  if (monitored.length === 0) {
+    // An incident the admin posted is still said while nothing answers, as on
+    // the Status page.
+    const said = unanswered && incidents.length > 0 ? emptySummary(incidents) : { tone: "checking" as const, text: unanswered ? CANT_CHECK_WORDS : waitingWords(apps.length) };
+    return (variant === "card" || unanswered) && apps.length > 0 ? (
+      <SiteLink href="/status" className={SUMMARY_VARIANTS[variant]}>
+        <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE_DOT[said.tone]} ${variant === "row" ? "@max-[16rem]:mr-2 @max-[16rem]:inline-block" : ""}`} />
+        <span className="min-w-0 font-medium">{said.text}</span>
+        {TO_STATUS}
+      </SiteLink>
+    ) : null;
+  }
   const downApps = monitored.filter((a) => isOutage(statuses.get(a.id)!));
   // Since when, in the Status page's words (#819): "Old NAS is down" said
   // nothing of it here, though the same poll brings it.
@@ -208,15 +286,22 @@ export function StatusSummary({
     downSince(downApps.map((a) => ({ name: a.name, downSince: statuses.get(a.id)!.downSince }))),
     now,
     timezone,
-    zoneTag
+    zoneTag,
+    timeFormat
   );
   // What it says, as the wall's ring and the Status page say it
   // (statusSummary): a warning as one, and everything down as that.
   const summary = statusSummary(
     monitored.map((a) => ({ name: a.name, status: statuses.get(a.id)! })),
-    incidents
+    incidents,
+    Infinity,
+    some
   );
   const message = wordsText(summary.forms[0]);
+  // On a card of its own it's marked as a tile is (#833), but for the styles
+  // that need an icon or say what the line does: those leave it its dot, as
+  // the header card's line, one part of another card, always has it.
+  const marked = variant === "card" ? stateCard(style, TONE_STATE[summary.tone]) : "";
   return (
     <SiteLink
       href="/status"
@@ -224,11 +309,11 @@ export function StatusSummary({
       // No aria-label: the visible text ("All systems operational · Uptime &
       // outages") is the accessible name, so speech users can say what they
       // see (WCAG 2.5.3).
-      className={SUMMARY_VARIANTS[variant]}
+      className={`${SUMMARY_VARIANTS[variant]} ${marked}`}
     >
       {/* In the header card's stacked row, a dot inline with the words. */}
       <span
-        className={`relative flex h-2.5 w-2.5 ${variant === "row" ? "@max-[16rem]:mr-2 @max-[16rem]:inline-flex @max-[16rem]:align-[0.05em]" : ""}`}
+        className={`${marked ? "hidden" : ""} relative flex h-2.5 w-2.5 ${variant === "row" ? "@max-[16rem]:mr-2 @max-[16rem]:inline-flex @max-[16rem]:align-[0.05em]" : ""}`}
         aria-hidden
       >
         {/* Only all's well pulses: an incident in force is no "all
@@ -250,9 +335,7 @@ export function StatusSummary({
           the whole row already serves as the tap target. */}
       {/* On one line, not a word a line beside long words (#819's second
           try-out: "Uptime / & / outages" on a narrow header card). */}
-      <span className="ml-auto hidden text-xs whitespace-nowrap text-ink-40 transition-colors group-hover:text-ink-75 group-focus-visible:text-ink-75 sm:inline">
-        Uptime & outages
-      </span>
+      {TO_STATUS}
     </SiteLink>
   );
 }

@@ -203,7 +203,7 @@ describe("the Overview (#591)", () => {
     );
     expect(o.attention.map((a) => [a.level, a.title, a.detail])).toEqual([
       // One that can't be read is listed once, by its error.
-      ["bad", "Seerr isn't working", "HTTP 500"],
+      ["bad", "Seerr isn't working", "HTTP 500 — an error of its own, which its logs may explain"],
       ["bad", "TrueNAS needs attention", "Pool 'tank' state is DEGRADED. Pool tank is 93% full."],
       ["warn", "qBittorrent is worth a look", "A torrent errored: Big.iso."],
     ]);
@@ -555,6 +555,15 @@ describe("the Overview names an alert channel that isn't getting through (#753)"
     const test = buildOverview(facts({ channels: [phone([{ ...line("failed", "HTTP 404"), at: NOW - 20_000, what: "Test alert" }])] }));
     expect(test.attention[0].detail).toBe("The last one failed just now: HTTP 404. Fix the channel, then send it a test.");
     expect(tooMany.attention[0]).toMatchObject({ level: "bad", title: "Alerts to Phone aren't getting through" });
+    // One that's kept (#875).
+    const kept = (at: number) => buildOverview(facts({ channels: [phone([{ ...line("failed", "HTTP 404"), at, ref: "1-1", kept: true }])] })).attention[0].detail;
+    expect(kept(NOW - 5 * 60_000)).toBe(
+      "The last one failed 5 min ago: HTTP 404. Fix the channel, then send it a test: what it missed goes out once that gets through."
+    );
+    const hour = buildOverview(facts({ channels: [phone([{ ...line("failed", "after an hour: HTTP 503"), ref: "1-1", kept: true }])] }));
+    expect(hour.attention[0].detail).toBe(
+      "The last one was given up on 5 min ago, after an hour of tries: HTTP 503. Fix the channel, then send it a test: what it missed goes out once that gets through."
+    );
   });
 
   it("says one is being tried again, as worth a look, even with a later one waiting behind it", () => {

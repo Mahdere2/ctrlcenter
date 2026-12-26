@@ -53,3 +53,15 @@ describe("feed entry count", () => {
     expect(count.value).toBe("8");
   });
 });
+
+describe("the card on the Reading page (#1147)", () => {
+  it("is shown there with its pictures until the admin keeps them, or it, off", async () => {
+    const user = setup();
+    const select = screen.getByLabelText(/^On the Reading page/) as HTMLSelectElement;
+    expect(select.value).toBe("shown");
+    await user.selectOptions(select, "Its stories, without pictures");
+    expect(select.value).toBe("noPictures");
+    await user.selectOptions(select, "Not shown");
+    expect(select.value).toBe("hidden");
+  });
+});

@@ -5,6 +5,7 @@ import {
   channelLine,
   channelProblem,
   channelSummaries,
+  deliveryDetail,
   deliveryTime,
   eventsLine,
   lastDelivery,
@@ -113,14 +114,27 @@ describe("a channel's last delivery", () => {
     expect(lastDelivery(one("sent"), "Europe/Berlin", "Berlin")).toEqual({ text: "Last sent Dec 2, 5:07 PM Berlin", warn: false });
   });
 
+  it("tells when a held one's summary goes out as the line's own time is told (#1225)", () => {
+    const held = { detail: "quiet hours, in the next summary", until: Date.parse("2026-12-03T06:00:00Z") };
+    expect(deliveryDetail(held, "Europe/Berlin")).toBe("quiet hours, in the summary at 7:00 AM");
+    expect(deliveryDetail(held, "UTC", "24h")).toBe("quiet hours, in the summary at 06:00");
+    // One recorded before, and any other.
+    expect(deliveryDetail({ detail: "quiet hours, in the summary at 7:00 AM" }, "UTC", "24h")).toBe("quiet hours, in the summary at 7:00 AM");
+  });
+
+  it("says one that failed still goes out, when it's kept (#875)", () => {
+    expect(deliveryDetail({ detail: "HTTP 404", kept: true }, "UTC")).toBe("HTTP 404 · goes out once the channel works");
+    expect(deliveryDetail({ detail: "HTTP 404" }, "UTC")).toBe("HTTP 404");
+  });
+
   it("warns, saying why, when it is being tried again, waiting, failed or dropped", () => {
     expect(lastDelivery(one("retrying", "HTTP 503; trying again for up to an hour"), "UTC")).toEqual({
-      text: "Trying again since Dec 2, 4:07 PM: HTTP 503",
+      text: "Trying again since Dec 2, 4:07 PM · HTTP 503",
       warn: true,
     });
     expect(lastDelivery(one("waiting", "behind earlier ones"), "UTC")?.warn).toBe(true);
-    expect(lastDelivery(one("failed", "HTTP 404"), "UTC")).toEqual({ text: "Last failed Dec 2, 4:07 PM: HTTP 404", warn: true });
-    expect(lastDelivery(one("dropped", "after an hour: HTTP 503"), "UTC")?.text).toBe("Last dropped Dec 2, 4:07 PM: after an hour: HTTP 503");
+    expect(lastDelivery(one("failed", "HTTP 404"), "UTC")).toEqual({ text: "Last failed Dec 2, 4:07 PM · HTTP 404", warn: true });
+    expect(lastDelivery(one("dropped", "after an hour: HTTP 503"), "UTC")?.text).toBe("Last dropped Dec 2, 4:07 PM · after an hour: HTTP 503");
     expect(lastDelivery(one("held", "quiet hours"), "UTC")).toEqual({ text: "Last held for quiet hours Dec 2, 4:07 PM", warn: false });
   });
 });

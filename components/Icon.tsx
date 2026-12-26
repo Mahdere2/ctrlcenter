@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import {
+  isFaintIcon,
   loadIconMetadata,
   resolveIconUrl,
   resolveThemedIconUrl,
   type IconMetadata,
 } from "@/lib/icons";
+import { stretch, toneRange } from "@/lib/icon-range";
 import { useLookPrefs } from "./PrefsProvider";
 
 type IconProps = {
@@ -14,6 +16,9 @@ type IconProps = {
   name: string;
   size?: number;
   className?: string;
+  /** A preview's own filter, in place of the one the page's theme draws its
+      icons with (#832). */
+  filter?: string;
   /** Told when the icon couldn't be loaded and its letter shows instead. */
   onMissing?: () => void;
 };
@@ -22,8 +27,36 @@ type IconProps = {
 // it across every Icon so they don't each refetch.
 let sharedMetadata: IconMetadata | null = null;
 
-export default function Icon({ icon, name, size = 28, className = "", onMissing }: IconProps) {
-  const { surfaceIsLight } = useLookPrefs();
+// The filter that stretches each icon to its own range of light (#1381), by its
+// address: read once from the picture as it's drawn, and only where icons are
+// in two tones. One from another site can't be read, and goes without.
+const stretched = new Map<string, string | undefined>();
+const waiting = new Set<() => void>();
+const onRead = (told: () => void) => {
+  waiting.add(told);
+  return () => {
+    waiting.delete(told);
+  };
+};
+function read(img: HTMLImageElement, url: string) {
+  if (stretched.has(url)) return;
+  let by: string | undefined;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const at = canvas.getContext("2d", { willReadFrequently: true });
+    at?.drawImage(img, 0, 0, 32, 32);
+    const range = at && toneRange(at.getImageData(0, 0, 32, 32).data);
+    by = range ? stretch(range) : undefined;
+  } catch {
+    // Another site's, which a canvas may not be read back with.
+  }
+  stretched.set(url, by);
+  if (by) for (const told of waiting) told();
+}
+
+export default function Icon({ icon, name, size = 28, className = "", filter, onMissing }: IconProps) {
+  const { surfaceIsLight, iconsToned } = useLookPrefs();
   const [metadata, setMetadata] = useState<IconMetadata | null>(sharedMetadata);
   // Track the URLs that failed rather than a boolean, so when the icon changes
   // (e.g. editing the slug in the admin icon field) the new src is retried
@@ -62,6 +95,24 @@ export default function Icon({ icon, name, size = 28, className = "", onMissing 
   // called — it rejects for an image that failed (or goes on to fail) and
   // resolves for one that rendered — so run it once per URL after mount.
   const failNow = useEffectEvent(fail);
+  const toned = filter === undefined ? iconsToned : filter.startsWith("url(");
+  const by = useSyncExternalStore(
+    onRead,
+    () => (toned && url ? stretched.get(url) : undefined),
+    () => undefined
+  );
+  useEffect(() => {
+    const el = imgRef.current;
+    if (!el || !url || !toned) return;
+    let active = true;
+    el.decode().then(
+      () => active && read(el, url),
+      () => {}
+    );
+    return () => {
+      active = false;
+    };
+  }, [url, toned]);
   useEffect(() => {
     const el = imgRef.current;
     if (!el || !url) return;
@@ -78,8 +129,8 @@ export default function Icon({ icon, name, size = 28, className = "", onMissing 
   if (!url) {
     return (
       <div
-        className={`flex items-center justify-center rounded-lg bg-fg/10 text-ink-70 ${className}`}
-        style={{ width: size, height: size, fontSize: size * 0.5 }}
+        className={`app-letter flex items-center justify-center rounded-lg bg-fg/10 text-ink-70 ${className}`}
+        style={{ "--letter": `${size}px`, filter } as React.CSSProperties}
         aria-hidden
       >
         {name.charAt(0).toUpperCase() || "?"}
@@ -95,7 +146,9 @@ export default function Icon({ icon, name, size = 28, className = "", onMissing 
       alt=""
       width={size}
       height={size}
-      className={`object-contain ${className}`}
+      data-faint={(metadata && isFaintIcon(url, metadata, surfaceIsLight)) || undefined}
+      className={`app-icon object-contain ${className}`}
+      style={filter || by ? ({ filter: filter && [by, filter].filter(Boolean).join(" "), "--icon-range": by } as React.CSSProperties) : undefined}
       onError={() => fail(url)}
     />
   );

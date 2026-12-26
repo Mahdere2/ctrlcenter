@@ -25,12 +25,14 @@ in order.
 
 ## 2. Component: `components/scenes/<Name>.tsx`
 
-The signature is `({ light, motion, accentFrom, accentTo }: SceneProps)`
+The signature is `({ light, motion, accentFrom, accentTo, looks }: SceneProps)`
 from `./index`: `light` is the resolved surface lightness, `motion` the
 level the scene should run at (`"normal"` as designed, `"calm"` at half
 speed, `"off"` a still frame), and `accentFrom`/`accentTo` the accent pair
 on screen — a canvas scene takes them as effect dependencies only, so an
-accent change re-seeds its field in the new colour (#395).
+accent change re-seeds its field in the new colour (#395). `looks` is what
+each mode looks like (page and ink colours, the accent pair, whether there's
+a wallpaper), for a scene drawn from the page's own colours.
 
 - Root: `<div aria-hidden className="scene-root pointer-events-none fixed inset-0 -z-10 overflow-hidden">`.
   `.scene-root` applies `--scene-opacity` (the Intensity slider). A glow
@@ -46,6 +48,11 @@ accent change re-seeds its field in the new colour (#395).
   so a theme change recolours on the next layout. Light surfaces get a 40%
   page-colour wash over the scene (`SceneLayer.tsx`), so raise alphas a touch
   for `light`.
+- **The first paint** is the server's, which doesn't know a "follow the
+  device" visitor's mode and draws light. A CSS scene on `var(--scene-from)`
+  is right in both. One that computes its marks from the page's colours, as
+  the paper ones do, draws both modes and lets the stylesheet show one:
+  `eitherMode(dark, light)` in `./texture` (#836).
 - **Motion contract.** Every scene must honour all three levels and the OS
   preference:
   - *CSS scenes* animate with a class and a keyframe in `app/globals.css`
@@ -67,6 +74,11 @@ accent change re-seeds its field in the new colour (#395).
   - Photosensitivity (WCAG 2.3.1): no field-wide luminance change faster
     than about 1 Hz; per-particle flicker stays under 2 Hz.
 - A still scene (`still: true`) draws nothing that moves and ignores `motion`.
+  One made of paper or texture (Vellum, Wash, Graph paper, Noise) shares
+  `./texture`: a repeating tile whose marks stay under `PEAK`, the most a
+  mark may take from the contrast of the text over it, which
+  `still.test.tsx` measures. Its root is `scene-still`, so the Scene glow
+  slider leaves it alone, and it lets a wallpaper show.
 
 ## 3. Registry and swatch
 
@@ -79,27 +91,36 @@ accent change re-seeds its field in the new colour (#395).
   and every theme tile and pack preview that uses the scene.
 - `components/theme-builder/sceneFamilies.ts`: file the scene under a family
   in `SCENE_FAMILY` (typed `Record<SceneId, …>`) — light & glow, sky & space,
-  water & weather, land & nature, or lines & geometry — which is the row the
-  Scene tab shows it in (#358). Keep a family at six scenes or fewer so its
-  row stays one line on a wide screen.
+  water & weather, land & nature, lines & geometry, or paper & texture —
+  which is the row the Scene tab shows it in (#358). Keep a family at six
+  scenes or fewer so its row stays one line on a wide screen.
 
-## 4. CSS: `app/globals.css` (CSS-animated scenes only)
+## 4. CSS: `app/globals.css`
 
-- Add the `@keyframes` and an `.animate-<scene>` class next to the other
+- For a CSS-animated scene, add the `@keyframes` and an `.animate-<scene>` class next to the other
   scene animations, with the `--motion-scale` duration above.
 - Add the class to **both** stilling lists at the end of that block: the
   `@media (prefers-reduced-motion: reduce)` list and the
   `[data-motion="off"]` list. A class missing from either keeps moving for
   visitors who asked it not to.
-- If the scene needs a page-level rule, the resolver sets `scene-<id>` on
-  `<html>` (`components/prefs/themeApply.ts`, `lib/theme-paint.ts`); no scene
-  has one today, so add the first `.scene-<id>` rule next to `.scene-root`.
+- The resolver sets `scene-<id>` on `<html>` (`components/prefs/themeApply.ts`,
+  `lib/theme-paint.ts`) for a page-level rule, and every scene has one (#1273):
+  how bright it is behind a card, which quiet text is lifted by.
+  `lib/designs.test.ts` fails without it. With a build, start an instance
+  (`.claude/skills/persona-audit/start.mjs`), run
+  `node scripts/scene-light.mjs <id> --instance <its instance.json>`, and put
+  what it prints in a `.scene-<id>` rule beside the others. A scene that
+  doesn't multiply in `--glow-opacity` goes in the list under them too
+  (`--scene-dims: 1`). Measure it again whenever the scene is redrawn.
+  One past about 0.65 on a dark page also joins Horizon and Nebula in the two
+  `[data-wallpaper]` rules, which edge the words set straight on the page
+  (#1323).
 
 ## 5. Counts and lists
 
 - `lib/theme.test.ts` "catalog sizes": `SCENES` length (ids including
   `none`) and the test title.
-- `app/help/page.tsx` "Themes & looks": the scene examples; the count is
+- `app/help/topics/using.tsx`, "Scene": the scene examples; the count is
   derived from `SCENES.length - 1`, so leave the number alone.
 - `docs/ROADMAP_3.0.md` quotes catalog sizes only inside dated audit text;
   leave those numbers as they were on the audit date.

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import fs from "node:fs/promises";
 import * as YAML from "js-yaml";
 import { useScratchConfig, request, params } from "@/lib/testing/routes";
-import { lastPushAt, resetPushState } from "@/lib/push";
+import { lastPushAt, pushFailed, resetPushState } from "@/lib/push";
 
 // Push checks (#294): a public route gated only by the app's token.
 let GET: typeof import("./route").GET;
@@ -32,9 +32,9 @@ beforeAll(async () => {
 beforeEach(() => resetPushState(0));
 
 let ip = 0;
-const ping = (handler: typeof GET, token: string) =>
+const ping = (handler: typeof GET, token: string, query = "") =>
   handler(
-    request(`/api/push/${token}`, {
+    request(`/api/push/${token}${query}`, {
       method: handler === GET ? "GET" : "POST",
       headers: { "sec-fetch-site": "cross-site", "x-forwarded-for": `198.51.100.${++ip}` },
     }),
@@ -48,6 +48,17 @@ describe("/api/push/[token]", () => {
     resetPushState(0);
     expect((await ping(POST, TOKEN)).status).toBe(200);
     expect(lastPushAt("backup")).toBeGreaterThan(0);
+  });
+
+  // #775's try-out: Uptime Kuma's jobs say it so, and it read as up.
+  it("takes a job's word that it failed, until its next call", async () => {
+    expect((await ping(GET, TOKEN, "?status=down&msg=Disk%20full&ping=")).status).toBe(200);
+    expect(pushFailed("backup")).toBe(true);
+    await ping(GET, TOKEN, "?status=up&msg=OK&ping=");
+    expect(pushFailed("backup")).toBe(false);
+    await ping(POST, TOKEN, "?status=down");
+    await ping(POST, TOKEN);
+    expect(pushFailed("backup")).toBe(false);
   });
 
   it("gives one 404 for an unknown token, or one on a non-push app", async () => {

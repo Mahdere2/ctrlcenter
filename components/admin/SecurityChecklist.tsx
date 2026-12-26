@@ -48,8 +48,12 @@ const ROW_LINK: Record<string, { href: string; external?: boolean }> = {
   credentials: { href: `/admin/security#${settingsCardId("Stored credentials")}` },
   sessions: { href: `/admin/security#${settingsCardId("Sessions")}` },
   idle: { href: `/admin/security#${settingsCardId("Sessions")}` },
+  // Who sees what, explained; its places lead to each list (#1101).
+  everyone: { href: helpHref("apps", "apps-bookmarks-and-icons") },
 };
 const LINK = "font-medium text-ink-90 underline decoration-fg/30 underline-offset-2 hover:decoration-fg/70";
+
+const PLACE_LINK = `${LINK} min-w-0 [overflow-wrap:anywhere] max-md:inline-flex max-md:min-h-11 max-md:items-center`;
 
 // What config.yaml.bak was kept before, where that was noted (#960).
 const KEPT_BEFORE: Record<NonNullable<ChecklistRow["fileFrom"]> | "either", string> = {
@@ -163,9 +167,7 @@ export default function SecurityChecklist({ version, onChange }: { version: numb
       </p>
       <ul className="flex flex-col gap-2">
         {rows.map((r) => {
-          const link = r.href
-            ? { href: r.href, external: false }
-            : (ROW_LINK[r.id] ?? (r.file ? copyLink(r.file) : r.files?.length ? copiesLink(r.files) : undefined));
+          const link = ROW_LINK[r.id] ?? (r.file ? copyLink(r.file) : r.files?.length ? copiesLink(r.files) : undefined);
           return (
           // Its id is where the Overview's item for it lands (#960).
           <li key={r.id} id={checklistRowId(r.id)} className="flex items-start gap-3 text-sm">
@@ -203,6 +205,30 @@ export default function SecurityChecklist({ version, onChange }: { version: numb
                 >
                   Delete
                 </Button>
+              )}
+              {r.places && (
+                <ul className="mt-2 flex flex-col gap-2">
+                  {r.places.map((p) => (
+                    <li key={p.title} className="border-l-2 border-fg/10 pl-3 text-xs">
+                      {/* A finger's height each on a phone. */}
+                      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 max-md:-my-2 max-md:items-center max-md:gap-y-0">
+                        {p.href ? (
+                          <Link href={p.href} className={PLACE_LINK}>
+                            {p.title}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-ink-90">{p.title}</span>
+                        )}
+                        {p.links?.map((l) => (
+                          <Link key={l.href} href={l.href} className={PLACE_LINK}>
+                            {l.title}
+                          </Link>
+                        ))}
+                      </div>
+                      <p className="text-ink-50 [overflow-wrap:anywhere]">{p.detail}</p>
+                    </li>
+                  ))}
+                </ul>
               )}
               {/* Several copies: a line each, its Delete beside it (#960),
                   where each took a paragraph of its own. */}

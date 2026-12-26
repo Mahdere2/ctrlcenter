@@ -18,6 +18,8 @@ type ConfirmOptions = {
   message?: string;
   confirmLabel?: string;
   danger?: boolean;
+  // A choice that goes with it, off until it's ticked; `set` hears of it.
+  also?: { label: string; set: (on: boolean) => void };
 };
 
 type Pending = ConfirmOptions & { resolve: (ok: boolean) => void };
@@ -42,7 +44,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   const confirm = useCallback(
     (opts: ConfirmOptions) =>
-      new Promise<boolean>((resolve) => setPending({ ...opts, resolve })),
+      new Promise<boolean>((resolve) =>
+        // One question at a time: another's asked over this one is a no to
+        // it, where whoever asked it waited for good.
+        setPending((p) => {
+          p?.resolve(false);
+          return { ...opts, resolve };
+        })
+      ),
     []
   );
 
@@ -114,13 +123,19 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               className="glass-card space-y-4 p-5 [--surface-lift:0px]"
               onMouseDown={(e) => e.stopPropagation()}
             >
-              <h2 id={titleId} className="font-semibold">
+              <h2 id={titleId} className="font-semibold [overflow-wrap:anywhere]">
                 {pending.title}
               </h2>
               {pending.message && (
-                <p id={messageId} className="text-sm text-ink-75">
+                <p id={messageId} className="text-sm [overflow-wrap:anywhere] text-ink-75">
                   {pending.message}
                 </p>
+              )}
+              {pending.also && (
+                <label className="flex min-h-11 items-center gap-3 text-sm text-ink-75">
+                  <input type="checkbox" defaultChecked={false} onChange={(e) => pending.also?.set(e.target.checked)} className="size-4 shrink-0 accent-violet-500" />
+                  {pending.also.label}
+                </label>
               )}
               <div className="flex justify-end gap-2">
                 <Button

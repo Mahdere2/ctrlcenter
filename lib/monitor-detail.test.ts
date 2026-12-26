@@ -15,7 +15,12 @@ const list = (gluetun: Partial<Integration> = {}): Integration[] => [
 
 beforeEach(() => {
   swrCache("monitor", 0).deleteWhere(() => true);
-  const g = globalThis as { __ctrlcenterQbitSessions?: Map<string, unknown>; __ctrlcenterQbitSync?: Map<string, unknown> };
+  const g = globalThis as {
+    __ctrlcenterQbitSessions?: Map<string, unknown>;
+    __ctrlcenterQbitSync?: Map<string, unknown>;
+    __ctrlcenterLastDetails?: Map<string, unknown>;
+  };
+  g.__ctrlcenterLastDetails?.clear();
   g.__ctrlcenterQbitSessions?.clear();
   g.__ctrlcenterQbitSync?.clear();
   vi.stubGlobal(
@@ -74,6 +79,39 @@ describe("a Gluetun's detail (#205)", () => {
   });
 });
 
+// #1138: a page reloaded during an outage said only "Can't reach …", while
+// its card still had its last reading.
+describe("a detail read during an outage", () => {
+  const vpn = async (over: Partial<Integration> = {}) => (await getServiceDetail("vpn", list(over), false))!;
+  const goDown = () => vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("fetch failed"))));
+
+  it("is the last one that came back, with when that was", async () => {
+    vi.useFakeTimers({ now: 1_000_000, toFake: ["Date"] });
+    try {
+      const before = await vpn();
+      expect(before.readAt).toBeUndefined();
+      goDown();
+      vi.setSystemTime(1_600_000);
+      const during = await vpn();
+      expect(during.error).toBeTruthy();
+      expect(during.data).toEqual(before.data);
+      expect(during.readAt).toBe(1_000_000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("has none from another address, nor from before it was turned off, nor before its first", async () => {
+    await vpn();
+    goDown();
+    expect((await vpn({ url: "http://other.local:8000" })).data).toBeNull();
+    expect((await vpn()).data).not.toBeNull();
+    expect(await getServiceDetail("vpn", list({ enabled: false }), false)).toBeNull();
+    expect((await vpn()).data).toBeNull();
+    expect((await getServiceDetail("sonarr", list(), false))!.data).toBeNull();
+  });
+});
+
 // A lighter integration has no page (#755): no detail read, and its address
 // leads to the service, or to its settings when that isn't one to open.
 describe("a lite integration", () => {
@@ -94,6 +132,28 @@ describe("a lite integration", () => {
     expect(liteIntegrationTarget("dns", [pihole], neighbour)).toBe("http://pi.hole");
     const two = [...byName, { name: "pihole", url: "https://dns2.home.lan" }];
     expect(liteIntegrationTarget("dns", [{ ...pihole, url: "http://pihole:80" }], two)).toBe("http://pihole");
+  });
+  // #1136: a second one's Open went to the app that was the first's.
+  it("leaves an app that's another integration's to it, whatever it's named", () => {
+    const second = integrationSchema.parse({ id: "dns2", type: "pihole", name: "Pi-hole 2", url: "http://10.0.0.6:8080", apiKey: "k" });
+    const unnamed = { ...second, name: "Pi-hole" };
+    const app = [{ name: "Pi-hole", url: "http://pi.hole/admin/" }];
+    expect(liteIntegrationTarget("dns", [pihole, second], app)).toBe("http://pi.hole/admin/");
+    expect(liteIntegrationTarget("dns2", [pihole, second], app)).toBe("http://10.0.0.6:8080");
+    expect(liteIntegrationTarget("dns2", [pihole, unnamed], app)).toBe("http://10.0.0.6:8080");
+    // Its kind's name says nothing where there are two of the kind.
+    const proxied = [{ name: "Pi-hole", url: "https://dns.home.lan/admin" }];
+    expect(liteIntegrationTarget("dns2", [pihole, second], proxied)).toBe("http://10.0.0.6:8080");
+    expect(liteIntegrationTarget("dns2", [pihole, second], [{ name: "Pi-hole 2", url: "https://dns2.home.lan" }])).toBe("https://dns2.home.lan");
+  });
+
+  it("tells services that share a host by their paths", () => {
+    const at = (id: string, type: string, url: string) => integrationSchema.parse({ id, type, url });
+    const subs = [at("bazarr", "bazarr", "http://bazarr:6767"), at("sonarr", "sonarr", "https://home.lan/sonarr"), at("lidarr", "lidarr", "https://home.lan/lidarr/")];
+    const apps = ["Bazarr", "Sonarr", "Lidarr"].map((name) => ({ name, url: `https://home.lan/${name.toLowerCase()}` }));
+    // Another's host, but not its place.
+    expect(liteIntegrationTarget("bazarr", subs, apps)).toBe("https://home.lan/bazarr");
+    expect(liteIntegrationTarget("lidarr", subs, apps)).toBe("https://home.lan/lidarr");
   });
   // #818's try-out: Traefik's dashboard is a 404 without its slash.
   it("keeps the slash a page's address ends in", () => {

@@ -5,14 +5,15 @@ import { configSchema, newInstance, type WidgetInstance } from "@/lib/schema";
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false }),
+  useLookPrefs: () => ({ surfaceIsLight: false, sceneFor: () => "aurora", wallpaperFor: () => null }),
 }));
 // The logo decodes its image after mount, which jsdom can't: a mark that
 // says which icon it is instead.
 vi.mock("@/components/Icon", () => ({ default: ({ icon }: { icon: string }) => <i data-icon={icon} /> }));
+const push = vi.fn();
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  useRouter: () => ({ push, refresh: () => {}, replace: () => {} }),
   usePathname: () => "/admin/boards",
 }));
 
@@ -41,7 +42,7 @@ const config = configSchema.parse({
   ],
 });
 
-function mount(edit?: string, board?: string) {
+function mount(edit?: string, board?: string, boards = config.boards) {
   return render(
     <AdminShell
       initial={{
@@ -49,7 +50,7 @@ function mount(edit?: string, board?: string) {
         bookmarks: [],
         settings: config.settings,
         widgets: config.widgets,
-        boards: config.boards,
+        boards,
         groups: [],
         integrations: [],
         themes: [],
@@ -104,6 +105,34 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Boards & widgets: one board at a time (#588)", () => {
+  it("draws a section on rows of its own, as the board does (#829)", () => {
+    const [home, ...rest] = config.boards;
+    const sections = home.layout.sections.map((row) => (row.widget === "favorites" ? { ...row, span: 8, area: "s" } : { ...row, span: 8 }));
+    mount(undefined, undefined, [{ ...home, layout: { sections, areas: [{ id: "s", title: "Yours" }] } }, ...rest]);
+    expect(blocks().map((id) => document.querySelector<HTMLElement>(`[data-block="${id}"]`)!.style.gridColumn)).toEqual(["span 8 / span 8", "1 / span 8", "1 / span 8", "span 8 / span 8"]);
+    // Under its title, once.
+    const titles = [...document.querySelectorAll("[data-block-area]")];
+    expect(titles.map((t) => t.textContent)).toEqual(["Yours"]);
+    expect(titles[0].nextElementSibling?.getAttribute("data-block")).toBe("favorites");
+  });
+
+  // #1325: "Move to top" went to the top of the section, and nothing said
+  // which start closed.
+  it("says a move is within a section, and that a section starts closed", async () => {
+    const user = userEvent.setup();
+    const [home, ...rest] = config.boards;
+    const sections = home.layout.sections.map((row) => (["favorites", "apps"].includes(row.widget) ? { ...row, area: "s" } : row));
+    mount(undefined, undefined, [{ ...home, layout: { sections, areas: [{ id: "s", title: "Yours", collapsed: true }] } }, ...rest]);
+    expect(document.querySelector("[data-block-area]")!.textContent).toBe("Yours · starts closed");
+    expect(screen.getAllByText(/in Yours, which starts closed/)).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "More for Applications" }));
+    expect(screen.queryByRole("menuitem", { name: "Move to top" })).toBeNull();
+    await user.click(screen.getByRole("menuitem", { name: "Move to section top" }));
+    expect(blocks()).toEqual(["greeting", "apps", "favorites", "notes"]);
+    await user.click(screen.getByRole("button", { name: "More for Applications" }));
+    expect(screen.getByRole("menuitem", { name: "Move to section end" })).toBeTruthy();
+  });
+
   it("lists the board's widgets in page order, then the ones it doesn't show", () => {
     mount();
     expect(screen.getAllByRole("tab").map((t) => [t.textContent, t.getAttribute("aria-selected")])).toEqual([
@@ -160,7 +189,7 @@ describe("Boards & widgets: a widget's editor (#588)", () => {
     const editor = editorOf("Edit Notes");
     expect(screen.getByRole("region", { name: "Widgets" }).contains(editor)).toBe(true);
     expect(rows()).not.toContain("notes");
-    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["SettingsWhat it shows", "PlacementA third width"]);
+    expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["SettingsWhat it shows", "LookAs themed", "PlacementA third width"]);
     expect(window.location.search).toBe("?edit=notes");
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("region", { name: "Edit Notes" })).toBeNull();
@@ -250,13 +279,13 @@ describe("Boards & widgets: a widget's editor (#588)", () => {
     const editor = editorOf("Edit Sonarr");
     expect(editor.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe("sonarr");
     // Its line under the name wraps on a phone, where it stopped mid-list.
-    expect(within(editor).getByText("Integration · a third width").className).toContain("max-sm:line-clamp-2");
+    expect(within(editor).getByText("Integration · a third width").className).toContain("max-sm:line-clamp-3");
   });
 
   it("says where a widget with nothing of its own is set up", () => {
-    mount("weather");
-    const editor = editorOf("Edit Weather");
-    expect(within(editor).getByRole("link", { name: "General" }).getAttribute("href")).toBe("/admin/general");
+    mount("status");
+    const editor = editorOf("Edit Status");
+    expect(within(editor).getByRole("link", { name: "Monitors" }).getAttribute("href")).toBe("/admin/checks");
   });
 });
 
@@ -284,8 +313,44 @@ describe("Boards & widgets: what a board shows (#588)", () => {
     expect(within(editor).getByRole("button", { name: "Half" }).getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector<HTMLElement>('[data-block="apps"]')!.style.gridColumn).toBe("span 12 / span 12");
     await waitFor(() => expect(savedRows("home")?.find((r) => r.widget === "apps")?.span).toBe(12), { timeout: 2000 });
+    // With what it was changed from, for a change made on the board itself
+    // since to stay (#1314).
+    const [home] = (to("/api/boards").at(-1)!.body as { upsert: { layout: { was: unknown } }[] }).upsert;
+    expect(home.layout.was).toEqual([config.boards[0].layout]);
     // The other board's own width for it stays.
     expect(savedRows("media")).toBeUndefined();
+  });
+
+  // #831: its look is the widget's own, on every board; its heading is this
+  // board's to hide.
+  it("sets a widget's look, and hides its heading on this board", async () => {
+    const user = userEvent.setup();
+    mount("apps");
+    const editor = editorOf("Edit Applications");
+    await user.click(within(editor).getByRole("tab", { name: /^Look/ }));
+    await user.click(within(within(editor).getByRole("group", { name: "Accent" })).getByRole("button", { name: "Rose" }));
+    expect(within(editor).getByRole("tab", { name: /^Look/ }).textContent).toContain("Rose");
+    // And a card like it wears it (#1324), for the eye alone.
+    const picture = within(editor).getByTestId("look-preview");
+    expect(picture.getAttribute("aria-hidden")).toBe("true");
+    expect(picture.hasAttribute("inert")).toBe(true);
+    expect(picture.querySelector(".card-look.look-accent-rose .glass-card")).not.toBeNull();
+    expect(picture.querySelector(".card-title")!.textContent).toBe("Applications");
+    await waitFor(() => expect(to("/api/widgets/apps").at(-1)?.body).toMatchObject({ id: "apps", look: { accent: "rose" } }), { timeout: 2000 });
+    expect(to("/api/boards")).toHaveLength(0);
+    await user.click(within(within(editor).getByRole("group", { name: "Heading" })).getByRole("button", { name: "Hidden" }));
+    await waitFor(() => expect(savedRows("home")?.find((r) => r.widget === "apps")).toMatchObject({ hideLabel: true }), { timeout: 2000 });
+    expect(savedRows("media")).toBeUndefined();
+    expect(picture.querySelector(".card-title")).toBeNull();
+  });
+
+  it("offers no hiding of a heading on a board the widget isn't on", async () => {
+    const user = userEvent.setup();
+    mount("calendar");
+    const editor = screen.getByRole("region", { name: /^Edit / });
+    await user.click(within(editor).getByRole("tab", { name: /^Look/ }));
+    const heading = within(editor).getByRole("group", { name: "Heading" });
+    expect(within(heading).getAllByRole("button").map((b) => b.textContent)).toEqual(["As themed", "Small", "Large"]);
   });
 
   it("moves a row from its menu, to the top and to the end", async () => {
@@ -387,6 +452,39 @@ describe("Boards & widgets: the boards (#588)", () => {
     expect(screen.getByRole("textbox", { name: "New board's name" })).toBe(field);
   });
 
+  it("moves between the boards' tabs with the arrow keys, one Tab stop for them all (#1174)", async () => {
+    const user = userEvent.setup();
+    mount();
+    const tab = (name: string) => screen.getByRole("tab", { name });
+    expect(screen.getAllByRole("tab").map((t) => t.tabIndex)).toEqual([0, -1]);
+    tab("Home").focus();
+    await user.keyboard("{ArrowRight}");
+    expect(tab("Media").getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(tab("Media"));
+    await user.keyboard("{ArrowRight}");
+    expect(tab("Home").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("makes a board from a template on the server, and opens it in the layout editor (#827)", async () => {
+    const user = userEvent.setup();
+    respond = (url, method) =>
+      url === "/api/boards" && method === "POST"
+        ? Response.json({ board: { id: "family", name: "Family", visibility: "public", layout: { sections: [{ widget: "clock-1", span: 8, hidden: false }] } }, widgets: [newInstance("clock", "clock-1")] }, { status: 201 })
+        : Response.json({ ok: true });
+    mount();
+    await user.click(screen.getByRole("button", { name: "New board" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Start from" }), "Family");
+    // Named for it, until a name is typed.
+    expect((screen.getByRole("textbox", { name: "New board's name" }) as HTMLInputElement).value).toBe("Family");
+    await user.click(screen.getByRole("button", { name: "Add board" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/b/family?edit=1"));
+    expect(to("/api/boards", "POST").map((s) => s.body)).toEqual([{ name: "Family", template: "family" }]);
+    expect(screen.getByRole("tab", { name: "Family" })).toBeTruthy();
+    // What the server stored isn't sent back to it.
+    await new Promise((r) => setTimeout(r, 800));
+    expect(to("/api/boards")).toEqual([]);
+  });
+
   it("makes a new board, which starts empty, and names it in its settings", async () => {
     const user = userEvent.setup();
     mount();
@@ -397,7 +495,7 @@ describe("Boards & widgets: the boards (#588)", () => {
     // Its tab has the focus, which fell to the page with the form (#940).
     expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Infra" }));
     expect(blocks()).toEqual([]);
-    expect(screen.getByText("Nothing is shown on this board yet.")).toBeTruthy();
+    expect(screen.getByText("Nothing is shown on this board yet. Until something is, only admins see it.")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Board settings" }));
     const settings = screen.getByRole("region", { name: "Infra board settings" });
     expect((within(settings).getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("Infra");

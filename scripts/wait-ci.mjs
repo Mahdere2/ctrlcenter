@@ -125,10 +125,11 @@ async function main(args) {
           console.log(`ok    CI passed on ${short}${attempt}${scan.state === "passed" ? ", and code scanning" : ""}: ${run.html_url}`);
           return 0;
         }
+      } else {
+        console.log(`FAIL  CI ${run.conclusion} on ${short}${attempt}: ${run.html_url}`);
+        failures(run);
+        return 1;
       }
-      console.log(`FAIL  CI ${run.conclusion} on ${short}${attempt}: ${run.html_url}`);
-      failures(run);
-      return 1;
     }
     if (Date.now() >= until) {
       console.log(

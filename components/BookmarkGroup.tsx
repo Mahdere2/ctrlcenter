@@ -1,4 +1,6 @@
 import Icon from "./Icon";
+import IconTile from "./IconTile";
+import { useInSection } from "./SectionTitle";
 import type { BookmarkItem, GroupColor } from "@/lib/schema";
 
 // `topId` marks the search's top match (the link Enter opens), #274.
@@ -16,17 +18,19 @@ export default function BookmarkGroup({
   items: BookmarkItem[];
   topId?: string | null;
 }) {
+  // A level under the card's own heading, which a section (#829) takes down one.
+  const Heading = useInSection() ? "h4" : "h3";
   return (
     <div className="glass-card px-5 py-4">
-      <h3
-        className={`mb-3 flex items-center gap-2 text-xs font-semibold tracking-[0.18em] uppercase ${
+      <Heading
+        className={`mb-3 flex items-center gap-2 text-xs font-semibold tracking-[0.18em] section-label ${
           color ? `group-color-${color}` : ""
         }`}
       >
-        {icon && <Icon icon={icon} name={name} size={16} />}
+        {icon && <Icon icon={icon} name={name} size={16} className="icon-toned" />}
         {/* The accent gradient unless the group has its own color. */}
         <span className={`min-w-0 truncate ${color ? "" : "accent-label"}`}>{name}</span>
-      </h3>
+      </Heading>
       <ul className="space-y-1">
         {items.map((b) => (
           <li key={b.id}>
@@ -36,13 +40,13 @@ export default function BookmarkGroup({
               target="_blank"
               rel="noreferrer"
               // A finger's 44px on a phone (#819: 32px).
-              className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm max-md:min-h-11 text-ink-70 transition-colors hover:bg-fg/5 hover:text-fg ${
+              className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm on-phone:min-h-11 text-ink-70 transition-colors hover:bg-fg/5 hover:text-fg ${
                 b.id === topId
                   ? "bg-fg/5 outline-2 outline-[color:var(--scene-from)]"
                   : ""
               }`}
             >
-              <Icon icon={b.icon} name={b.name} size={18} />
+              <IconTile bare icon={b.icon} name={b.name} className="[--glyph:18px] [--tile:1.625rem]" />
               <span className="truncate">{b.name}</span>
             </a>
           </li>

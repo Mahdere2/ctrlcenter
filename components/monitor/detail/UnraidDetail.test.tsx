@@ -87,7 +87,7 @@ describe("UnraidDetail (#1133)", () => {
   it("shows the array, the parity check under way, and the unread notifications", () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
     mount(data());
-    expect(within(section("Array")).getByText("63% done · 187 MB/s")).toBeTruthy();
+    expect(within(section("Array")).getByText("63% done · about 4h left · 187 MB/s")).toBeTruthy();
     const notices = within(section("Alerts and warnings"));
     expect(notices.getByText("Disk 2 has read errors")).toBeTruthy();
     expect(notices.getByText("WDC_WD80 (sdc)")).toBeTruthy();
@@ -110,6 +110,32 @@ describe("UnraidDetail (#1133)", () => {
     expect(within(disks.getByText("Disk 1").closest("li")!).getByText("51°C")).toBeTruthy();
     expect(within(disks.getByText("Disk 3").closest("li")!).getByText("Spun down")).toBeTruthy();
     expect(disks.getByText("1 parity, 3 data disks, 1 in pools; 1 disk with a problem.")).toBeTruthy();
+  });
+
+  // #1138: a crashed VM was only a red chip at the page's foot.
+  it("raises a crashed VM at the top, and lists it first", () => {
+    const vms = [
+      { id: "v1", name: "Windows 11", state: "RUNNING", running: true },
+      { id: "v2", name: "Ubuntu", state: "CRASHED", running: false },
+    ];
+    mount(data({ vms }));
+    const raised = screen.getByRole("region", { name: /^Crashed VMs/ });
+    expect(within(raised).getByText("Ubuntu crashed")).toBeTruthy();
+    expect(raised.compareDocumentPosition(screen.getByRole("region", { name: /^Alerts and warnings/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const listed = within(screen.getByRole("region", { name: /^VMs/ })).getAllByRole("listitem");
+    expect(listed.map((li) => li.textContent)).toEqual(["UbuntuCrashed", "Windows 11Running"]);
+  });
+
+  it("raises none when none crashed, or the VMs weren't read", () => {
+    mount(data());
+    mount(data({ vms: null }));
+    expect(screen.queryByRole("region", { name: /^Crashed VMs/ })).toBeNull();
+  });
+
+  it("says about how long a running parity check has left", () => {
+    mount(data());
+    // 37% of 8 TB, at 187 MB/s.
+    expect(screen.getAllByText(/about 4h left/)).toHaveLength(2);
   });
 
   it("lists the containers and the VMs", () => {

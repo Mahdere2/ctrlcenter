@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import StatusDetail from "./StatusDetail";
 
 vi.mock("./PrefsProvider", () => ({
   useLocalePrefs: () => ({ timezone: "UTC", zoneTag: "" }),
+  useViewerZone: () => ({ timezone: "UTC", zoneTag: "", timeFormat: "12h" }),
   useLookPrefs: () => ({ surfaceIsLight: false }),
 }));
 vi.mock("./usePolling", () => ({ usePolling: () => vi.fn() }));
@@ -92,6 +94,28 @@ describe("status detail for an app waiting for its first check", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  // It was red: a check that's waiting isn't up, but it isn't down either.
+  it("isn't drawn as down, and says it can't check when nothing answers", async () => {
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    const { default: Detail } = await import("./StatusDetail");
+    const show = (answer: () => Response) => {
+      vi.stubGlobal("fetch", vi.fn(async () => answer()));
+      return render(<Detail app={{ id: "job", name: "Backups", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "push", port: null, expectStatus: "" }} defaultRange="d1" isAdmin />);
+    };
+    try {
+      const { container, unmount } = show(() => Response.json({ checkedAt: Date.now(), results: [{ id: "job", up: false, status: null, ms: 0, pending: true }] }));
+      const words = await screen.findByText("Waiting for its first check");
+      expect(words.className).not.toContain("text-status");
+      expect(container.querySelector(".glass-card")!.className).not.toContain("ring-status");
+      unmount();
+      show(() => new Response("", { status: 500 }));
+      await screen.findByText("Can’t check it right now");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 // #983: each range's uptime showed twice, in its tile and again in the
@@ -130,5 +154,83 @@ describe("status detail's figures", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+// #1197: focus was left on nothing once a note's field closed.
+describe("an outage's note", () => {
+  // On a busy device, frames come before the row is drawn with what was saved.
+  it.each(["", " on a busy device"])("gives focus back to its button, a first one's and a deleted one's too%s", async (busy) => {
+    if (busy) vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => (queueMicrotask(() => f(0)), 0));
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    const w = (v: number) => ({ h1: v, d1: v, d30: v, d90: v });
+    const start = Date.now() - 3_600_000;
+    let note: string | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          note = JSON.parse(String(init.body)).note || undefined;
+          return Response.json({});
+        }
+        return url.startsWith("/api/status/history")
+          ? Response.json({
+              generatedAt: Date.now(),
+              app: { id: "nas", uptime: w(99), latency: { ...w(0), h1: null, d1: null, d30: null, d90: null }, series: { h1: [], d1: [], d30: [], d90: [] }, since: 0, downSince: null, outages: [{ startMs: start, endMs: start + 600_000, downMs: 600_000, recorded: true, note }] },
+            })
+          : Response.json({ checkedAt: Date.now(), results: [{ id: "nas", up: true, status: 200, ms: 9 }] });
+      })
+    );
+    try {
+      const user = userEvent.setup();
+      const { default: Detail } = await import("./StatusDetail");
+      render(<Detail app={{ id: "nas", name: "NAS", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "http", port: null, expectStatus: "" }} defaultRange="d1" isAdmin />);
+      const focused = (name: string | RegExp) => waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name })));
+      await user.click(await screen.findByRole("button", { name: "Add note" }));
+      await user.keyboard("{Escape}");
+      await focused("Add note");
+      await user.click(screen.getByRole("button", { name: "Add note" }));
+      await user.keyboard("New disk{Enter}");
+      await screen.findByText("New disk");
+      await focused(/^Edit incident note/);
+      await user.click(screen.getByRole("button", { name: /^Edit incident note/ }));
+      await user.clear(screen.getByRole("textbox"));
+      await user.keyboard("{Enter}");
+      await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+      await focused("Add note");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+// #833: as the Status page's rows, and never the boards' own style.
+describe("status detail in the Status page's style", () => {
+  const show = async (style?: "dot" | "pill" | "bar") => {
+    vi.doUnmock("./usePolling");
+    vi.resetModules();
+    const { default: Detail } = await import("./StatusDetail");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.startsWith("/api/status/history") ? Response.json({ apps: [] }) : Response.json({ checkedAt: Date.now(), results: [{ id: "nas", up: false, status: null, ms: null }] })
+      )
+    );
+    const { container } = render(
+      <Detail app={{ id: "nas", name: "NAS", icon: "", subtitle: "", url: "http://nas.lan" }} check={{ type: "http", port: null, expectStatus: "" }} defaultRange="d1" isAdmin={false} style={style} />
+    );
+    await screen.findByText(/Not working/);
+    return container;
+  };
+  it("has a word, a bar, or the dot", async () => {
+    expect((await show("pill")).querySelector(".state-word.state-is-down")?.textContent).toBe("Down");
+    cleanup();
+    const bar = await show("bar");
+    expect(bar.querySelector(".state-bar.state-is-down")).not.toBeNull();
+    expect(bar.querySelector(".state-word")).toBeNull();
+    cleanup();
+    expect((await show()).querySelector(".state-is-down")).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

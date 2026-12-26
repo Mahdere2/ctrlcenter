@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getMonitorSnapshot, invalidateService, withAllowances } from "./monitor";
+import { freshFor, getMonitorSnapshot, invalidateService, withAllowances } from "./monitor";
 import { swrCache } from "./swr-cache";
 import { integrationSchema, type Integration } from "./schema";
 import { SERVICE_IDS, type ServiceId } from "./services/ids";
@@ -194,6 +194,18 @@ describe("getMonitorSnapshot", () => {
     // One calendar, history, health and week's history (#702) fetch each —
     // the second was cached.
     expect(fetchMock).toHaveBeenCalledTimes(SONARR_READS);
+  });
+
+  // #1138: read a moment after the minute, one due each minute was still
+  // fresh at the next minute's look, and so was read every other one.
+  it("has a service read each minute, or every five, due by the sampler's next look", () => {
+    // One that times out is no exception: 6 s, and more of one asked twice.
+    for (const readTook of [200, 12_000]) {
+      for (const minutes of [1, 5]) expect(freshFor(minutes * 60_000)).toBeLessThan(minutes * 60_000 - readTook);
+    }
+    // One read more often than that has its own rate.
+    expect(freshFor(30_000)).toBe(30_000);
+    expect(freshFor(3_000)).toBe(3_000);
   });
 
   it("serves an expired entry immediately and refreshes behind the response", async () => {

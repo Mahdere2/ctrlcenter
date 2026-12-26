@@ -9,10 +9,8 @@ import {
   expandRecurring,
   upcomingEvents,
   eventOverAt,
-  eventWhen,
   buildMonthGrid,
   eventDayKey,
-  bucketByDay,
   MAX_INTERVAL,
   type CalendarEvent,
 } from "./calendar";
@@ -149,11 +147,34 @@ describe("an event's notes and its calendar's name (#839)", () => {
 
   it("takes the markup out of notes written as HTML", () => {
     expect(descriptionText("<p>Agenda:</p><ul><li>Budget &amp; rota</li><li>3 &lt; 4</li></ul>See <a href=\"https://example.com\">the doc</a><br>Thanks")).toBe(
-      "Agenda:\nBudget & rota\n3 < 4\nSee the doc\nThanks"
+      "Agenda:\nBudget & rota\n3 < 4\nSee the doc (https://example.com)\nThanks"
     );
     // A sum isn't a tag.
     expect(descriptionText("if a < b and c > d")).toBe("if a < b and c > d");
-    expect(descriptionText("<script>alert(1)</script>")).toBe("alert(1)");
+    expect(descriptionText("<script>alert(1)</script>")).toBe("");
+    expect(descriptionText("Tea<style>p{}</style> and cake")).toBe("Tea and cake");
+  });
+
+  it("keeps a link's address, once, and what only looks like a tag (#1150)", () => {
+    expect(descriptionText('<a class="x" href="https://a.example/?b=1&amp;c=2">Join</a>')).toBe("Join (https://a.example/?b=1&c=2)");
+    expect(descriptionText('<a href="https://a.example/">https://a.example</a>')).toBe("https://a.example");
+    expect(descriptionText('<a href="javascript:alert(1)">Press</a>')).toBe("Press");
+    expect(descriptionText("Join <https://a.example/x> or ask <sam@a.example>")).toBe("Join <https://a.example/x> or ask <sam@a.example>");
+  });
+
+  it("loses no words to a tag that's never closed, or one it doesn't know (#1150)", () => {
+    expect(descriptionText("Put the <script> tag in the header, then call Sam")).toBe("Put the tag in the header, then call Sam");
+    expect(descriptionText("Tea <style/> and cake")).toBe("Tea and cake");
+    expect(descriptionText("<google-sheets-html-origin><b>Plan</b></google-sheets-html-origin>")).toBe("Plan");
+    expect(descriptionText('<a title=" href=https://bad.example" href="https://a.example/x">Go</a>')).toBe("Go (https://a.example/x)");
+    expect(descriptionText('<a href="https://a.example/x">Join: https://a.example/x</a>')).toBe("Join: https://a.example/x");
+  });
+
+  it("reads notes full of links in one pass (#1150)", () => {
+    const began = performance.now();
+    descriptionText('<a href="http://a">b</a>'.repeat(80_000));
+    // Copying what came before at each link took twenty seconds.
+    expect(performance.now() - began).toBeLessThan(3_000);
   });
 
   it("cuts notes that run on", () => {
@@ -208,38 +229,6 @@ describe("upcomingEvents", () => {
     // Started at UTC midnight today; still counts as upcoming at noon.
     const today = [ev("today", "2026-06-30T00:00:00Z", true)];
     expect(upcomingEvents(today, now, 5)).toHaveLength(1);
-  });
-});
-
-describe("eventWhen", () => {
-  const tz = "America/Chicago"; // behind UTC, where the all-day bug showed up
-
-  it("renders an all-day event on its literal date, not shifted by the viewer zone", () => {
-    // All-day July 1 is anchored at UTC midnight; in Chicago that instant is
-    // June 30 evening, so the old code mislabeled it "Jun 30".
-    const event = { summary: "x", start: Date.UTC(2026, 6, 1), allDay: true };
-    const now = Date.parse("2026-06-29T12:00:00Z");
-    const { day, time } = eventWhen(event, tz, now);
-    expect(day).toContain("Jul 1");
-    expect(day).not.toContain("Jun");
-    expect(time).toBe("All day");
-  });
-
-  it("labels an all-day event Today relative to the viewer's day", () => {
-    const event = { summary: "x", start: Date.UTC(2026, 6, 1), allDay: true };
-    // Viewer is on 2026-07-01 in Chicago (10:00 local = 15:00Z).
-    expect(eventWhen(event, tz, Date.parse("2026-07-01T15:00:00Z")).day).toBe("Today");
-  });
-
-  it("formats a timed event's time in the site zone", () => {
-    const event = {
-      summary: "x",
-      start: Date.parse("2026-06-30T17:00:00Z"), // 12:00 CDT
-      allDay: false,
-    };
-    const { day, time } = eventWhen(event, tz, Date.parse("2026-06-30T12:00:00Z"));
-    expect(day).toBe("Today");
-    expect(time).toBe("12:00 PM");
   });
 });
 
@@ -961,7 +950,7 @@ describe("buildMonthGrid", () => {
   });
 });
 
-describe("eventDayKey / bucketByDay", () => {
+describe("eventDayKey", () => {
   it("anchors all-day events in UTC and timed events in the zone", () => {
     const allDay: CalendarEvent = {
       summary: "Trip",
@@ -976,17 +965,6 @@ describe("eventDayKey / bucketByDay", () => {
     };
     expect(eventDayKey(timed, "UTC")).toBe("2026-07-01");
     expect(eventDayKey(timed, "America/Los_Angeles")).toBe("2026-06-30");
-  });
-
-  it("groups by day and sorts each day's events by start", () => {
-    const events: CalendarEvent[] = [
-      { summary: "B", start: Date.UTC(2026, 6, 1, 15, 0), allDay: false },
-      { summary: "A", start: Date.UTC(2026, 6, 1, 9, 0), allDay: false },
-      { summary: "C", start: Date.UTC(2026, 6, 2, 9, 0), allDay: false },
-    ];
-    const map = bucketByDay(events, "UTC");
-    expect(map.get("2026-07-01")?.map((e) => e.summary)).toEqual(["A", "B"]);
-    expect(map.get("2026-07-02")?.map((e) => e.summary)).toEqual(["C"]);
   });
 });
 

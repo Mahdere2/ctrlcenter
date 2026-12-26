@@ -70,6 +70,15 @@ export type MonitorSnapshot = MonitorEntry[];
 // burst of open tabs into one fetch.
 const MONITOR_TTL_MS = 30_000;
 
+// One read each minute, or every five, is due just before the sampler's next
+// look (lib/monitor-sampler.ts), not just after it: a reading comes back a
+// moment after it was asked for, so at the next minute's look it was a hair
+// under a minute old, and the service was read every other minute. An alert
+// that waits for two readings then came after four minutes (#1138). As early
+// as a slow service takes, one that asks for several things or times out.
+const DUE_EARLY_MS = 15_000;
+export const freshFor = (liveMs: number): number => (liveMs >= 60_000 ? liveMs - DUE_EARLY_MS : liveMs);
+
 // Keyed `${integration id}|${fingerprint}` — the fingerprint of the config
 // that produced the entry — so an edit invalidates immediately instead of serving the old
 // target's data for another TTL. The error rides beside the data, so a failed
@@ -165,7 +174,7 @@ function statusFor(integration: Integration, actionsEnabled: boolean): Promise<S
       recordSnapshot(integration.id, integration.type, data);
       return data;
     },
-    SERVICE_META[integration.type].liveMs
+    freshFor(SERVICE_META[integration.type].liveMs)
   );
 }
 

@@ -20,7 +20,7 @@ beforeAll(async () => {
   await useScratchConfig();
   ({ readConfigAs } = await import("./api-auth"));
   const { mutate } = await import("./config/store");
-  const { appItemSchema, boardSchema } = await import("./schema");
+  const { appItemSchema, boardSchema, newInstance } = await import("./schema");
   admin = await adminSession();
   member = await memberSession("jordan", ["family"]);
   await otherAdminSession("kim");
@@ -28,8 +28,12 @@ beforeAll(async () => {
     c.boards = [
       boardSchema.parse({ id: "home", name: "Home", visibility: "public", layout: { sections: [] } }),
       boardSchema.parse({ id: "infra", name: "Infrastructure", visibility: "private", layout: { sections: [] } }),
-      boardSchema.parse({ id: "family", name: "Family", visibility: "private", audience: { groups: ["family"] }, layout: { sections: [] } }),
+      boardSchema.parse({ id: "family", name: "Family", visibility: "private", audience: { groups: ["family"] }, layout: { sections: [{ widget: "chores" }] } }),
+      // Theirs, with nothing on it yet (#1193).
+      boardSchema.parse({ id: "garden", name: "Garden", visibility: "public", layout: { sections: [] } }),
     ];
+    c.widgets = [...c.widgets, newInstance("notes", "chores"), newInstance("notes", "hello")];
+    c.boards[0].layout.sections = boardSchema.parse({ id: "x", layout: { sections: [{ widget: "hello" }] } }).layout.sections;
     c.apps = [
       appItemSchema.parse({ id: "plex", name: "Plex", url: "http://plex.lan", private: false }),
       appItemSchema.parse({ id: "proxmox", name: "Proxmox", url: "http://pve.lan", private: true }),
@@ -50,6 +54,34 @@ describe("View as (#786)", () => {
     expect(visibleBoards(as!.config.boards, as!.viewer).map((b) => b.id)).toEqual(["home", "family"]);
   });
 
+  // #1193: a wall tablet stays on a board while it's rebuilt.
+  it("keeps an empty board for a kiosk alone", async () => {
+    jar.session = "";
+    const { readPublicConfig } = await import("./api-auth");
+    const ids = async (opts: Parameters<typeof readPublicConfig>[1]) => (await readPublicConfig(undefined, opts)).config.boards.map((b) => b.id);
+    expect(await ids({})).not.toContain("garden");
+    expect(await ids({ visitor: true, emptyBoards: true })).toContain("garden");
+  });
+
+  // #1330: a board of nothing but these says they're for someone else.
+  it("names the cards with nothing left for whoever is looking, never to an admin", async () => {
+    const { readPublicConfig } = await import("./api-auth");
+    const { mutate } = await import("./config/store");
+    const { widgetInstanceSchema } = await import("./schema");
+    const only = (id: string, app: string) => widgetInstanceSchema.parse({ id, type: "status", filter: { apps: [app] } });
+    await mutate((c) => {
+      c.widgets = [...c.widgets, only("pve-up", "proxmox"), only("photos-up", "photos"), only("plex-up", "plex")];
+      for (const a of c.apps) a.monitor = true;
+    });
+    jar.session = admin;
+    expect((await readPublicConfig()).emptied).toEqual([]);
+    // A wall screen is read as a visitor, whoever is signed in. Admins' own
+    // is named to nobody: "Sign in to see its cards" would give it away, and
+    // a member would find none.
+    expect((await readPublicConfig(undefined, { visitor: true })).emptied).toEqual(["photos-up"]);
+    expect((await readConfigAs("jordan"))?.emptied).toEqual([]);
+  });
+
   it("is nothing for anyone but an admin", async () => {
     jar.session = member;
     expect(await readConfigAs("jordan")).toBeNull();
@@ -61,5 +93,20 @@ describe("View as (#786)", () => {
     jar.session = admin;
     expect(await readConfigAs("nobody")).toBeNull();
     expect(await readConfigAs("kim")).toBeNull();
+  });
+
+  // #1206: the layout editor's View as a visitor.
+  it("reads the config as someone who isn't signed in, for an admin alone", async () => {
+    const { VISITOR_ID } = await import("./what-they-see");
+    jar.session = admin;
+    const as = await readConfigAs(VISITOR_ID);
+    expect(as).toMatchObject({ isAdmin: false, viewer: null });
+    expect(as?.config.apps.map((a) => a.id)).toEqual(["plex"]);
+    const { visibleBoards } = await import("./nav");
+    expect(visibleBoards(as!.config.boards, as!.viewer).map((b) => b.id)).toEqual(["home"]);
+    jar.session = member;
+    expect(await readConfigAs(VISITOR_ID)).toBeNull();
+    jar.session = "";
+    expect(await readConfigAs(VISITOR_ID)).toBeNull();
   });
 });

@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
+import { useClearOfFocus } from "@/components/useClearOfFocus";
+import AsideStrip from "./AsideStrip";
+import { useEscapeAround } from "@/components/useEscapeAround";
 import { NOT_ADDED, saveLine, type EditorState } from "./editorMachine";
-
-// What answers Escape itself, outside the editor: a field, a menu, a list
-// to pick from, a dialog.
-const OWN_ESCAPE = 'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"], [role="combobox"]';
 
 // The editor a row opens into, in place (#585): a header (what is open and
 // how it stands), its sections down the left with a line each on what they
@@ -22,6 +21,9 @@ export type EditorSection = {
   label: string;
   // One line on what the section holds as it stands.
   summary: string;
+  // The summary on as many lines as it needs, where it lists several
+  // things and its end matters as much as its start (a theme's fonts).
+  summaryWraps?: boolean;
   // A dot beside the label, for a section with a state of its own.
   dot?: string;
   content: ReactNode;
@@ -34,11 +36,36 @@ const LINE_TYPES = new Set(["text", "url", "email", "password", "search", "numbe
 const isLineField = (t: EventTarget | null): boolean =>
   t instanceof HTMLInputElement && LINE_TYPES.has(t.type) && t.getAttribute("role") !== "combobox";
 
+// At the foot of the screen while the form runs on under it, above a phone's
+// bottom bar, as the theme builder's strip of changes is.
+const STUCK = "sticky bottom-0 z-10 max-md:bottom-[calc(3.625rem+max(0.375rem,env(safe-area-inset-bottom)))]";
+
+// Save now, which a save turns off: with the keyboard on it, it says so and
+// stays where it is, as one that's disabled drops the focus to the page.
+function SaveNow({ off, onSave }: { off: boolean; onSave: () => void }) {
+  const [here, setHere] = useState(false);
+  return (
+    <button
+      type="button"
+      data-editor-save
+      onClick={() => !off && onSave()}
+      onFocus={() => setHere(true)}
+      onBlur={() => setHere(false)}
+      disabled={off && !here}
+      aria-disabled={off || undefined}
+      className={`${buttonClasses("ghost", "sm")} aria-disabled:cursor-default aria-disabled:opacity-50`}
+    >
+      Save now
+    </button>
+  );
+}
+
 export default function InPlaceEditor({
   label,
   icon,
   title,
   statusLine,
+  statusWarn = false,
   // What the back button on a phone says: the list's name.
   listName,
   sections,
@@ -51,6 +78,7 @@ export default function InPlaceEditor({
   deleteLabel = "Delete",
   headerExtra,
   aside,
+  asideStrip,
   footerActions,
   onClose,
   onSaveNow,
@@ -63,6 +91,8 @@ export default function InPlaceEditor({
   icon: ReactNode;
   title: string;
   statusLine: ReactNode;
+  // A line of words that says what's wrong, in the warning's color.
+  statusWarn?: boolean;
   listName: string;
   sections: EditorSection[];
   section: string;
@@ -79,6 +109,9 @@ export default function InPlaceEditor({
   // Shown beside the form, whichever section is open (a theme's preview);
   // above it once the editor is narrow.
   aside?: ReactNode;
+  // The aside in a line or two, kept in sight at the top of the screen once
+  // the aside above the form has scrolled away.
+  asideStrip?: ReactNode;
   // More to do to the item, beside Delete in the footer.
   footerActions?: ReactNode;
   onClose: () => void;
@@ -93,6 +126,12 @@ export default function InPlaceEditor({
   const isNew = state.open?.kind === "new";
   const current = sections.find((s) => s.id === section) ?? sections[0];
   const line = saveLine(state);
+  // What stopped a save stays in sight (#1347): said at the foot of a long
+  // form, it was below the screen, and the change looked saved. The same for
+  // the question about leaving. What only waits to be saved doesn't: it's
+  // chosen, not wrong.
+  const wrong = line.tone === "down" || (line.tone === "warn" && line.text !== state.held);
+  const asideRef = useRef<HTMLDivElement>(null);
 
   // The question about leaving takes the footer's place, and with it the
   // Close or Cancel just pressed: the keyboard fell to the page, and the
@@ -103,6 +142,8 @@ export default function InPlaceEditor({
   const asking = state.asking !== null;
   const bar = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLDivElement>(null);
+  useClearOfFocus(bar, asking);
+  useClearOfFocus(footer, wrong && !asking);
   const wasAsking = useRef(asking);
   useLayoutEffect(() => {
     if (wasAsking.current === asking) return;
@@ -117,27 +158,7 @@ export default function InPlaceEditor({
 
   // Escape with the keyboard still outside it, on the Configure or Connect
   // that opened it, closes it too (#1159: only Escape from inside did).
-  // Not from a field, a menu or a dialog, whose Escape is their own, nor
-  // one something has already answered.
-  const leave = useRef({ asking, onClose, onKeepEditing });
-  useLayoutEffect(() => {
-    leave.current = { asking, onClose, onKeepEditing };
-  });
-  useEffect(() => {
-    const onEscape = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const target = e.target instanceof Element ? e.target : null;
-      // From the page's content, or with the keyboard nowhere: the site's
-      // menus and header answer Escape their own way.
-      if (target && target !== document.body && !target.closest("main")) return;
-      if (target && (ref.current?.contains(target) || target.closest(OWN_ESCAPE))) return;
-      e.preventDefault();
-      if (leave.current.asking) leave.current.onKeepEditing();
-      else leave.current.onClose();
-    };
-    document.addEventListener("keydown", onEscape);
-    return () => document.removeEventListener("keydown", onEscape);
-  }, []);
+  useEscapeAround(ref, () => (state.asking ? onKeepEditing() : onClose()));
 
   function onKeyDown(e: KeyboardEvent) {
     // A dialog opened from in here (the icon picker) is rendered elsewhere
@@ -174,7 +195,7 @@ export default function InPlaceEditor({
       data-inplace-editor
       // An item's fields are saved as they're typed, once they're saved; a
       // new item's are a draft till it's added, and an item's changes that
-      // can't be saved yet are one too (reloadWhenFree.ts).
+      // can't be saved yet are one too (whenFree.ts).
       data-text-kept={!isNew && !state.dirty ? "true" : "false"}
       aria-label={label}
       tabIndex={-1}
@@ -184,7 +205,9 @@ export default function InPlaceEditor({
       // as the row that is open.
       className="inplace-editor glass-card @container my-2 scroll-mt-20 border-[color-mix(in_srgb,var(--accent-from)_45%,transparent)] outline-none [--surface-lift:0px]"
     >
-      <div className="flex items-center gap-3 border-b border-fg/10 py-3 pr-3 pl-4 sm:pl-5">
+      {/* On the narrowest phones what's in the header has a line of its own:
+          beside it, a title broke mid-word ("Grandmot/her's"). */}
+      <div className="flex items-center gap-3 border-b border-fg/10 py-3 pr-3 pl-4 sm:pl-5 @max-[20rem]:flex-wrap">
         <button
           type="button"
           onClick={onClose}
@@ -195,21 +218,28 @@ export default function InPlaceEditor({
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10">{icon}</span>
+        {/* On a phone it gives its room to the title, where there's a control
+            in the header too. */}
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-fg/5 ring-1 ring-fg/10 ${headerExtra ? "max-sm:hidden" : ""}`}>{icon}</span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-base leading-tight font-semibold text-ink-90">{title}</h2>
-          <p className="mt-0.5 flex min-w-0 items-center gap-2 truncate text-xs text-ink-50">
-            {/* A line of words takes two lines on a phone rather than
+          {/* On up to three lines on a phone, where it's cut soonest: names
+              that start alike couldn't be told apart (#1347). */}
+          <h2 title={title} className="text-base leading-tight font-semibold text-ink-90 max-sm:line-clamp-3 max-sm:[overflow-wrap:anywhere] sm:truncate">
+            {title}
+          </h2>
+          {/* Room inside for a status dot's halo, which the line's edge cut. */}
+          <p className="-mx-1 -mt-0.5 -mb-1 flex min-w-0 items-center gap-2 truncate p-1 text-xs text-ink-50">
+            {/* A line of words takes up to three lines on a phone rather than
                 stopping mid-list ("Integration · for members · a third
                 width ·", #1173), and ends in an ellipsis where it's cut. */}
             {typeof statusLine === "string" ? (
-              <span className="min-w-0 max-sm:line-clamp-2 max-sm:whitespace-normal sm:truncate">{statusLine}</span>
+              <span className={`min-w-0 max-sm:line-clamp-3 max-sm:whitespace-normal sm:truncate ${statusWarn ? "text-status-warning" : ""}`}>{statusLine}</span>
             ) : (
               statusLine
             )}
           </p>
         </div>
-        {headerExtra}
+        {headerExtra && <div className="shrink-0 @max-[20rem]:basis-full">{headerExtra}</div>}
         <button type="button" onClick={onClose} aria-label="Close" className={`${buttonClasses("plain", "icon")} max-sm:hidden`}>
           <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <path d="M18 6L6 18 M6 6l12 12" />
@@ -217,7 +247,10 @@ export default function InPlaceEditor({
         </button>
       </div>
 
-      <div className="flex flex-col gap-x-7 gap-y-3 px-4 pt-4 pb-5 sm:px-5 @[680px]:flex-row">
+      {/* An aside is above the rest until there's room for three columns: beside
+          them it left the fields some 200px (#1287). */}
+      <div className="relative flex flex-col gap-x-7 gap-y-3 px-4 pt-4 pb-5 sm:px-5 @[680px]:flex-row @[680px]:flex-wrap @[900px]:flex-nowrap">
+        {asideStrip && <AsideStrip of={asideRef}>{asideStrip}</AsideStrip>}
         <div
           role="tablist"
           aria-label={`${title} settings`}
@@ -239,13 +272,13 @@ export default function InPlaceEditor({
                 tabIndex={on ? 0 : -1}
                 onClick={() => onSection(s.id)}
                 onKeyDown={(e) => onTabKey(e, i)}
-                className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors max-sm:px-2 max-md:min-h-11 pointer-coarse:min-h-11 ${
                   on ? "bg-fg/10 font-semibold text-fg" : "font-medium text-ink-70 hover:bg-fg/5 hover:text-fg"
                 }`}
               >
                 <span className="flex min-w-0 flex-col">
                   <span>{s.label}</span>
-                  <span className="hidden truncate text-xs font-normal text-ink-50 @[680px]:block">{s.summary}</span>
+                  <span className={`hidden text-xs font-normal text-ink-50 @[680px]:block ${s.summaryWraps ? "[overflow-wrap:anywhere]" : "truncate"}`}>{s.summary}</span>
                 </span>
                 {s.dot && <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${s.dot}`} />}
               </button>
@@ -264,7 +297,7 @@ export default function InPlaceEditor({
         >
           {current.content}
         </div>
-        {aside && <div className="order-first shrink-0 @[900px]:order-none @[900px]:w-72">{aside}</div>}
+        {aside && <div ref={asideRef} className="order-first shrink-0 @[680px]:basis-full @[900px]:sticky @[900px]:top-4 @[900px]:order-none @[900px]:w-72 @[900px]:basis-auto @[900px]:self-start">{aside}</div>}
       </div>
 
       {state.asking ? (
@@ -272,7 +305,7 @@ export default function InPlaceEditor({
           ref={bar}
           role="group"
           aria-label={isNew ? "Not added yet" : "Changes that can't be saved"}
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[var(--surface-radius)] border-t border-status-warning/40 bg-status-warning/10 px-4 py-3 sm:px-5"
+          className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-b-[inherit] border-t border-status-warning/40 bg-[color-mix(in_srgb,var(--status-warning)_10%,var(--background))] px-4 py-3 sm:px-5 ${STUCK}`}
         >
           {/* A new one has nothing saved to change: it isn't added yet, or
               can't be, and says why (#1116's try-out: "has changes that
@@ -293,13 +326,17 @@ export default function InPlaceEditor({
           </button>
         </div>
       ) : (
-        <div ref={footer} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-3 sm:px-5">
-          {onDelete && (
-            <button type="button" onClick={onDelete} className={`${buttonClasses("danger", "sm")}`}>
-              {deleteLabel}
-            </button>
-          )}
-          {footerActions}
+        <div ref={footer} className={`flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-3 sm:px-5 ${wrong ? `glass-card-solid rounded-b-[inherit] ${STUCK}` : ""}`}>
+          {/* Away on a phone while the rest is stuck there, which leaves the
+              form more of the screen. */}
+          <span className={wrong ? "contents max-md:hidden" : "contents"}>
+            {onDelete && (
+              <button type="button" onClick={onDelete} className={buttonClasses("danger", "sm")}>
+                {deleteLabel}
+              </button>
+            )}
+            {footerActions}
+          </span>
           <span role="status" className={`min-w-0 flex-1 basis-40 text-right text-xs ${TONE[line.tone]}`}>
             {line.text}
           </span>
@@ -325,19 +362,14 @@ export default function InPlaceEditor({
               </button>
             </span>
           ) : (
-            <>
-              <button
-                type="button"
-                onClick={onSaveNow}
-                disabled={!state.dirty || !!state.invalid || state.save === "saving"}
-                className={buttonClasses("ghost", "sm")}
-              >
-                Save now
-              </button>
+            // Together too: at a tablet's width Close went to the left of a
+            // line of its own.
+            <span className="ml-auto flex shrink-0 gap-2">
+              <SaveNow off={!state.dirty || !!state.invalid || state.save === "saving"} onSave={onSaveNow} />
               <button type="button" data-editor-leave onClick={onClose} className={buttonClasses("primary", "sm")}>
                 Close
               </button>
-            </>
+            </span>
           )}
         </div>
       )}

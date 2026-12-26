@@ -3,14 +3,16 @@
 // (lib/visibility). Shown on the account's editor in Accounts & groups, from
 // the admin's copy of the config, so it follows a change of groups or role
 // before it's saved.
-import { boardApps, boardName, type Board } from "./schema";
+import { boardApps, boardName, type Board, type WidgetInstance } from "./schema";
+import { boardsWithCards } from "./nav";
 import { visibleTo, type Viewing } from "./visibility";
 import type { Audience } from "./schema/audience";
 import { UNGROUPED_LABEL } from "./groups";
 
-type Item = { name: string; group: string; private: boolean; audience?: Board["audience"]; onBoards?: boolean };
+type Item = { name: string; group: string; private: boolean; audience?: Board["audience"]; onBoards?: boolean; url?: string };
 type Source = {
-  boards: readonly Pick<Board, "id" | "name" | "visibility" | "audience">[];
+  boards: readonly Pick<Board, "id" | "name" | "visibility" | "audience" | "layout">[];
+  widgets: readonly WidgetInstance[];
   apps: readonly Item[];
   bookmarks: readonly Item[];
   groups: readonly { id: string; name: string }[];
@@ -37,13 +39,15 @@ export function whoFor(audience: Audience | undefined): string {
 export function whatTheySee(source: Source, account: { id: string; role: "admin" | "member"; groups: readonly string[] }): WhatTheySee {
   if (account.role === "admin") return { admin: true };
   const viewer: Viewing = { account: { id: account.id, groups: account.groups }, isAdmin: false };
-  const boards = new Set(visibleTo(source.boards, viewer));
+  const theirs = new Set(visibleTo(source.boards, viewer));
+  // Less the ones with nothing on them yet (#1193).
+  const boards = new Set(boardsWithCards(source.boards, source.widgets, viewer).filter((b) => theirs.has(b)));
   return {
     admin: false,
     boards: source.boards.filter((b) => boards.has(b)).map((b) => ({ id: b.id, name: boardName(b) })),
     boardTotal: source.boards.length,
     // Named, as hidden apps and bookmarks are (#958).
-    hiddenBoards: source.boards.filter((b) => !boards.has(b)).map((b) => ({ name: boardName(b), why: whoFor(b.audience) })),
+    hiddenBoards: source.boards.filter((b) => !boards.has(b)).map((b) => ({ name: boardName(b), why: theirs.has(b) ? "nothing on it yet" : whoFor(b.audience) })),
     // Apps kept off the boards (#758's count leaves them out too) are
     // nowhere for them to see.
     apps: share(boardApps([...source.apps]), source.groups, viewer),
@@ -74,6 +78,19 @@ function share(items: readonly Item[], groups: Source["groups"], viewer: Viewing
 // calendar, weather and status pages (#948) at …/calendar and so on.
 const VIEW_AS = "/admin/view-as/";
 
+// Someone who isn't signed in, in an account's place there (#1206): no
+// account can have the name, a sign-in name starting with a letter or digit.
+export const VISITOR_ID = "~visitor";
+
+// Whose pages View as shows, from the viewer it reads them for: an account,
+// or a visitor, who has none. `label` as it's said in a sentence.
+export type ViewedAs = { id: string; name: string; label: string; enabled: boolean; visitor: boolean };
+export function viewedAs(viewer: { account: { id: string; name: string; enabled: boolean } } | null): ViewedAs {
+  if (!viewer) return { id: VISITOR_ID, name: "", label: "a visitor", enabled: true, visitor: true };
+  const { id, name, enabled } = viewer.account;
+  return { id, name, label: name || id, enabled, visitor: false };
+}
+
 export function viewAsHref(account: string, path = "/"): string {
   const base = `${VIEW_AS}${encodeURIComponent(account)}`;
   return path === "/" ? base : `${base}${path}`;
@@ -89,6 +106,24 @@ export function viewAsPath(pathname: string | null | undefined): { account: stri
   if (!account) return null;
   try {
     return { account: decodeURIComponent(account), path: slash === -1 ? "/" : rest.slice(slash) };
+  } catch {
+    return null;
+  }
+}
+
+// The board whose editor opened View as a visitor in this tab, for Done to
+// go back to (#1206). Without storage, Done goes to the board on show.
+const VIEW_AS_FROM = "ctrlcenter:view-as-from";
+
+export function rememberViewAsFrom(board: string): void {
+  try {
+    window.sessionStorage.setItem(VIEW_AS_FROM, board);
+  } catch {}
+}
+
+export function viewAsFrom(): string | null {
+  try {
+    return window.sessionStorage.getItem(VIEW_AS_FROM);
   } catch {
     return null;
   }

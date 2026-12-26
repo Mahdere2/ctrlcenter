@@ -165,7 +165,7 @@ describe("backup bundling (export → wipe → restore round-trip)", () => {
 
     const sanitized = uploads.sanitizeBundledIcons([entry]);
     expect(sanitized).toHaveLength(1);
-    await uploads.writeBundledIcons(sanitized!);
+    await uploads.writeBundledFiles([], sanitized!);
 
     const restored = await uploads.readIcon(name);
     expect(restored?.type).toBe("image/png");

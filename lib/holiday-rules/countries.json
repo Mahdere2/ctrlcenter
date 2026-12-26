@@ -1,0 +1,2020 @@
+{
+  "countries": [
+    {
+      "code": "us",
+      "name": "United States",
+      "weekStart": 0,
+      "source": {
+        "label": "OPM federal holidays",
+        "url": "https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/"
+      },
+      "holidays": [
+        {
+          "name": "New Year's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              1
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Martin Luther King Jr. Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              1,
+              1,
+              3
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Presidents' Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              2,
+              1,
+              3
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Memorial Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              5,
+              1,
+              -1
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Juneteenth",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              6,
+              19
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Independence Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              7,
+              4
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Labor Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              9,
+              1,
+              1
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Columbus Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              10,
+              1,
+              2
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Veterans Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              11,
+              11
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Thanksgiving",
+          "kind": "public",
+          "when": {
+            "nth": [
+              11,
+              4,
+              4
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Christmas Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              25
+            ]
+          },
+          "observe": "us"
+        },
+        {
+          "name": "Groundhog Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              2
+            ]
+          }
+        },
+        {
+          "name": "Super Bowl Sunday",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              2,
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "name": "Lunar New Year",
+          "kind": "observance",
+          "when": {
+            "lunarNewYear": 8
+          }
+        },
+        {
+          "name": "Mardi Gras",
+          "kind": "observance",
+          "when": {
+            "easter": -47
+          }
+        },
+        {
+          "name": "Ash Wednesday",
+          "kind": "observance",
+          "when": {
+            "easter": -46
+          }
+        },
+        {
+          "name": "Pi Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              3,
+              14
+            ]
+          }
+        },
+        {
+          "name": "Palm Sunday",
+          "kind": "observance",
+          "when": {
+            "easter": -7
+          }
+        },
+        {
+          "name": "April Fools' Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              4,
+              1
+            ]
+          }
+        },
+        {
+          "name": "Tax Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              4,
+              15
+            ],
+            "roll": "nextWeekday"
+          }
+        },
+        {
+          "name": "Earth Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              4,
+              22
+            ]
+          }
+        },
+        {
+          "name": "Armed Forces Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              5,
+              6,
+              3
+            ]
+          }
+        },
+        {
+          "name": "Flag Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              6,
+              14
+            ]
+          }
+        },
+        {
+          "name": "Grandparents Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              9,
+              1,
+              1
+            ],
+            "offset": 6
+          }
+        },
+        {
+          "name": "Patriot Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              9,
+              11
+            ]
+          }
+        },
+        {
+          "name": "Constitution Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              9,
+              17
+            ]
+          }
+        },
+        {
+          "name": "Kwanzaa begins",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              26
+            ]
+          }
+        },
+        {
+          "name": "Valentine's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              14
+            ]
+          }
+        },
+        {
+          "name": "Daylight saving time starts",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              3,
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "name": "St. Patrick's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              3,
+              17
+            ]
+          }
+        },
+        {
+          "name": "Good Friday",
+          "kind": "observance",
+          "when": {
+            "easter": -2
+          }
+        },
+        {
+          "name": "Easter Sunday",
+          "kind": "observance",
+          "when": {
+            "easter": 0
+          }
+        },
+        {
+          "name": "Cinco de Mayo",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              5,
+              5
+            ]
+          }
+        },
+        {
+          "name": "Mother's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              5,
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "name": "Father's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              6,
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "name": "Halloween",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              10,
+              31
+            ]
+          }
+        },
+        {
+          "name": "Daylight saving time ends",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              11,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "name": "Black Friday",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              11,
+              4,
+              4
+            ],
+            "offset": 1
+          }
+        },
+        {
+          "name": "Christmas Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              24
+            ]
+          }
+        },
+        {
+          "name": "New Year's Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              31
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "code": "uk",
+      "name": "United Kingdom",
+      "weekStart": 1,
+      "source": {
+        "label": "GOV.UK bank holidays",
+        "url": "https://www.gov.uk/bank-holidays"
+      },
+      "substituteLabel": "substitute day",
+      "holidays": [
+        {
+          "name": "New Year's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              1
+            ]
+          },
+          "observe": "substitute",
+          "group": "bank"
+        },
+        {
+          "name": "Good Friday",
+          "kind": "public",
+          "when": {
+            "easter": -2
+          },
+          "observe": "substitute",
+          "group": "bank"
+        },
+        {
+          "name": "Easter Monday",
+          "kind": "public",
+          "when": {
+            "easter": 1
+          },
+          "observe": "substitute",
+          "group": "bank"
+        },
+        {
+          "name": "Early May bank holiday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              5,
+              1,
+              1
+            ]
+          },
+          "observe": "substitute",
+          "group": "bank"
+        },
+        {
+          "name": "Spring bank holiday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              5,
+              1,
+              -1
+            ]
+          },
+          "observe": "substitute",
+          "group": "bank"
+        },
+        {
+          "name": "Summer bank holiday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              8,
+              1,
+              -1
+            ]
+          },
+          "observe": "substitute",
+          "group": "bank"
+        },
+        {
+          "name": "Christmas Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              25
+            ]
+          },
+          "observe": "substitute",
+          "group": "bank"
+        },
+        {
+          "name": "Boxing Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              26
+            ]
+          },
+          "observe": "substitute",
+          "group": "bank"
+        },
+        {
+          "name": "2nd January",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              2
+            ]
+          },
+          "note": "Scotland",
+          "observe": "substitute",
+          "group": "jan2"
+        },
+        {
+          "name": "St Patrick's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              3,
+              17
+            ]
+          },
+          "note": "Northern Ireland",
+          "observe": "substitute",
+          "group": "patrick"
+        },
+        {
+          "name": "Battle of the Boyne",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              7,
+              12
+            ]
+          },
+          "note": "Northern Ireland",
+          "observe": "substitute",
+          "group": "boyne"
+        },
+        {
+          "name": "Summer bank holiday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              8,
+              1,
+              1
+            ]
+          },
+          "note": "Scotland"
+        },
+        {
+          "name": "St Andrew's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              11,
+              30
+            ]
+          },
+          "note": "Scotland",
+          "observe": "substitute",
+          "group": "andrew"
+        },
+        {
+          "name": "Valentine's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              14
+            ]
+          }
+        },
+        {
+          "name": "Mother's Day",
+          "kind": "observance",
+          "when": {
+            "easter": -21
+          }
+        },
+        {
+          "name": "Clocks go forward (BST)",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              3,
+              0,
+              -1
+            ]
+          }
+        },
+        {
+          "name": "Easter Sunday",
+          "kind": "observance",
+          "when": {
+            "easter": 0
+          }
+        },
+        {
+          "name": "Father's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              6,
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "name": "Clocks go back",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              10,
+              0,
+              -1
+            ]
+          }
+        },
+        {
+          "name": "Halloween",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              10,
+              31
+            ]
+          }
+        },
+        {
+          "name": "St David's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              3,
+              1
+            ]
+          },
+          "note": "Wales"
+        },
+        {
+          "name": "St George's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              4,
+              23
+            ]
+          },
+          "note": "England"
+        },
+        {
+          "name": "Pancake Day",
+          "kind": "observance",
+          "when": {
+            "easter": -47
+          }
+        },
+        {
+          "name": "Burns Night",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              1,
+              25
+            ]
+          },
+          "note": "Scotland"
+        },
+        {
+          "name": "Lunar New Year",
+          "kind": "observance",
+          "when": {
+            "lunarNewYear": 8
+          }
+        },
+        {
+          "name": "Bonfire Night",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              11,
+              5
+            ]
+          }
+        },
+        {
+          "name": "Remembrance Sunday",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              11,
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "name": "Christmas Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              24
+            ]
+          }
+        },
+        {
+          "name": "New Year's Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              31
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "code": "ca",
+      "name": "Canada",
+      "weekStart": 0,
+      "source": {
+        "label": "Canada.ca public holidays",
+        "url": "https://www.canada.ca/en/revenue-agency/services/tax/public-holidays.html"
+      },
+      "substituteLabel": "observed",
+      "holidays": [
+        {
+          "name": "New Year's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              1
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Good Friday",
+          "kind": "public",
+          "when": {
+            "easter": -2
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Easter Monday",
+          "kind": "public",
+          "when": {
+            "easter": 1
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Victoria Day",
+          "kind": "public",
+          "when": {
+            "before": [
+              5,
+              25,
+              1
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Canada Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              7,
+              1
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Civic Holiday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              8,
+              1,
+              1
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Labour Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              9,
+              1,
+              1
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "National Day for Truth and Reconciliation",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              9,
+              30
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Thanksgiving",
+          "kind": "public",
+          "when": {
+            "nth": [
+              10,
+              1,
+              2
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Remembrance Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              11,
+              11
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Christmas Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              25
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Boxing Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              26
+            ]
+          },
+          "observe": "substitute",
+          "group": "statutory"
+        },
+        {
+          "name": "Family Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              2,
+              1,
+              3
+            ]
+          },
+          "note": "most provinces"
+        },
+        {
+          "name": "Lunar New Year",
+          "kind": "observance",
+          "when": {
+            "lunarNewYear": 8
+          }
+        },
+        {
+          "name": "Valentine's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              14
+            ]
+          }
+        },
+        {
+          "name": "Daylight saving time starts",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              3,
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "name": "St. Patrick's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              3,
+              17
+            ]
+          }
+        },
+        {
+          "name": "Easter Sunday",
+          "kind": "observance",
+          "when": {
+            "easter": 0
+          }
+        },
+        {
+          "name": "Mother's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              5,
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "name": "Father's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              6,
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "name": "National Indigenous Peoples Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              6,
+              21
+            ]
+          }
+        },
+        {
+          "name": "National Flag of Canada Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              15
+            ]
+          }
+        },
+        {
+          "name": "Saint-Jean-Baptiste Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              6,
+              24
+            ]
+          },
+          "note": "Quebec"
+        },
+        {
+          "name": "Nunavut Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              7,
+              9
+            ]
+          },
+          "note": "Nunavut"
+        },
+        {
+          "name": "Halloween",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              10,
+              31
+            ]
+          }
+        },
+        {
+          "name": "Daylight saving time ends",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              11,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "name": "Christmas Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              24
+            ]
+          }
+        },
+        {
+          "name": "New Year's Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              31
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "code": "au",
+      "name": "Australia",
+      "weekStart": 1,
+      "source": {
+        "label": "australia.gov.au public holidays",
+        "url": "https://www.australia.gov.au/public-holidays"
+      },
+      "substituteLabel": "additional day",
+      "holidays": [
+        {
+          "name": "New Year's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              1
+            ]
+          },
+          "observe": "substitute",
+          "group": "national"
+        },
+        {
+          "name": "Australia Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              26
+            ]
+          },
+          "observe": "substitute",
+          "group": "national"
+        },
+        {
+          "name": "Good Friday",
+          "kind": "public",
+          "when": {
+            "easter": -2
+          },
+          "observe": "substitute",
+          "group": "national"
+        },
+        {
+          "name": "Easter Monday",
+          "kind": "public",
+          "when": {
+            "easter": 1
+          },
+          "observe": "substitute",
+          "group": "national"
+        },
+        {
+          "name": "Christmas Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              25
+            ]
+          },
+          "observe": "substitute",
+          "group": "national"
+        },
+        {
+          "name": "Boxing Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              26
+            ]
+          },
+          "observe": "substitute",
+          "group": "national"
+        },
+        {
+          "name": "Anzac Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              4,
+              25
+            ]
+          }
+        },
+        {
+          "name": "Easter Saturday",
+          "kind": "public",
+          "when": {
+            "easter": -1
+          },
+          "note": "most states"
+        },
+        {
+          "name": "King's Birthday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              6,
+              1,
+              2
+            ]
+          },
+          "note": "most states"
+        },
+        {
+          "name": "Lunar New Year",
+          "kind": "observance",
+          "when": {
+            "lunarNewYear": 8
+          }
+        },
+        {
+          "name": "Valentine's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              14
+            ]
+          }
+        },
+        {
+          "name": "Daylight saving ends",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              4,
+              0,
+              1
+            ]
+          },
+          "note": "NSW, VIC, SA, TAS, ACT"
+        },
+        {
+          "name": "Easter Sunday",
+          "kind": "observance",
+          "when": {
+            "easter": 0
+          }
+        },
+        {
+          "name": "Mother's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              5,
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "name": "Father's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              9,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "name": "Daylight saving starts",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              10,
+              0,
+              1
+            ]
+          },
+          "note": "NSW, VIC, SA, TAS, ACT"
+        },
+        {
+          "name": "Melbourne Cup",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              11,
+              2,
+              1
+            ]
+          },
+          "note": "VIC public holiday"
+        },
+        {
+          "name": "National Sorry Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              5,
+              26
+            ]
+          }
+        },
+        {
+          "name": "NAIDOC Week begins",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              7,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "name": "National Apology anniversary",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              13
+            ]
+          }
+        },
+        {
+          "name": "Labour Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              3,
+              1,
+              2
+            ]
+          },
+          "note": "VIC, TAS"
+        },
+        {
+          "name": "Labour Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              10,
+              1,
+              1
+            ]
+          },
+          "note": "NSW, ACT, SA"
+        },
+        {
+          "name": "Halloween",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              10,
+              31
+            ]
+          }
+        },
+        {
+          "name": "Christmas Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              24
+            ]
+          }
+        },
+        {
+          "name": "New Year's Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              31
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "code": "ie",
+      "name": "Ireland",
+      "weekStart": 1,
+      "source": {
+        "label": "Citizens Information public holidays",
+        "url": "https://www.citizensinformation.ie/en/employment/employment-rights-and-conditions/leave-and-holidays/public-holidays/"
+      },
+      "holidays": [
+        {
+          "name": "New Year's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "name": "St Brigid's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              2,
+              1
+            ],
+            "ifWeekday": 5,
+            "else": {
+              "nth": [
+                2,
+                1,
+                1
+              ]
+            }
+          }
+        },
+        {
+          "name": "St Patrick's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              3,
+              17
+            ]
+          }
+        },
+        {
+          "name": "Easter Monday",
+          "kind": "public",
+          "when": {
+            "easter": 1
+          }
+        },
+        {
+          "name": "May bank holiday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              5,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "name": "June bank holiday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              6,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "name": "August bank holiday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              8,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "name": "October bank holiday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              10,
+              1,
+              -1
+            ]
+          }
+        },
+        {
+          "name": "Christmas Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              25
+            ]
+          }
+        },
+        {
+          "name": "St Stephen's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              26
+            ]
+          }
+        },
+        {
+          "name": "Good Friday",
+          "kind": "observance",
+          "when": {
+            "easter": -2
+          }
+        },
+        {
+          "name": "Easter Sunday",
+          "kind": "observance",
+          "when": {
+            "easter": 0
+          }
+        },
+        {
+          "name": "Valentine's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              14
+            ]
+          }
+        },
+        {
+          "name": "Mother's Day",
+          "kind": "observance",
+          "when": {
+            "easter": -21
+          }
+        },
+        {
+          "name": "Clocks go forward",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              3,
+              0,
+              -1
+            ]
+          }
+        },
+        {
+          "name": "Father's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              6,
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "name": "Bloomsday",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              6,
+              16
+            ]
+          }
+        },
+        {
+          "name": "Clocks go back",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              10,
+              0,
+              -1
+            ]
+          }
+        },
+        {
+          "name": "Halloween",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              10,
+              31
+            ]
+          }
+        },
+        {
+          "name": "Christmas Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              24
+            ]
+          }
+        },
+        {
+          "name": "New Year's Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              31
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "code": "nz",
+      "name": "New Zealand",
+      "weekStart": 1,
+      "source": {
+        "label": "Employment New Zealand public holidays",
+        "url": "https://www.employment.govt.nz/leave-and-holidays/public-holidays/public-holidays-and-anniversary-dates"
+      },
+      "substituteLabel": "observed",
+      "holidays": [
+        {
+          "name": "New Year's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              1
+            ]
+          },
+          "observe": "substitute",
+          "group": "newyear"
+        },
+        {
+          "name": "Day after New Year's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              2
+            ]
+          },
+          "observe": "substitute",
+          "group": "newyear"
+        },
+        {
+          "name": "Waitangi Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              2,
+              6
+            ]
+          },
+          "observe": "substitute",
+          "group": "waitangi"
+        },
+        {
+          "name": "Good Friday",
+          "kind": "public",
+          "when": {
+            "easter": -2
+          }
+        },
+        {
+          "name": "Easter Monday",
+          "kind": "public",
+          "when": {
+            "easter": 1
+          }
+        },
+        {
+          "name": "Anzac Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              4,
+              25
+            ]
+          },
+          "observe": "substitute",
+          "group": "anzac"
+        },
+        {
+          "name": "King's Birthday",
+          "kind": "public",
+          "when": {
+            "nth": [
+              6,
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "name": "Matariki",
+          "kind": "public",
+          "when": {
+            "table": {
+              "2025": "2025-06-20",
+              "2026": "2026-07-10",
+              "2027": "2027-06-25",
+              "2028": "2028-07-14",
+              "2029": "2029-07-06",
+              "2030": "2030-06-21"
+            }
+          }
+        },
+        {
+          "name": "Labour Day",
+          "kind": "public",
+          "when": {
+            "nth": [
+              10,
+              1,
+              4
+            ]
+          }
+        },
+        {
+          "name": "Christmas Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              25
+            ]
+          },
+          "observe": "substitute",
+          "group": "xmas"
+        },
+        {
+          "name": "Boxing Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              26
+            ]
+          },
+          "observe": "substitute",
+          "group": "xmas"
+        },
+        {
+          "name": "Lunar New Year",
+          "kind": "observance",
+          "when": {
+            "lunarNewYear": 8
+          }
+        },
+        {
+          "name": "Easter Sunday",
+          "kind": "observance",
+          "when": {
+            "easter": 0
+          }
+        },
+        {
+          "name": "Valentine's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              14
+            ]
+          }
+        },
+        {
+          "name": "Daylight saving ends",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              4,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "name": "Mother's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              5,
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "name": "Father's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              9,
+              0,
+              1
+            ]
+          }
+        },
+        {
+          "name": "Daylight saving starts",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              9,
+              0,
+              -1
+            ]
+          }
+        },
+        {
+          "name": "Halloween",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              10,
+              31
+            ]
+          }
+        },
+        {
+          "name": "Guy Fawkes Night",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              11,
+              5
+            ]
+          }
+        },
+        {
+          "name": "Christmas Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              24
+            ]
+          }
+        },
+        {
+          "name": "New Year's Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              31
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "code": "za",
+      "name": "South Africa",
+      "weekStart": 1,
+      "source": {
+        "label": "gov.za public holidays",
+        "url": "https://www.gov.za/about-sa/public-holidays"
+      },
+      "holidays": [
+        {
+          "name": "New Year's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              1,
+              1
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "Human Rights Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              3,
+              21
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "Freedom Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              4,
+              27
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "Workers' Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              5,
+              1
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "Youth Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              6,
+              16
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "National Women's Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              8,
+              9
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "Heritage Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              9,
+              24
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "Day of Reconciliation",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              16
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "Christmas Day",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              25
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "Day of Goodwill",
+          "kind": "public",
+          "when": {
+            "fixed": [
+              12,
+              26
+            ]
+          },
+          "observe": "za"
+        },
+        {
+          "name": "Good Friday",
+          "kind": "public",
+          "when": {
+            "easter": -2
+          }
+        },
+        {
+          "name": "Family Day",
+          "kind": "public",
+          "when": {
+            "easter": 1
+          }
+        },
+        {
+          "name": "Easter Sunday",
+          "kind": "observance",
+          "when": {
+            "easter": 0
+          }
+        },
+        {
+          "name": "Valentine's Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              2,
+              14
+            ]
+          }
+        },
+        {
+          "name": "Mother's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              5,
+              0,
+              2
+            ]
+          }
+        },
+        {
+          "name": "Mandela Day",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              7,
+              18
+            ]
+          }
+        },
+        {
+          "name": "Father's Day",
+          "kind": "observance",
+          "when": {
+            "nth": [
+              6,
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "name": "Halloween",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              10,
+              31
+            ]
+          }
+        },
+        {
+          "name": "Christmas Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              24
+            ]
+          }
+        },
+        {
+          "name": "New Year's Eve",
+          "kind": "observance",
+          "when": {
+            "fixed": [
+              12,
+              31
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

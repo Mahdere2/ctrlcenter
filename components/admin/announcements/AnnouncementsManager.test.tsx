@@ -181,7 +181,7 @@ describe("Announcements: one list (#589)", () => {
     const editor = editorOf("Edit the site banner");
     expect(within(editor).getAllByRole("tab").map((t) => t.textContent)).toEqual(["MessageNothing written yet", "DisplayOff"]);
     // What's typed in it is kept once it's saved, so a load of the page to
-    // show another device's change loses nothing (reloadWhenFree.ts); not
+    // show another device's change loses nothing (whenFree.ts); not
     // while it's still to save.
     expect(editor.getAttribute("data-text-kept")).toBe("true");
     await user.type(within(editor).getByRole("textbox", { name: /^Message/ }), "Back at nine");

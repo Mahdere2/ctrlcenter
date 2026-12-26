@@ -1,15 +1,82 @@
 "use client";
 
+import { useConfirm } from "../Confirm";
 import Link from "next/link";
+import { useId, type CSSProperties } from "react";
 import type { ThemePack } from "@/lib/theme";
-import { FONTS, fontVar, type FontId } from "@/lib/fonts";
-import { DENSITIES, VISITOR_THEMING, packByRef, packKey, type Density } from "@/lib/theme";
+import { TIME_FORMATS, TIME_FORMAT_NAMES, type TimeFormat } from "@/lib/datetime";
+import { clockLabel } from "@/lib/quiet-hours";
+import type { Units } from "@/lib/weather";
+import { DEFAULT_DENSITY, DENSITIES, VISITOR_THEMING, newParts, packByRef, packKey, type Density } from "@/lib/theme";
+import { siteOwnType } from "@/lib/theme-schedule";
+import { isShippedLook, siteBefore, siteRenewed, siteThemeKey } from "@/lib/site-theme";
 import { Card, ControlRow, SelectField, TextField, controlClasses, fieldLabelClasses } from "../ui";
 import { ChipGroup } from "@/components/ChipGroup";
+import { focusWhereLost } from "@/components/focusWhereLost";
+import { buttonClasses } from "@/lib/buttons";
 import IconField from "../IconField";
+import { FontField } from "../FontField";
+import { HEADING_FACE, displayFontVar, fontVar } from "@/lib/fonts";
+import { typeScope } from "@/lib/theme-paint";
+import { iconsEqual, iconsSummary, withIcons } from "@/lib/icon-style";
+import { typographyEqual, withTypography, type Typography } from "@/lib/typography";
+import { IconFields, LookIcons } from "@/components/theme-builder/IconFields";
+import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
 import { WallpaperLibrary } from "./WallpaperLibrary";
+import { FontLibrary } from "./FontLibrary";
+import StatusStyleCard from "./StatusStyleCard";
 import type { SettingsDraft } from "./useSettingsDraft";
+
+// The site's fonts as they go together, set as the site sets its type
+// (#824): a section's label and a greeting as headings are, the text at its
+// size, the numbers in their font, the temperature and the time as the site
+// tells them (#1268). It shows a choice at once, and the page around the
+// fields once it's saved, unless the admin wears a look of their own. Two
+// samples only where light mode's differ.
+function FontSample({ theme, units, timeFormat }: { theme: SettingsDraft["theme"]; units: Units; timeFormat: TimeFormat }) {
+  const faces = {
+    dark: { text: theme.font, heading: theme.headingFont, type: theme.typography },
+    light: {
+      text: theme.fontLight ?? theme.font,
+      heading: theme.headingFontLight ?? theme.headingFont,
+      type: theme.typographyLight ?? theme.typography,
+    },
+  };
+  const one =
+    faces.dark.text === faces.light.text && faces.dark.heading === faces.light.heading && typographyEqual(faces.dark.type, faces.light.type);
+  const n = (figure: string) => <span className="tabular-nums">{figure}</span>;
+  return (
+    // For the eye: each field says its font's name.
+    <div aria-hidden data-font-sample className={`grid gap-2 ${one ? "" : "sm:grid-cols-2"}`}>
+      {(one ? (["dark"] as const) : (["dark", "light"] as const)).map((m) => {
+        // The fonts and the type settings on the sample itself, so the
+        // page's own don't reach inside it (lib/theme-paint.ts typeScope).
+        const type = typeScope(faces[m].type);
+        const style = {
+          "--font-sans": fontVar(faces[m].text),
+          "--font-heading": faces[m].heading ? displayFontVar(faces[m].heading) : "var(--font-sans)",
+          ...type.style,
+          fontFamily: "var(--font-sans), system-ui, sans-serif",
+        } as CSSProperties;
+        return (
+          <div key={m} {...type.attrs} style={style} className="type-scope min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2.5 [overflow-wrap:anywhere]">
+            {!one && <p className="mb-1 text-xs text-ink-60">{m === "dark" ? "Dark mode" : "Light mode"}</p>}
+            <p className="section-label text-xs font-semibold tracking-[0.2em] text-ink-60" style={HEADING_FACE}>
+              Favorites
+            </p>
+            <p className="type-heading text-lg font-semibold text-ink-90" style={HEADING_FACE}>
+              Good evening
+            </p>
+            <p className="text-sm text-ink-70">
+              Clear, {n(units === "metric" ? "24°" : "75°")} until {n(clockLabel("19:45", timeFormat))}. {n("16")} of {n("17")} apps are up.
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 // Its two cards are two pages now (#584): General (the site's identity)
 // and Site look (the default appearance). `only` says which this one is.
@@ -29,7 +96,30 @@ export default function GeneralSection({
     updateTheme,
     applyDefaultTheme,
     applyLightDefault,
+    applyLookOf,
   } = d;
+  const confirm = useConfirm();
+  // A look the admin made, which names no theme, is kept nowhere else: once a
+  // theme takes its place it's gone (#1299), so it asks first, as My account
+  // does (#760). Light mode's half is the same, unless a theme has it.
+  // The look a new install starts in names none either, and is no one's.
+  const custom = !packByRef(themePacks, theme.preset) && !isShippedLook(theme);
+  const over = async (ref: string, light: boolean, apply: () => void) => {
+    const name = packByRef(themePacks, ref)?.name;
+    if (
+      custom &&
+      name &&
+      !(light && theme.presetLight) &&
+      !(await confirm({
+        title: `Use ${name}?`,
+        message: `The site's ${light ? "light " : ""}look now is one of your own, not one of the site's themes, and can't be brought back from here once replaced. If you still have it under Your themes on My account, Add to site themes there keeps it in this list.`,
+        confirmLabel: `Use ${name}`,
+        danger: true,
+      }))
+    )
+      return;
+    apply();
+  };
   const schedule = settings.themeSchedule;
   const updateSchedule = (patch: Partial<typeof schedule>) =>
     setSettings({ ...settings, themeSchedule: { ...schedule, ...patch } });
@@ -40,13 +130,66 @@ export default function GeneralSection({
     const pack = packByRef(themePacks, ref);
     return pack ? packKey(pack) : "";
   };
+  // The site's theme by the name Themes gives it: Default on a new install,
+  // which names none (#937: Custom, here).
+  const wornKey = siteThemeKey(theme, themePacks) ?? "";
+  // One it still has as it was before an update (#1381): said here, as it's
+  // the one that's chosen already. And one it has the new look of, which is
+  // what choosing it again brings: with the way back.
+  const before = siteBefore(theme, themePacks);
+  const renewed = siteRenewed(theme, themePacks);
+  const newLook = (which: "theme" | "light", id: string) => {
+    const [old, now] = [before[which], renewed[which]];
+    const pack = old ?? now;
+    if (!pack) return null;
+    const whole = which === "theme";
+    const has = `${pack.name} has ${whole ? newParts(pack) : "new cards"} since 3.9`;
+    return (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2.5 text-xs text-ink-70">
+        <p role="status" className="min-w-0 flex-1 basis-56 leading-relaxed">
+          {old
+            ? `${has}. ${whole ? "The site" : "Light mode"} still has the ones from before, until you change it here.${whole ? ` A board or a schedule set to ${pack.name} has the new ones already.` : ""}`
+            : `${has}, and ${whole ? "the site" : "light mode"} has them.`}
+        </p>
+        <button
+          type="button"
+          className={buttonClasses("ghost", "sm")}
+          onClick={() => {
+            applyLookOf(which, old ? "now" : "before");
+            // The button stays, for the other way, but where the theme has
+            // since been given another card.
+            focusWhereLost(() => document.getElementById(id));
+          }}
+        >
+          Use the {old ? "new" : "earlier"} {whole ? "look" : "look in light mode"}
+        </button>
+      </div>
+    );
+  };
+  const [themeId, lightId] = [useId(), useId()];
   const modeOptions = (["system", "light", "dark"] as const).map((m) => ({ value: m, label: m }));
+  // How the type is set (#824). Light mode follows the default's until it
+  // has its own, which is every part of it at once: `{}` there is light set
+  // standard under a default that isn't.
+  const type = theme.typography ?? {};
+  const setType = (patch: Typography) => updateTheme({ typography: withTypography(type, patch) ?? undefined });
+  const ownLight = theme.typographyLight !== undefined;
+  const typeLight = theme.typographyLight ?? {};
+  // The density the site has and its own, and the default theme where it's
+  // that theme's (#1297).
+  const ownDensity = siteOwnType(theme, themePacks).density ?? DEFAULT_DENSITY;
+  const defaultPack = theme.preset ? packByRef(themePacks, theme.preset) : undefined;
+  const broughtDensity = ownDensity !== (theme.density ?? DEFAULT_DENSITY) && defaultPack?.density === theme.density ? defaultPack : undefined;
+  // And whose its icons are (#832), the same way.
+  const ownIcons = siteOwnType(theme, themePacks).icons;
+  const broughtIcons = !iconsEqual(ownIcons, theme.icons) && iconsEqual(defaultPack?.icons, theme.icons) ? defaultPack : undefined;
+  const setTypeLight = (patch: Typography) => updateTheme({ typographyLight: withTypography(typeLight, patch) ?? {} });
   return (
     <>
       {only === "site" && (
       <Card
         title="Site"
-        intro="The name and icon in the browser tab, the address CtrlCenter is opened at, and the time zone its clocks and schedules keep."
+        intro="The name and icon in the browser tab, the address CtrlCenter is opened at, the time zone its clocks and schedules keep, and how times are written."
       >
         <TextField
           label="Page title"
@@ -79,13 +222,21 @@ export default function GeneralSection({
             className={controlClasses}
           />
         </label>
+        <ControlRow label="Clock" hint="9:00 PM or 21:00, on the pages and in what CtrlCenter sends. Each person can choose their own under Preferences. A field you type a time into follows your browser.">
+          <ChipGroup
+            label="Clock"
+            options={TIME_FORMATS.map((f) => ({ value: f, label: TIME_FORMAT_NAMES[f] }))}
+            value={settings.timeFormat}
+            onChange={(timeFormat) => setSettings({ ...settings, timeFormat })}
+          />
+        </ControlRow>
       </Card>
       )}
 
       {only === "look" && (
       <>
-      {/* Four cards, not one long one (#670): the theme, its fonts, the
-          wallpaper and the day-and-night schedule. */}
+      {/* Five cards, not one long one (#670): the theme, its fonts, its icons
+          (#832), the wallpaper and the day-and-night schedule. */}
       <Card
         title="Theme"
         intro={
@@ -100,11 +251,15 @@ export default function GeneralSection({
         }
       >
         <SelectField
+          id={themeId}
           label="Default theme"
-          value={phasePackKey(theme.preset ?? "")}
-          onChange={(e) => applyDefaultTheme(e.target.value)}
+          value={wornKey}
+          onChange={(e) => {
+            const ref = e.target.value;
+            void over(ref, false, () => applyDefaultTheme(ref));
+          }}
         >
-          {!packByRef(themePacks, theme.preset) && (
+          {!wornKey && (
             <option value="" disabled>
               Custom
             </option>
@@ -116,13 +271,18 @@ export default function GeneralSection({
           ))}
         </SelectField>
 
+        {newLook("theme", themeId)}
         <SelectField
+          id={lightId}
           label="Light mode look"
           value={phasePackKey(theme.presetLight ?? "")}
-          onChange={(e) => applyLightDefault(e.target.value)}
+          onChange={(e) => {
+            const ref = e.target.value;
+            void over(ref, true, () => applyLightDefault(ref));
+          }}
           hint={
             <>
-              Give light mode its own design, scene &amp; colors — leave on{" "}
+              Give light mode another theme: its design, scene, colors, fonts and density. Icons are one set for both modes, the default theme&apos;s. Leave on{" "}
               <span className="text-ink-60">Same as default</span> to mirror
               the theme above.
             </>
@@ -135,6 +295,7 @@ export default function GeneralSection({
             </option>
           ))}
         </SelectField>
+        {newLook("light", lightId)}
 
         <ControlRow label="Default mode">
           <ChipGroup
@@ -164,14 +325,20 @@ export default function GeneralSection({
           />
         </ControlRow>
 
-        <ControlRow label="Density">
+        <ControlRow label="Density" hint={`${
+          broughtDensity ? `${broughtDensity.name} brings this one. The site's own, ${ownDensity}, is back with a theme that sets none.` : "A default theme can bring its own, which goes with it."
+        }${
+          // One control for both modes, and it shows dark's.
+          theme.densityLight && theme.densityLight !== (theme.density ?? "comfortable") ? ` Light mode is ${theme.densityLight}, as its look has it.` : ""
+        }`}>
           <ChipGroup
             label="Density"
             shrink
             options={DENSITIES.map((d) => ({ value: d.id, label: d.name }))}
             value={(theme.density ?? "comfortable") as Density}
             onChange={(density) =>
-              updateTheme({ density: density === "comfortable" ? undefined : density })
+              // For both modes, a light theme's own included.
+              updateTheme({ density: density === "comfortable" ? undefined : density, densityLight: undefined })
             }
           />
         </ControlRow>
@@ -183,12 +350,13 @@ export default function GeneralSection({
               m === "light"
                 ? theme.backgroundLight ?? "#eceef3"
                 : theme.background ?? "#06070d";
+            const accent = (m === "light" && theme.accentFromLight) || theme.accentFrom;
             return (
               <div
                 key={m}
                 className="flex h-12 items-end justify-start overflow-hidden rounded-lg p-1.5 ring-1 ring-fg/10"
                 style={{
-                  background: `radial-gradient(120% 100% at 50% -10%, ${theme.accentFrom}, transparent 60%), ${bg}`,
+                  background: `radial-gradient(120% 100% at 50% -10%, ${accent}, transparent 60%), ${bg}`,
                 }}
               >
                 <span className="rounded bg-black/60 px-1 text-[9px] text-white capitalize">
@@ -202,68 +370,120 @@ export default function GeneralSection({
 
       <Card
         title="Fonts"
-        intro="The site's typefaces until a visitor picks their own. Each one shows in the list in its own face."
+        intro="The site's typefaces and how its type is set, until a visitor picks their own. Open a font to see them all, each in its own face."
       >
+        <FontSample theme={theme} units={settings.weather.units} timeFormat={settings.timeFormat} />
         {/* A pack may carry fonts (#330) but most don't, so the default font
-            is its own control beside the pack selects above. Each option
-            renders in its own face (every font is loaded up front in the
-            root layout, so the variables exist here too). */}
-        <SelectField
-          label="Default font"
-          value={theme.font}
-          onChange={(e) => updateTheme({ font: e.target.value as FontId })}
-          style={{ fontFamily: fontVar(theme.font) }}
-        >
-          {FONTS.map((f) => (
-            <option key={f.id} value={f.id} style={{ fontFamily: fontVar(f.id) }}>
-              {f.name}
-            </option>
-          ))}
-        </SelectField>
+            is its own control beside the pack selects above. */}
+        <FontField text numberFont={type.numberFont} label="Default font" value={theme.font} onChange={(font) => font && updateTheme({ font })} />
 
-        <SelectField
+        <FontField
+          text
+          numberFont={(theme.typographyLight ?? type).numberFont}
           label="Light mode font"
-          value={theme.fontLight ?? ""}
-          onChange={(e) =>
-            updateTheme({
-              fontLight: (e.target.value || undefined) as FontId | undefined,
-            })
-          }
-          style={
-            theme.fontLight
-              ? { fontFamily: fontVar(theme.fontLight) }
-              : undefined
-          }
-        >
-          <option value="">Same as default</option>
-          {FONTS.map((f) => (
-            <option key={f.id} value={f.id} style={{ fontFamily: fontVar(f.id) }}>
-              {f.name}
-            </option>
-          ))}
-        </SelectField>
+          value={theme.fontLight}
+          onChange={(fontLight) => updateTheme({ fontLight })}
+          none={{ name: "Same as default", hint: "Light mode in the default font" }}
+        />
 
         {/* The heading face (#330): titles and section headings in their own
             font, or the body's. */}
-        <SelectField
+        <FontField
           label="Heading font"
-          value={theme.headingFont ?? ""}
-          onChange={(e) =>
-            updateTheme({
-              headingFont: (e.target.value || undefined) as FontId | undefined,
-            })
-          }
-          style={theme.headingFont ? { fontFamily: fontVar(theme.headingFont) } : undefined}
-        >
-          <option value="">Same as the body font</option>
-          {FONTS.map((f) => (
-            <option key={f.id} value={f.id} style={{ fontFamily: fontVar(f.id) }}>
-              {f.name}
-            </option>
-          ))}
-        </SelectField>
+          value={theme.headingFont}
+          onChange={(headingFont) => updateTheme({ headingFont })}
+          none={{ name: "Same as the body font", hint: "Headings in the body font too" }}
+        />
+        {/* A theme of someone's own set as the site's can bring one, which
+            nothing here showed or changed. */}
+        <FontField
+          label="Light mode heading font"
+          value={theme.headingFontLight}
+          onChange={(headingFontLight) => updateTheme({ headingFontLight })}
+          none={{ name: "Same as the heading font", hint: "Light mode follows the heading font above" }}
+        />
 
+        {/* How the type is set (#824): a font for the numbers, the text's
+            size and the headings, with the fonts they go with. */}
+        <FontField
+          numbers
+          label="Number font"
+          value={type.numberFont}
+          onChange={(numberFont) => setType({ numberFont })}
+          none={{ name: "Same as the text", hint: "The clock, stats and counts in the text's font" }}
+        />
+        <ControlRow label="Text size" hint="For the text alone. The UI scale, in a board's layout editor, sizes everything.">
+          <TextSizeField value={type} onChange={setType} />
+        </ControlRow>
+        <OwnTextSizeNote />
+        <div className="flex flex-col gap-1.5 text-sm">
+          <span className={fieldLabelClasses}>Headings</span>
+          <HeadingFields value={type} onChange={setType} />
+        </div>
+        <ControlRow label="In light mode" hint="The number font, text size and headings of light mode.">
+          <ChipGroup
+            label="Light mode's number font, text size and headings"
+            shrink
+            options={[
+              { value: "same", label: "Same as default" },
+              { value: "own", label: "Its own" },
+            ]}
+            value={ownLight ? "own" : "same"}
+            onChange={(v) => updateTheme({ typographyLight: v === "own" ? type : undefined })}
+          />
+        </ControlRow>
+        {ownLight && (
+          <>
+            <FontField
+              numbers
+              label="Light mode number font"
+              value={typeLight.numberFont}
+              onChange={(numberFont) => setTypeLight({ numberFont })}
+              none={{ name: "Same as the text", hint: "Light mode's numbers in its text's font" }}
+            />
+            <ControlRow label="Light mode text size">
+              <TextSizeField value={typeLight} onChange={setTypeLight} label="Light mode text size" />
+            </ControlRow>
+            <div className="flex flex-col gap-1.5 text-sm">
+              <span className={fieldLabelClasses}>Light mode headings</span>
+              <HeadingFields value={typeLight} onChange={setTypeLight} prefix="Light mode" />
+            </div>
+          </>
+        )}
       </Card>
+
+      {/* Fonts of the admin's own (#825), under the ones they join. */}
+      <Card
+        title="Uploaded fonts"
+        intro="Fonts of your own, beside the built-in ones wherever a font is chosen: in the card above, in the themes, and in the theme builder."
+      >
+        <FontLibrary theme={theme} themePacks={themePacks} />
+      </Card>
+
+      {/* How icons are drawn (#832), one set for both modes. */}
+      <Card
+        title="Icons"
+        intro="How the icons of apps, bookmarks and integrations are drawn, in dark and light alike."
+      >
+        <LookIcons
+          icons={theme.icons}
+          dark={theme}
+          light={{
+            background: theme.backgroundLight,
+            foreground: theme.foregroundLight,
+            accentFrom: theme.accentFromLight ?? theme.accentFrom,
+            accentTo: theme.accentToLight ?? theme.accentTo,
+          }}
+        />
+        <IconFields value={theme.icons} onChange={(patch) => updateTheme({ icons: withIcons(theme.icons, patch) ?? undefined })} />
+        <p className="text-xs text-ink-60">
+          {broughtIcons
+            ? `${broughtIcons.name} brings these. The site's own (${iconsSummary(ownIcons).join(", ").toLowerCase() || "standard"}) are back with a theme that sets none.`
+            : "A default theme can bring its own, which go with it."}
+        </p>
+      </Card>
+
+      <StatusStyleCard d={d} />
 
       {/* The site wallpaper (#333): behind every visitor's scene, for both
           modes unless the light look has one of its own. */}

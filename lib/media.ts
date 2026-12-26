@@ -27,7 +27,7 @@ import { getJellyfinShelf, jellyfinImage } from "./services/jellyfin";
 import { arrPoster, getArrComing, RELEASE_KINDS, type ArrComingItem, type ArrRelease, type ArrReleaseKind } from "./services/arr";
 import type { MediaShelfKind, ShelfItem } from "./services/shelf";
 
-import { feedsMedia } from "./media-access";
+import { MEDIA_CARD_SOURCES, feedsMedia, type MediaCardType } from "./media-access";
 export { canSeeMedia, mediaForViewer, mediaOpenTo } from "./media-access";
 
 // The integrations feeding the page: the ones the admin chose that are
@@ -73,6 +73,8 @@ export type MediaRow = {
   // else in words that name none. Never a server's or an integration's
   // own name.
   notes: string[];
+  // Whether a source of it hadn't answered yet, so there may be more soon.
+  late?: true;
   // The admin's alone: which integration it was, and why.
   trouble?: MediaTrouble[];
 };
@@ -85,9 +87,21 @@ export type MediaTrouble = { name: string; line: string; href: string };
 // after (components/media/MediaRefresh.tsx).
 export type MediaPage = { recent: MediaRow; episodes: MediaRow; movies: MediaRow; at: number };
 
+// Which of the page's rows each of its cards on a board is (#1202), and how
+// many of its titles a card is given, the newest or soonest first: the page,
+// behind View all, has the rest.
+export const MEDIA_CARD_ROWS = { mediaAdded: "recent", mediaEpisodes: "episodes", mediaFilms: "movies" } as const satisfies Record<MediaCardType, keyof MediaPage>;
+export const MEDIA_CARD_ITEMS = 12;
+
 // A poster a token stands for: the integration it came from, by id and
-// kind, and the image as that integration named it.
-export type PosterRef = { integration: string; type: MediaSource; ref: string };
+// kind, the image as that integration named it, and when it last listed it.
+export type PosterRef = { integration: string; type: MediaSource; ref: string; listedAt: number };
+// How long a poster is still served once its integration no longer lists
+// it. A page is drawn from the last reading while the next is on its way
+// (swrCache), so its posters are asked for after that one is in: when the
+// address had changed in between, as Plex's does with its artwork, the page
+// showed a letter until it was reloaded (#1202's try-out).
+const POSTER_KEPT_MS = 15 * 60_000;
 
 // The most cards a row shows; past them, it says how many more there are.
 // A busy week of television is read whole, and with a show's episodes on a
@@ -169,9 +183,10 @@ const read =
   async (prev) => {
     try {
       const { items, cut } = await readFeed(f, Date.now());
-      const posters = new Map<string, PosterRef>();
-      for (const item of items) if (item.image !== null) posters.set(posterToken(f, item.image), { integration: f.id, type: f.type, ref: item.image });
-      return { ok: true, items, cut, readAt: Date.now(), error: null, posters };
+      const readAt = Date.now();
+      const posters = new Map([...(prev?.value.posters ?? [])].filter(([, p]) => readAt - p.listedAt < POSTER_KEPT_MS));
+      for (const item of items) if (item.image !== null) posters.set(posterToken(f, item.image), { integration: f.id, type: f.type, ref: item.image, listedAt: readAt });
+      return { ok: true, items, cut, readAt, error: null, posters };
     } catch (e) {
       const error = errorReason(e);
       log.debug("media feed unread", { integration: f.id, reason: error });
@@ -180,7 +195,8 @@ const read =
     }
   };
 
-async function reading(feeds: readonly MediaFeed[], waitMs: number): Promise<Reading> {
+// `wanted`: the kinds to read, where not all are.
+async function reading(feeds: readonly MediaFeed[], waitMs: number, wanted?: readonly MediaSource[]): Promise<Reading> {
   // The feeds the admin chose: one no longer chosen, or since pointed
   // elsewhere, goes.
   const keys = new Set(feeds.map(readingKey));
@@ -188,6 +204,7 @@ async function reading(feeds: readonly MediaFeed[], waitMs: number): Promise<Rea
   const out: Reading = {};
   await Promise.all(
     feeds.map(async (f) => {
+      if (wanted && !wanted.includes(f.type)) return;
       const answer = await within(readings.get(readingKey(f), read(f)), waitMs);
       out[f.id] = answer.late ? "late" : (answer.value ?? { ok: false, items: [], cut: 0, readAt: null, error: null, posters: new Map() });
     })
@@ -387,6 +404,7 @@ export function mediaRows(
       fed: fs.length > 0,
       unread,
       notes: [...new Set(notes)],
+      ...(troubled.some((x) => x.t === "late") ? { late: true as const } : {}),
       ...(admin
         ? {
             trouble: [
@@ -449,11 +467,25 @@ export async function readMediaPage(
   return mediaRows(feeds, read, Date.now(), opts.zone, opts.admin ? { labels: integrationLabels(integrations), idle } : undefined);
 }
 
+// One of the page's rows as a card on a board has it (#1202): read as the
+// page is, waiting for the row's own sources alone, so a Radarr that hangs
+// holds up no card but its own.
+export async function readMediaCard(
+  type: MediaCardType,
+  media: MediaSettings,
+  integrations: readonly Integration[],
+  opts: { zone?: string; waitMs?: number } = {}
+): Promise<MediaRow> {
+  const feeds = mediaFeeds(media, integrations);
+  const read = await reading(feeds, opts.waitMs ?? MEDIA_WAIT_MS, MEDIA_CARD_SOURCES[type]);
+  const row = mediaRows(feeds, read, Date.now(), opts.zone)[MEDIA_CARD_ROWS[type]];
+  return { ...row, cards: row.cards.slice(0, MEDIA_CARD_ITEMS), more: row.more + Math.max(0, row.cards.length - MEDIA_CARD_ITEMS) };
+}
+
 // --- Posters ---
 
 // The poster a token stands for, while the integration it came from still
-// feeds the page and its reading, the one the page was drawn from, still
-// lists it; else null. It reads nothing: a token is only ever handed out
+// feeds the page and lists it, or did lately; else null. It reads nothing: a token is only ever handed out
 // from a reading there is, so one made up can't set a server reading.
 export async function posterRef(media: MediaSettings, integrations: readonly Integration[], token: string): Promise<{ feed: MediaFeed; ref: PosterRef } | null> {
   if (!POSTER_TOKEN.test(token)) return null;

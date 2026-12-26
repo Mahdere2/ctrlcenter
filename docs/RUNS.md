@@ -11,13 +11,23 @@ the weeks table for a release.
 | --- | --- | --- | --- |
 | Triage | Cloud scheduled task, Sonnet | Every 2 hours, at :45 UTC | `triage` |
 | Daily run | Cloud scheduled task, Opus | 1:17 in New York, every night (agreed 2026-12-16, #1118) | `daily-run` |
-| Daily review | Cloud scheduled task, Opus | About 3:17 PM in New York, every day | `contributions` |
+| Daily review | Cloud scheduled task, Opus | Every 3 hours, at :17 in New York (agreed 2026-12-23, #1306) | `contributions` |
 | Security pass | Cloud scheduled task, Opus | Saturdays at 7:37 PM in New York (agreed 2026-12-16) | `security-pass` |
 | Release | The maintainer's machine: a systemd timer, `ctrlcenter-release` | Sundays at 10:23 in New York | `release` ("The release run") |
 
 A prompt here and the one a run is started with should match word for word.
 The review skill compares them for the cloud tasks; the maintainer keeps the
 release timer's in step.
+
+A run that a usage limit or a crash stops still reads as one that worked,
+so each that always posts a report on the week's tracker has a time it
+should be there by (#1277): the daily run by 6:00 in New York (10:00 on
+Sundays), the security pass by 23:00 on Saturday, and the release run by
+noon on a Sunday it has a release to cut. `node scripts/reports.mjs` names
+one that's missing, and triage tells the maintainer.
+
+Sunday's daily run opens its report with the week's scorecard (#1276), from
+`node scripts/scorecard.mjs`: what was planned and shipped, and what came in.
 
 ## Triage
 

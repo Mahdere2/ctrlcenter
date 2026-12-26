@@ -9,6 +9,11 @@
 
 // What a DNS check that names what to look up (#780) says when the server
 // answers without an address for it.
+// An outage's, whose check got an HTTP code (#1343). It's for admins, who
+// alone are shown codes (#1191): the history's route leaves it out for others.
+export const httpReason = (status: number) => `HTTP ${status}`;
+export const isHttpReason = (reason: string | undefined) => reason !== undefined && /^HTTP \d+$/.test(reason);
+
 export const DNS_NAME_REASONS = {
   missing: "The name doesn't resolve there",
   refused: "The server refused the lookup",
@@ -32,11 +37,12 @@ export const PING_REASONS = {
 } as const;
 
 // Why a push check is down (#873): its job hasn't called since CtrlCenter
-// started (or ever), or its last call is older than its interval and a
-// minute.
+// started (or ever), its last call is older than its interval and a minute,
+// or it called to say it had failed (#775).
 export const PUSH_REASONS = {
   none: "No ping yet",
   late: "Ping overdue",
+  failed: "Its job said it failed",
 } as const;
 
 // Why a keyword or JSON check is down although it got the code it expected

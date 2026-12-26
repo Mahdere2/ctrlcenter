@@ -10,8 +10,7 @@ import { readUptimeKuma } from "./uptime-kuma";
 import { FLAME_APPS, openFlame, readFlame } from "./flame";
 import { MAX_GROUPS, MAX_GROUP_NAME } from "../schema/groups";
 import { MAX_INTEGRATIONS } from "../schema/integrations";
-import { sameAddress, type ReadContext } from "./common";
-import { SERVICE_META } from "../services/ids";
+import { integrationName, sameAddress, type ReadContext } from "./common";
 import { CHECK_TYPES } from "../status";
 import {
   MAX_IMPORT_APPS,
@@ -404,7 +403,8 @@ function foldApps(apps: ImportedApp[]): ImportedApp[] {
       continue;
     }
     const named = out.find((k) => k.onBoards !== false && sameName(k.name, app.name));
-    out.push(named ? withNote(app, `${named.name} in the other file is at another address, so this comes in as a check of its own.`) : app);
+    const apart = app.url ? "is at another address" : "is an app to open, and this waits for a job to call";
+    out.push(named ? withNote(app, `${named.name} in the other file ${apart}, so this comes in as a check of its own.`) : app);
   }
   return out;
 }
@@ -429,14 +429,16 @@ function dedupe(items: ImportItems): ImportItems {
   };
 }
 
-// The name an integration comes in under: its own, or its service's.
-const integrationName = (n: { type: string; name: string }): string =>
-  n.name.trim() || (SERVICE_META[n.type as keyof typeof SERVICE_META]?.label ?? n.type);
-
 function mark(items: ImportItems, have: Existing): ImportItems {
   return {
     apps: items.apps.map((a, i) => {
-      const here = have.apps.find((x) => sameApp(x, a));
+      // The one at its address, before one that only has its name.
+      const at = (x: { url: string }) => sameAddress(x.url, a.url) || sameAddress(x.url, checkedAddress(a));
+      const like = have.apps.filter((x) => sameApp(x, a));
+      // A push monitor has no address to tell it by (#775): its name does,
+      // on an app that waits for a job too.
+      const waits = (x: { checkType?: string }) => a.url === "" && x.checkType === "push";
+      const here = like.find((x) => at(x) || waits(x)) ?? like[0];
       if (!here) return { ...a, ref: `app:${i}` };
       // Nothing comes in with it, so what the other file would have done
       // to it isn't said; a check it would leave behind is (#776), unless
@@ -447,12 +449,17 @@ function mark(items: ImportItems, have: Existing): ImportItems {
         // A DNS check is the same only for the same name (#780).
         (a.check.checkType !== "dns" || (here.dnsName ?? "").trim().toLowerCase() === (a.check.dnsName ?? "").toLowerCase());
       const lost = a.check.monitor && !same ? `It's here as ${here.name}, so its ${checkLabel(a.check)} isn't brought in: set it on that app's Monitoring section.` : undefined;
-      // The same name at another address (#756): it may be another app.
-      const elsewhere = !sameAddress(here.url, a.url) && !sameAddress(here.url, checkedAddress(a))
-        ? `${here.name} here is at ${placeOf(here.url) || "another address"}: tick it to add this one as well.`
-        : undefined;
-      const note = [lost, elsewhere].filter(Boolean).join(" ") || undefined;
-      return { ...a, note, ref: `app:${i}`, exists: true as const };
+      // The same name at another address (#756): it may be another app, so
+      // it isn't one that's here already (#1138). Ticked, it comes in whole,
+      // its check too.
+      if (!at(here) && !waits(here)) {
+        const place = here.url ? `is at ${placeOf(here.url) || "another address"}` : "waits for a job to call";
+        const add = `${here.name} here ${place}: tick it to add this one as well.`;
+        // Why it wouldn't do well here still counts once it's ticked.
+        const note = a.held && a.note ? `${add} ${a.note}` : add;
+        return { ...a, note, ref: `app:${i}`, exists: true as const, elsewhere: true as const };
+      }
+      return { ...a, note: lost, ref: `app:${i}`, exists: true as const };
     }),
     bookmarks: items.bookmarks.map((b, i) => ({
       ...b,

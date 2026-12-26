@@ -52,6 +52,12 @@ export function pictureId(url: string): string {
   return createHash("sha256").update(url).digest("base64url").slice(0, 22);
 }
 
+// Where a browser asks for a story's picture: by its feed card and its id,
+// never its own address (app/api/feed/picture).
+export function pictureSrc(card: string, url: string): string {
+  return `/api/feed/picture?feed=${encodeURIComponent(card)}&p=${pictureId(url)}`;
+}
+
 // --- Which addresses a feed may send the server to ---
 
 const blocked = (() => {

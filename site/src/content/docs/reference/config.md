@@ -34,6 +34,7 @@ boards:            # the dashboards, and which cards are on each
         - { widget: apps, span: 24 }
 integrations: []   # connections to your services
 themes: []         # changes to the theme gallery
+fonts: []          # the fonts you uploaded
 ```
 
 Leave out any section and CtrlCenter uses its default. There's also `auth:`, which holds accounts. CtrlCenter writes that one, so [manage accounts in the admin](/guide/accounts/).
@@ -61,7 +62,7 @@ apps:
 | Setting | What it does |
 | --- | --- |
 | `id` | Any name that no other app has |
-| `name`, `subtitle`, `url` | What the tile says, and what it opens |
+| `name`, `subtitle`, `url` | What the tile says, and what it opens. Only a `push` check can go without a `url`, and then it has no tile. |
 | `icon` | A name from [dashboard-icons](https://github.com/homarr-labs/dashboard-icons), or an image's address |
 | `group` | A group's `id` |
 | `tags` | Words an Applications card can filter by |
@@ -86,7 +87,7 @@ These matter only when `statusChecks` is on.
 | `certWarnDays` | Warn this many days before its certificate expires |
 | `interval` | Minutes between checks, 1 to 60. For a push check, how often its job runs, up to 10080 (a week) |
 | `timeout` | Seconds to wait for an answer, 1 to 60 |
-| `retries` | Extra tries before it counts as down, 0 to 5 |
+| `retries` | Quick extra tries within each check, 0 to 5: a check fails once they all have. `confirmations`, under [Alerts](#alerts), counts whole checks, so `retries: 2` and `confirmations: 2` take six failed tries before an alert. |
 
 A `push` check needs an address that CtrlCenter makes, so set that one up in the admin. [What each check does](/guide/checks/).
 
@@ -164,6 +165,13 @@ boards:
       sections:
         - { widget: todo, span: 12, height: 320 }
         - { widget: apps, span: 24, cards: 3 }
+        - { widget: jobs, span: 12, area: later }
+        - { widget: dates, span: 12, area: later }
+      areas:
+        - { id: later, title: For later, collapsed: true }
+      phone:
+        - { widget: apps }
+        - { widget: todo, hidden: true }
 ```
 
 Cards fill each row from left to right. A row is 24 columns wide.
@@ -171,6 +179,9 @@ Cards fill each row from left to right. A row is 24 columns wide.
 | On a board | What it does |
 | --- | --- |
 | `theme` | A theme from the gallery, just for this board |
+| `layout.sections` | Its cards, in order |
+| `layout.areas` | Optional: its [sections](/guide/boards/#sections), each with an `id`, a `title` and, to start closed, `collapsed: true`. A card is in one when its row's `area` is that `id`. A section with no card isn't kept |
+| `layout.phone` | Optional: the order on a screen under 1024 pixels wide, where cards are in one column, or two on a tablet held upright. Each row is a card's `widget`, with `hidden: true` to leave it out there. Cards it doesn't list come after. Without it, a phone follows `sections`. A kiosk always does |
 | `kiosk` | `ambient` makes it a screen to read from across a room when opened [as a kiosk](/guide/boards/#a-board-as-a-kiosk): a large clock, the week as seven days, and the rest of the board in panels that take turns |
 
 | On a card | What it does |
@@ -181,6 +192,7 @@ Cards fill each row from left to right. A row is 24 columns wide.
 | `cards` | How many tiles fit across it, 1 to 4 |
 | `hidden` | `true` keeps it off the page |
 | `hideLabel` | `true` hides its heading |
+| `area` | The `id` of the section it's in, from the board's `areas` |
 | `space` | Extra space around it, in pixels: `{ top: 20, left: 10 }` |
 
 ## Widgets
@@ -216,18 +228,44 @@ widgets:
 
 | `type` | Its own settings |
 | --- | --- |
-| `greeting`, `clock`, `weather`, `status`, `favorites` | None |
-| `headerCard` (clock, weather and status together) | `showClock` |
+| `greeting`, `favorites` | None |
+| `clock` | `seconds` (whether it counts them; on unless you say) |
+| `headerCard` (clock, weather and status together) | `showClock`, `seconds` |
+| `weather` | `show` (`now`, `hours` or `days`: what it has with the weather now; a wide card has both hours and days), `hours` (`6` or `12`), `days` (`3`, `5` or `7`, with today) |
+| `sky` (sunrise and sunset, the moon and public holidays) | `title`, `parts` (any of `sun`, `moon` and `holidays`; all of them unless you say). The place is `settings.weather`'s and the country [`settings.calendarPage`](#the-calendar-page)'s. |
+| `status` | `title`, `view` (`summary`, one line, or `list`, each app with its uptime), `range` (the list's uptime over `d1`, `d7` or `d30`), and `filter` by `group` and `tag`, or by `apps`, a list of their ids that stands in place of both |
 | `apps` | `title`, and `filter` by `group`, `tag` or `private` (`any`, `hide` or `only`) |
 | `bookmarks` | `title`, and `filter` by `group` |
-| `calendar` | `url`, `name` (what the calendar page calls it), `count`, `homeView` (`agenda` or `month`), `hideWhenEmpty`, `username`, `password` |
+| `calendar` | `url`, `name` (the card's heading, and what the calendar page calls it), `count` (how many the list has; a wide card is the next seven days), `homeView` (`agenda` or `month`), `sources` (what it shows beside its events: any of `holidays`, `notices`, `countdowns`, `episodes` and `movies`; the first two unless you say), `hideWhenEmpty`, `username`, `password` |
 | `notes` | `title`, `content` |
-| `feed` | `title`, `urls`, `count`, `summaries` |
+| `feed` | `title`, `urls`, `count`, `summaries`, `pictures`, `reading` (on the Reading page: `shown`, `noPictures` or `hidden`) |
 | `countdown` | `title`, `items` with a `label` and a `date` |
-| `worldClocks` | `title`, `items` with a `label` and a `timeZone` |
+| `worldClocks` | `title`, `items` with a `label` and a `timeZone`, `seconds` |
 | `systemStats` | `title`, `disks` with a `label` and a `path` |
+| `mediaAdded`, `mediaEpisodes`, `mediaFilms` ([the Media page's](#the-media-page) rows as cards) | None |
 | `integration` | `integration` (its `id`), `visibility` (`admin`, `members` or `public`) |
 | `api` | `title`, `url`, `method`, `headers`, `body`, `display` (`stat`, `gauge`, `kv` or `list`), `fields`, `list`, `max`, `refresh`, `thresholds`, `alerts`, `visibility` |
+
+### A card's look
+
+Any widget can have a `look` of its own, on every board it's on. Leave a part out and it's as the theme has it.
+
+```yaml title="config.yaml"
+widgets:
+  - id: clock
+    type: clock
+    look: { fill: none, border: none, accent: sky }
+  - { id: media, type: apps, title: Media, look: { title: large } }
+```
+
+| Part of `look` | Choices | What it does |
+| --- | --- | --- |
+| `fill` | `solid`, `glass`, `none` | The card's background. With `none`, what's in it stands on the page. |
+| `border` | `none` | Takes the card's border away |
+| `accent` | `violet`, `sky`, `emerald`, `amber`, `rose` | The color of its heading (a clock's time, a weather card's temperature), its meters, and anything the theme draws in its accent |
+| `title` | `small`, `large` | The size of its heading. To hide it on one board, use that board's `hideLabel`. |
+
+A grid of cards, such as `apps`, wears it on each card. The `greeting` has no card, so it takes only an `accent`.
 
 ## Integrations
 
@@ -271,7 +309,7 @@ themes:
     light: { background: "#eceef3", foreground: "#181b24", accentFrom: "#15803d", accentTo: "#0e7490" }
 ```
 
-One of your own needs a `key` no other has, a `name`, and the colors for `dark` and `light`. It can also take `design`, `scene`, `wallpaper`, `status`, `font`, `headingFont` and `tune`, as in [a theme's settings](#theme).
+One of your own needs a `key` no other has, a `name`, and the colors for `dark` and `light`. It can also take `design`, `scene`, `wallpaper`, `status`, `font`, `headingFont`, `typography`, `density`, `icons` and `tune`, as in [a theme's settings](#theme), and `fontLight`, `headingFontLight` and `typographyLight` for its light look. A theme without a `font`, a `headingFont`, a `density` or `icons` is worn in the site's own. The type settings go together: a theme with no `typography` is worn in the site's own, and one with it has standard whatever it leaves out, so `typography: {}` is a theme in standard type on a site that isn't. `icons` work the same way. The site's own are the ones under `settings.theme`, or under its `ownType` while its default theme's are in their place.
 
 ## Settings
 
@@ -285,6 +323,9 @@ settings:
   statusChecks: true
   statusInterval: 5
   statusDefaultRange: d1
+  statusStyle:
+    boards: border
+    page: pill
 ```
 
 | Setting | What it does |
@@ -292,10 +333,12 @@ settings:
 | `title` | The name in the browser tab |
 | `favicon` | The icon in the browser tab |
 | `timezone` | The site's time zone, such as `Europe/Berlin` |
+| `timeFormat` | How times are written: `12h` (9:00 PM, unless you say) or `24h` (21:00). Each person can choose their own in Preferences |
 | `siteUrl` | Where you open CtrlCenter, for links in alerts |
 | `statusChecks` | `true` checks your apps |
 | `statusInterval` | Minutes between checks, 1 to 60 |
 | `statusDefaultRange` | What the status page opens on: `h1`, `d1`, `d30` or `d90` |
+| `statusStyle` | How it shows that an app is up or down. `boards`: `dot` (unless you say), `border`, `ring`, `pill`, `bar` or `glow`. `page`, for the Status page: `dot` (unless you say), `pill` or `bar` |
 | `visitorTheming` | What people can change about the look: `all`, `packs` (pick a theme) or `none` |
 | `siteBar` | The bar at the top: `backdrop` (`fade` or `toolbar`) and `searchAlign` (`left`, `center` or `right`) |
 | `layout` | For every board: `scale` (70 to 150 percent), `gap` and `topGap` (pixels) |
@@ -348,13 +391,15 @@ The page at `/media` shows the household what was added lately on Plex and Jelly
 
 It only reads: there's nothing to press, and it shows no file paths and no server's name or address. Its posters come through CtrlCenter, which fetches each one from the integration that listed it, so the browser never reaches the media server. While it's off, or for members and nobody's signed in, the page and its posters answer as if they weren't there.
 
+Each of its rows can be a widget on a board too: `mediaAdded` (added lately), `mediaEpisodes` (this week's episodes) and `mediaFilms` (the films coming). They go by the settings above, not the board's: whoever `who` leaves out gets the board without them, and so does everyone but an admin while the page is off or nothing feeds that row.
+
 ### Alerts
 
 ```yaml title="config.yaml"
 settings:
   alerts:
     enabled: true
-    confirmations: 2     # failed checks in a row before an alert
+    confirmations: 2     # failed checks in a row before an alert, each with all its retries
     channels:
       - id: discord
         type: webhook
@@ -421,20 +466,69 @@ settings:
 | In `theme` | What it does |
 | --- | --- |
 | `mode` | `system`, `light` or `dark` |
-| `design` | How cards look: `glass`, `aero`, `flat`, `soft`, `minimal`, `bold`, `cyber`, `clay`, `frost`, `outline`, `paper`, `gradient`, `aura`, `emboss`, `carve`, `stripe`, `sketch` or `console` |
-| `scene` | What's behind them: `aurora`, `abyss`, `nebula`, `grid`, `starfield`, `waves`, `rays`, `traces`, `dots`, `horizon`, `orbit`, `peaks`, `rain`, `fireflies`, `blueprint`, `prisms`, `petals`, `comets`, `topography`, `snow`, `embers`, `bokeh`, `beams`, `bubbles`, `glyphs` or `none` |
+| `design` | How cards look: `glass`, `aero`, `frost`, `gradient`, `flat`, `leaf`, `stripe`, `bold`, `cyber`, `console`, `minimal`, `outline`, `frame`, `corners`, `sketch`, `soft`, `clay`, `emboss`, `carve`, `aura`, `bevel`, `metal`, `paper`, `stack`, `press` or `poster` |
+| `scene` | What's behind them: `aurora`, `abyss`, `nebula`, `grid`, `starfield`, `waves`, `rays`, `traces`, `dots`, `horizon`, `orbit`, `peaks`, `rain`, `fireflies`, `blueprint`, `prisms`, `petals`, `comets`, `topography`, `snow`, `embers`, `bokeh`, `beams`, `bubbles`, `glyphs`, `vellum`, `wash`, `graph`, `noise` or `none` |
 | `sceneIntensity`, `sceneMotion` | How strong the scene is (0 to 100), and how it moves: `normal`, `calm` or `off` |
 | `wallpaper` | A picture: its `src`, then `blur` (0 to 40), `dim` (0 to 100) and `fit` (`cover`, `contain` or `tile`). A value out of range leaves the whole wallpaper out. `src` is a web address, a pattern (`/backgrounds/` and `linen.svg`, `hatch.svg`, `honeycomb.svg`, `grain.svg` or `vignette.svg`), or one you've uploaded (`/api/icons/` and its name in the `uploads` folder). |
-| `font`, `headingFont` | `jakarta`, `inter`, `poppins`, `nunito`, `lora`, `jetbrains`, `outfit`, `grotesk`, `manrope`, `rubik`, `playfair` or `quicksand` |
+| `font`, `headingFont` | The typeface of the text, and of the headings when they have one of their own: one of [the fonts](#fonts) below |
 | `accentFrom`, `accentTo` | The accent colors. The same one twice is a solid color. |
 | `background`, `foreground` | The page and its text. Set both. |
 | `status` | Colors for `up`, `down`, `warning` and `info`. Set all four. |
-| `density` | `compact`, `comfortable` or `spacious` |
+| `density` | `compact`, `comfortable` or `spacious`. A default theme with its own puts that here while it's the default |
+| `typography` | How the type is set, [below](#type-settings): `{ textSize: large, headingWeight: bold, headingSpacing: wide, headingCase: smallcaps, numberFont: jetbrains }`. Leave out what you don't change. |
+| `icons` | How the icons of apps, bookmarks and integrations are drawn, in dark and light: `{ color: mono, shape: circle, size: large }`. `color` is `original`, `mono` or `accent`; `shape`, what's behind every one, is `none`, `circle`, `rounded` or `squircle`; `size` is `small`, `standard` or `large`. What you leave out is as CtrlCenter draws it: without a `shape`, a gray tile on an app's card and nothing beside a bookmark. |
 | `tune` | Changes to the design, as a percentage of its own: `{ radius: 100, border: 100, blur: 100, shadow: 100, fill: 100, glow: 100 }`. Set all six. `radius`, `blur` and `shadow` go up to 200, `border`, `fill` and `glow` to 300. |
+| `ownType` | Written by CtrlCenter, not by hand: the site's own `font`, `headingFont`, `typography` and `density`, light mode's too, and its `icons`, while a theme's are in their place above. They come back when another theme is chosen. It's absent when the site wears its own. |
 
-Light mode can differ. Add `Light` to the name of any of these but `mode`: `sceneLight`, `backgroundLight`.
+Light mode can differ. Add `Light` to the name of any of these but `mode` and `icons`: `sceneLight`, `backgroundLight`.
 
 In `themeSchedule`, `dayStart` and `nightStart` are times such as `"07:00"`, and `dayMode` and `nightMode` can be `light`, `dark` or `system` (the viewer's own).
+
+#### Fonts
+
+`font` and `headingFont` each take one of these. Without a `headingFont`, the headings are in the text's font.
+
+| Kind | Fonts |
+| --- | --- |
+| Sans | `atkinson` (Atkinson Hyperlegible Next), `dmsans` (DM Sans), `figtree` (Figtree), `plex` (IBM Plex Sans), `inter` (Inter), `lexend` (Lexend), `manrope` (Manrope), `outfit` (Outfit), `jakarta` (Plus Jakarta Sans), `poppins` (Poppins), `publicsans` (Public Sans), `rubik` (Rubik), `sourcesans` (Source Sans 3), `grotesk` (Space Grotesk), `worksans` (Work Sans) |
+| Serif | `crimson` (Crimson Pro), `garamond` (EB Garamond), `fraunces` (Fraunces), `lora` (Lora), `merriweather` (Merriweather), `playfair` (Playfair Display), `sourceserif` (Source Serif 4) |
+| Rounded | `comfortaa` (Comfortaa), `fredoka` (Fredoka), `nunito` (Nunito), `quicksand` (Quicksand) |
+| Mono | `firacode` (Fira Code), `plexmono` (IBM Plex Mono), `jetbrains` (JetBrains Mono), `sourcecode` (Source Code Pro), `spacemono` (Space Mono) |
+| Display | `bebas` (Bebas Neue), `dmserif` (DM Serif Display), `orbitron` (Orbitron), `oswald` (Oswald), `righteous` (Righteous) |
+
+A display font is made for headings: Bebas Neue has capitals only, and it, DM Serif Display and Righteous have one weight. The fonts have the letters of Western and Central European languages and of Turkish, but for two that have the Western ones alone, Fredoka and Orbitron. Righteous lacks the Romanian Ș and Ț, and Orbitron lacks Ø, Ð and Þ. Others, such as Cyrillic or Greek, and the ones a font lacks, come from a font on the device. A font this release doesn't have, such as one from a newer release's file, is read as `jakarta` in `font`, and as not set in `fontLight` or `headingFont`.
+
+The fonts you upload, on **Admin → Site look**, are listed under `fonts:`, and each can be chosen by its `id` wherever a font is:
+
+```yaml title="config.yaml"
+fonts:
+  - { id: upload1a2b3c4d, name: Our font, weight: 300, weightMax: 700 }
+```
+
+CtrlCenter writes these with the upload, and `name` is the one part to change by hand. The `id` is also the name of its file, `uploads/upload1a2b3c4d.woff2`. `weight` is the weight the font is drawn in, or with `weightMax` the lightest and the heaviest of a variable font. A font that's chosen but isn't there any more shows as `jakarta` in the text, and as the text's font in headings and numbers.
+
+#### Type settings
+
+`typography` sets the type beyond its fonts. Each part is optional, and one left out is as the app is drawn.
+
+```yaml title="config.yaml"
+settings:
+  theme:
+    typography:
+      textSize: large
+      headingCase: smallcaps
+      numberFont: jetbrains
+```
+
+| In `typography` | What it does |
+| --- | --- |
+| `textSize` | `small`, `standard` or `large`: the size of the text alone. Paddings and icons keep theirs, and a kiosk's ambient view sizes its text by the screen. Someone who chose a text size of their own, under My account, sees theirs in its place. |
+| `headingWeight` | `light`, `regular`, `standard` or `bold`, for titles, section names and labels. `standard` leaves each at the weight it's drawn in. |
+| `headingSpacing` | Their letter spacing: `tight`, `standard` or `wide` |
+| `headingCase` | Section labels such as FAVORITES: `uppercase`, `normal` (as written) or `smallcaps` |
+| `numberFont` | One of [the fonts](#fonts) for the clock, stats, uptimes and counts, with figures of one width where the font has them. Without it they're in the text's font, as a tile's dial and big figure always are. |
+
+`typographyLight` is light mode's, as a whole: without it light mode has the same as dark, and `typographyLight: {}` sets light mode standard while dark isn't. A part this release doesn't know is read as not set.
 
 ### Set up in the admin
 

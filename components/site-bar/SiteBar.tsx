@@ -2,18 +2,24 @@ import type { readPublicConfig } from "@/lib/api-auth";
 import { navPages } from "@/lib/nav";
 import { dashboardOf } from "@/lib/account-prefs";
 import { groupName } from "@/lib/groups";
-import { boardApps } from "@/lib/schema";
+import { boardApps, boardName } from "@/lib/schema";
 import { readMemberNotifications, unreadCount } from "@/lib/member-notifications";
 import { readConfigInternal } from "@/lib/config";
 import { ownTargets } from "@/lib/admin-search";
+import { paletteTheme } from "@/lib/site-theme";
+import { resolveThemeGallery } from "@/lib/theme";
+import { lookPlace } from "@/lib/site-search";
+import WallScreen from "../WallScreen";
+import { visibleBoards } from "@/lib/nav";
 import SiteBarClient, { type MenuPlace } from "./SiteBarClient";
 
 // The admin's integrations and alert channels, by id, type and name only.
 async function ownOf() {
-  const { integrations, settings } = await readConfigInternal();
+  const { integrations, settings, themes } = await readConfigInternal();
   return ownTargets({
     integrations: integrations.map(({ id, type, name }) => ({ id, type, name })),
     channels: settings.alerts.channels.map(({ id, type, name }) => ({ id, type, name })),
+    theme: paletteTheme(settings.theme, resolveThemeGallery(themes).map((r) => r.pack)),
   });
 }
 
@@ -21,6 +27,9 @@ type Public = Awaited<ReturnType<typeof readPublicConfig>>;
 
 // Where the page is: a board by its id, or one of the pages.
 export type SiteBarCurrent = `board:${string}` | "status" | "weather" | "calendar" | "media" | "reading" | "help" | "account" | "notifications" | "admin" | null;
+
+// The pages a board's cards open, where a tablet may be left.
+const WALL_PAGES = new Set<string>(["status", "weather", "calendar", "media", "reading"]);
 
 const initials = (name: string) => {
   const words = name.trim().split(/[\s._-]+/).filter(Boolean);
@@ -69,16 +78,22 @@ export default async function SiteBar({
     .map((p) => ({ ...p, current: current === p.id }));
   const account = viewer && !viewer.token ? viewer.account : null;
   const name = account ? account.name || account.id : "";
+  // What this person may change of the look (#335); an admin, everything.
+  const theming = isAdmin ? "all" : settings.visitorTheming;
   // The bell (#635): only while an admin has members' notifications on.
   const unread = account && settings.alerts.members.enabled ? unreadCount(await readMemberNotifications(account.id)) : null;
+  // The way back to a wall screen (#819), on the pages its board links to as
+  // well (#1199), above their heading. A board has its own.
+  const wallBoards = !onBoard && !viewer && current !== null && WALL_PAGES.has(current) ? visibleBoards(config.boards, null).map((b) => ({ id: b.id, name: boardName(b), offered: [] })) : null;
   return (
+    <>
     <SiteBarClient
       index={{
         // A check alone (#662) isn't an app to open.
         apps: boardApps(config.apps).map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, url: a.url, icon: a.icon, tags: a.tags })),
         bookmarks: config.bookmarks.map((b) => ({ id: b.id, name: b.name, url: b.url, icon: b.icon, group: groupName(config.groups, b.group) })),
         boards: boards.map(({ id, name, href, icon }) => ({ id, name, href, icon })),
-        pages: [...pages.map(({ id, name, href }) => ({ id, name, href })), { id: "account", name: account ? "My account" : "Settings", href: "/account" }],
+        pages: [...pages.map(({ id, name, href }) => ({ id, name, href })), { id: "account", name: account ? "My account" : "Settings", href: "/account" }, ...(theming === "none" ? [] : [lookPlace(theming === "all")])],
         search: { engine: settings.search.engine, customUrl: settings.search.customUrl, bangs: settings.search.bangs },
         // An admin's search runs the integrations' actions (#546). Which
         // have them on, the page can't see (the integrations are the
@@ -104,5 +119,11 @@ export default async function SiteBar({
       current={current}
       unread={unread}
     />
+    {wallBoards && (
+      <div className="mx-auto w-full max-w-8xl px-6 pt-6 empty:hidden sm:px-10">
+        <WallScreen boards={wallBoards} signedOut />
+      </div>
+    )}
+    </>
   );
 }

@@ -6,10 +6,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type Context,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import {
   detectTimezone,
   loadPrefs,
@@ -25,16 +27,18 @@ import {
   type Units,
   type VisitorPrefs,
 } from "@/lib/prefs";
-import { isValidTimeZone, localZone, zoneTag } from "@/lib/datetime";
+import { isValidTimeZone, localZone, zoneTag, type TimeFormat } from "@/lib/datetime";
 import type { Mode, Theme } from "./prefs/themeApply";
 import { useLocationDetect } from "./prefs/useLocationDetect";
 import { useLook, type DefaultTheme, type LookValue } from "./prefs/useLook";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { useScheduledTheme, type ScheduleProps, type ThemeScheduleValue } from "./prefs/useScheduledTheme";
+import type { SiteLook } from "./prefs/siteLook";
 import { NOTHING_WAITING, useAccountSync, type AccountSyncState, type Waiting } from "./prefs/useAccountSync";
 import { useOtherTabs } from "./prefs/useOtherTabs";
 import { PrefsTooLarge } from "./prefs/PrefsTooLarge";
-import { flushAccountPrefs, readLocalPrefs, sendPrefs } from "@/lib/account-prefs-client";
+import { flushAccountPrefs, readLocalPrefs, sendPrefs, tellOwnPrefs } from "@/lib/account-prefs-client";
+import { NAME_SETTLED, nameWaits } from "@/lib/pending-name";
 import { reloadWhenShownAfterSignOut } from "@/lib/sign-out";
 import type { ReplacedChoices } from "@/lib/account-prefs-keys";
 
@@ -78,6 +82,11 @@ export type LocaleValue = {
   // The name put beside a time shown in `timezone` where that isn't the
   // site's ("Berlin"), else "" (#747): see withZone in lib/datetime.
   zoneTag: string;
+  // How times are written (#1225): the visitor's choice, else the site's.
+  timeFormat: TimeFormat;
+  // The one chosen here, "" while it's the site's.
+  chosenTimeFormat: TimeFormat | "";
+  siteTimeFormat: TimeFormat;
   units: Units;
   location: EffectiveLocation;
   detecting: boolean;
@@ -90,6 +99,8 @@ export type LocaleValue = {
   // one, which is greeted without a name.
   accountName: string;
   setTimezone: (tz: string) => void;
+  // "" goes back to the site's.
+  setTimeFormat: (format: TimeFormat | "") => void;
   setUnits: (units: Units) => void;
   setGreetingName: (name: string) => void;
   useMyLocation: () => void;
@@ -149,6 +160,12 @@ export type LookPrefs = LookValue & {
 
 export type PrefsValue = LocaleValue & LookPrefs & FavoritesValue;
 
+// Shows the open page, and the ones gone to from it, in a look of the site's
+// that was just stored (#937): the layout that draws the site's look isn't
+// asked for again on a move between pages. Nothing without a provider.
+const SiteLookContext = createContext<(look: SiteLook) => void>(() => {});
+export const useShowSiteLook = () => useContext(SiteLookContext);
+
 const LocaleContext = createContext<LocaleValue | null>(null);
 const LookContext = createContext<LookPrefs | null>(null);
 const FavoritesContext = createContext<FavoritesValue | null>(null);
@@ -156,8 +173,7 @@ const MyDashboardContext = createContext<MyDashboardValue | null>(null);
 // Where a signed-in account's changes stand (#1022), for My account to say,
 // with what the account said of one too big to keep (#1023), which keys are
 // still to reach it (#1043), and those whose change made here wasn't kept
-// while that's still to say (null: nothing to say), and whether the page
-// waits to load again to show the account's copy.
+// while that's still to say (null: nothing to say).
 type AccountSyncStatus = {
   state: AccountSyncState;
   tooLarge: string | null;
@@ -165,9 +181,15 @@ type AccountSyncStatus = {
   replaced: readonly string[] | null;
   // Which of the dashboard's single choices weren't kept (#1056).
   replacedChoices: ReplacedChoices | null;
-  reloadWaiting: boolean;
-  // Whether loading the page now would lose a draft typed on it.
-  hasDraft: () => boolean;
+  // Whether My account has shown them, which it says once it has, and their
+  // notice put away (#1110).
+  replacedSeen: boolean;
+  seeNotKept: () => void;
+  dismissNotKept: () => void;
+  // Whether a display name typed here is still to reach the account
+  // (#1102): it has a route of its own, so its card says so.
+  nameUnsent: boolean;
+  setNameUnsent: (unsent: boolean) => void;
 };
 const AccountSyncContext = createContext<AccountSyncStatus>({
   state: "saved",
@@ -175,8 +197,11 @@ const AccountSyncContext = createContext<AccountSyncStatus>({
   waiting: NOTHING_WAITING,
   replaced: null,
   replacedChoices: null,
-  reloadWaiting: false,
-  hasDraft: () => false,
+  replacedSeen: false,
+  seeNotKept: () => {},
+  dismissNotKept: () => {},
+  nameUnsent: false,
+  setNameUnsent: () => {},
 });
 export const useAccountSyncStatus = (): AccountSyncStatus => useContext(AccountSyncContext);
 
@@ -187,12 +212,13 @@ function useRequired<T>(ctx: Context<T | null>, name: string): T {
 }
 
 export const useLocalePrefs = (): LocaleValue => useRequired(LocaleContext, "useLocalePrefs");
-// The viewer's zone and the name put beside a time in it (#752), for the
+// The viewer's zone, the name put beside a time in it (#752) and how one is
+// written (#1225), for the
 // integration pages' kit, which also renders on its own in tests: there,
 // outside the provider, it is this runtime's zone, unnamed.
-export function useViewerZone(): { timezone: string; zoneTag: string } {
+export function useViewerZone(): Pick<LocaleValue, "timezone" | "zoneTag" | "timeFormat"> {
   const locale = useContext(LocaleContext);
-  return locale ? { timezone: locale.timezone, zoneTag: locale.zoneTag } : { timezone: localZone(), zoneTag: "" };
+  return locale ? { timezone: locale.timezone, zoneTag: locale.zoneTag, timeFormat: locale.timeFormat } : { timezone: localZone(), zoneTag: "", timeFormat: "12h" };
 }
 export const useLookPrefs = (): LookPrefs => useRequired(LookContext, "useLookPrefs");
 export const useFavorites = (): FavoritesValue => useRequired(FavoritesContext, "useFavorites");
@@ -209,6 +235,8 @@ export function useVisitorPrefs(): PrefsValue {
 
 type Defaults = {
   timezone: string;
+  // The site's (#1225): 12 hours without one.
+  timeFormat?: TimeFormat;
   latitude: number;
   longitude: number;
   // The site location's name, when it has one (#741).
@@ -216,15 +244,17 @@ type Defaults = {
   units: Units;
 };
 
+const NO_PACKS: ThemePack[] = [];
+
 export function PrefsProvider({
   defaults,
   weatherEnabled,
   ipLocation = true,
-  defaultTheme,
+  defaultTheme: servedTheme,
   initialBoardTheme = null,
   visitorTheming = "all",
-  packs = [],
-  schedule = null,
+  packs: servedPacks = NO_PACKS,
+  schedule: servedSchedule = null,
   account = null,
   first = null,
   children,
@@ -256,6 +286,12 @@ export function PrefsProvider({
   first?: FirstPrefs | null;
   children: ReactNode;
 }) {
+  // The site's look as the server drew it, or as Admin has stored it since:
+  // that stands until the server draws the page again.
+  const [stored, setStored] = useState<{ over: DefaultTheme; look: SiteLook | null }>({ over: servedTheme, look: null });
+  if (stored.over !== servedTheme) setStored({ over: servedTheme, look: null });
+  const showSiteLook = useCallback((next: SiteLook) => setStored((s) => ({ ...s, look: next })), []);
+  const { defaultTheme, schedule, packs } = stored.look ?? { defaultTheme: servedTheme, schedule: servedSchedule, packs: servedPacks };
   // Start as the server drew the page, so the first client render matches
   // it: the site's defaults, or a signed-in account's own from its copy
   // (#1030: the page was drawn with °F and no favorites, then jumped).
@@ -274,16 +310,42 @@ export function PrefsProvider({
   // is open — whatever the switch says, as the no-flash script paints it.
   const scheduled = useScheduledTheme(schedule ?? null);
   const [boardTheme, setBoardTheme] = useState<DefaultTheme | null>(initialBoardTheme);
-  const { look, resetLook, followSchedule, setFollowSchedule } = useLook(
+  const { look, resetLook, followSchedule, setFollowSchedule, reread } = useLook(
     boardTheme ?? scheduled.theme ?? defaultTheme,
     {
       policy: visitorTheming,
       packs,
       unscheduled: boardTheme || !schedule ? null : schedule.base,
-    }
+    },
+    first?.look
   );
 
-  const sync = useAccountSync(account?.id ?? null);
+  // Another device's changes, put in this browser's copy, shown in place
+  // (#1110).
+  const show = useCallback(() => {
+    setPrefs(loadPrefs());
+    setFavorites(loadFavorites());
+    setDashboard(loadDashboard());
+    reread();
+  }, [reread]);
+  const redrawRef = useRef<(() => void) | null>(null);
+  const redraw = useCallback(() => redrawRef.current?.(), []);
+  const sync = useAccountSync(account?.id ?? null, show, redraw);
+  const [nameUnsent, setNameUnsent] = useState(false);
+  const signedInAs = account?.id;
+  const signedInName = account?.name ?? "";
+  useEffect(() => {
+    if (!signedInAs) return;
+    const look = () => setNameUnsent(nameWaits(signedInAs, signedInName));
+    look();
+    window.addEventListener(NAME_SETTLED, look);
+    return () => window.removeEventListener(NAME_SETTLED, look);
+  }, [signedInAs, signedInName]);
+  // For the next page's first paint (#1108), as the zone, clock and units
+  // change.
+  useEffect(() => {
+    if (signedInAs) tellOwnPrefs(signedInAs);
+  }, [signedInAs, prefs]);
   useOtherTabs();
 
   const persist = useCallback((next: VisitorPrefs) => {
@@ -417,6 +479,11 @@ export function PrefsProvider({
     [prefs, persist]
   );
 
+  const setTimeFormat = useCallback(
+    (timeFormat: TimeFormat | "") => persist({ ...prefs, timeFormat: timeFormat || undefined }),
+    [prefs, persist]
+  );
+
   const setUnits = useCallback(
     (units: Units) => persist({ ...prefs, units }),
     [prefs, persist]
@@ -452,12 +519,16 @@ export function PrefsProvider({
           isDefault: true,
         };
     const timezone = prefs.timezone || detectedTz || defaults.timezone;
+    const siteTimeFormat = defaults.timeFormat ?? "12h";
     return {
       timezone,
       zoneTag: zoneTag(timezone, defaults.timezone),
       chosenTimezone: prefs.timezone ?? "",
       browserTimezone: detectedTz ?? "",
       siteTimezone: defaults.timezone,
+      timeFormat: prefs.timeFormat || siteTimeFormat,
+      chosenTimeFormat: prefs.timeFormat ?? "",
+      siteTimeFormat,
       siteUnits: defaults.units,
       units: prefs.units || defaults.units,
       location,
@@ -469,6 +540,7 @@ export function PrefsProvider({
       greetingName: account ? "" : (prefs.greetingName ?? ""),
       accountName: account?.name ?? "",
       setTimezone,
+      setTimeFormat,
       setUnits,
       setGreetingName,
       useMyLocation,
@@ -484,6 +556,7 @@ export function PrefsProvider({
     weatherEnabled,
     account,
     setTimezone,
+    setTimeFormat,
     setUnits,
     setGreetingName,
     useMyLocation,
@@ -537,14 +610,19 @@ export function PrefsProvider({
       waiting: sync.waiting,
       replaced: sync.replaced,
       replacedChoices: sync.replacedChoices,
-      reloadWaiting: sync.reloadWaiting,
-      hasDraft: sync.hasDraft,
+      replacedSeen: sync.replacedSeen,
+      seeNotKept: sync.seeNotKept,
+      dismissNotKept: sync.dismissNotKept,
+      nameUnsent,
+      setNameUnsent,
     }),
-    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.replacedChoices, sync.reloadWaiting, sync.hasDraft]
+    [sync.state, sync.tooLarge, sync.waiting, sync.replaced, sync.replacedChoices, sync.replacedSeen, sync.seeNotKept, sync.dismissNotKept, nameUnsent]
   );
   useEffect(() => changed(), [prefs, favorites, dashboard, look, changed]);
 
   return (
+    <SiteLookContext.Provider value={showSiteLook}>
+    {account && <Redraw byRef={redrawRef} />}
     <LocaleContext.Provider value={locale}>
       <BoardThemeContext.Provider value={setBoardTheme}>
       <LookContext.Provider value={lookValue}>
@@ -557,7 +635,20 @@ export function PrefsProvider({
       </LookContext.Provider>
       </BoardThemeContext.Provider>
     </LocaleContext.Provider>
+    </SiteLookContext.Provider>
   );
+}
+
+// Has the server draw the page again, keeping what's open and typed on it.
+function Redraw({ byRef }: { byRef: { current: (() => void) | null } }) {
+  const router = useRouter();
+  useEffect(() => {
+    byRef.current = () => router.refresh();
+    return () => {
+      byRef.current = null;
+    };
+  }, [byRef, router]);
+  return null;
 }
 
 const NO_FAVORITES: FavoritesValue = { favorites: [], loaded: true, toggleFavorite: () => {}, orderFavorites: () => {} };

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { configSchema, newInstance, type Board } from "@/lib/schema";
-import { WIDTHS, boardRows, rowLine, shownElsewhere, typeLabel, visibilityOf, widthLabel, withPlace, withShown, withSpan } from "./boardView";
+import { WIDTHS, boardRows, landing, rowLine, shownElsewhere, statusShows, typeLabel, visibilityOf, weatherAhead, widthLabel, withHeading, withPlace, withShown, withSpan } from "./boardView";
 
 // A board as the Boards & widgets page lists it (#588).
 const config = configSchema.parse({});
@@ -43,6 +43,16 @@ describe("withShown", () => {
   });
 });
 
+// A card's Look offers it beside the heading's sizes (#831).
+describe("withHeading", () => {
+  it("hides one widget's heading, and keeps nothing once it's shown again", () => {
+    const hidden = withHeading(home.layout.sections, "apps", false);
+    expect(hidden.find((r) => r.widget === "apps")).toEqual({ widget: "apps", span: 24, hidden: false, hideLabel: true });
+    expect(hidden.filter((r) => r.widget !== "apps")).toEqual(home.layout.sections.filter((r) => r.widget !== "apps"));
+    expect(withHeading(hidden, "apps", true)).toEqual(home.layout.sections);
+  });
+});
+
 describe("withSpan", () => {
   it("changes the width and nothing else", () => {
     const next = withSpan(home.layout.sections, "apps", "apps", 12);
@@ -56,7 +66,7 @@ describe("withSpan", () => {
 });
 
 describe("withPlace", () => {
-  const shown = ["greeting", "favorites", "apps"];
+  const shown = ["greeting", "favorites", "apps"].map((id) => ({ id }));
   const order = (rows: Board["layout"]["sections"]) => rows.map((r) => r.widget);
 
   it("moves a widget among the shown ones, the hidden rows after them", () => {
@@ -70,6 +80,20 @@ describe("withPlace", () => {
     expect(withPlace(home.layout.sections, shown, "greeting", -1)).toBe(home.layout.sections);
     expect(withPlace(home.layout.sections, shown, "clock", 0)).toBe(home.layout.sections);
   });
+
+  it("keeps a section's widgets together, and steps any other over it (#829)", () => {
+    // a [b c d] e
+    const list = [{}, { area: "s" }, { area: "s" }, { area: "s" }, {}];
+    expect([1, 2, 3, 4].map((to) => landing(list, 0, to))).toEqual([3, 3, 3, 4]);
+    expect([3, 2, 1, 0].map((to) => landing(list, 4, to))).toEqual([1, 1, 1, 0]);
+    // One in it stops at its ends.
+    expect([0, 1, 3, 4].map((to) => landing(list, 2, to))).toEqual([1, 1, 3, 3]);
+    const rows = home.layout.sections.map((r) => (r.widget === "favorites" || r.widget === "apps" ? { ...r, area: "s" } : r));
+    const placed = boardRows({ ...home, layout: { sections: rows, areas: [{ id: "s", title: "Start here" }] } }, widgets).filter((w) => !w.hidden);
+    expect(order(withPlace(rows, placed, "greeting", 1))).toEqual(["favorites", "apps", "greeting", "clock"]);
+    expect(withPlace(rows, placed, "favorites", 0)).toBe(rows);
+    expect(order(withPlace(rows, placed, "favorites", 2))).toEqual(["greeting", "apps", "favorites", "clock"]);
+  });
 });
 
 describe("the words for a row", () => {
@@ -78,13 +102,17 @@ describe("the words for a row", () => {
   const row = (id: string) => rows.find((r) => r.id === id)!;
 
   it("names the offered widths, and counts columns for any other", () => {
-    expect(WIDTHS.map((w) => widthLabel(w.span))).toEqual(["A third", "Half", "Two thirds", "Full"]);
+    expect(WIDTHS.map((w) => widthLabel(w.span))).toEqual(["A quarter", "A third", "Half", "Two thirds", "Full"]);
     expect(widthLabel(10)).toBe("10 of 24 columns");
   });
 
   it("says how a shown widget sits, and where else it is", () => {
     expect(rowLine(row("greeting"), "Greeting")).toBe("Two thirds width");
     expect(rowLine(row("apps"), "Applications", shownElsewhere("apps", [home, media], "home"))).toBe("Full width · also on Media");
+    // Left out on phones alone (#828).
+    expect(rowLine(row("greeting"), "Greeting", [], undefined, null, true)).toBe("Two thirds width · not on phones");
+    // And its section (#829).
+    expect(rowLine(row("apps"), "Applications", ["Media"], undefined, null, false, "Start here")).toBe("Full width · in Start here · also on Media");
   });
 
   // #1165's try-out: "Plex 2" and "Plex 3" read the same until opened.
@@ -98,6 +126,9 @@ describe("the words for a row", () => {
     expect(visibilityOf({ ...newInstance("api", "a"), visibility: "admin" })).toBe("admin");
     expect(visibilityOf(newInstance("notes", "n"))).toBeUndefined();
     expect(visibilityOf(undefined)).toBeUndefined();
+    // The Media page's cards go by the page's audience (#1202).
+    const media = { mediaAdded: "members", mediaEpisodes: "unfed", mediaFilms: "everyone" } as const;
+    expect((["mediaAdded", "mediaEpisodes", "mediaFilms"] as const).map((t) => visibilityOf(newInstance(t, t), media))).toEqual(["members", "nobody", "public"]);
   });
 
   it("says what kind a renamed widget is", () => {
@@ -116,5 +147,32 @@ describe("the words for a row", () => {
   it("counts only the boards that show a widget, not ones that hide it", () => {
     expect(shownElsewhere("clock", [home, media], "media")).toEqual([]);
     expect(shownElsewhere("apps", [home, media], "media")).toEqual(["home"]);
+  });
+});
+
+// #1226's try-out: "Weather", "Weather 2" and "Weather 3" read the same
+// until each was opened.
+describe("a weather card's line", () => {
+  const card = (patch: object) => ({ ...newInstance("weather", "sky"), ...patch });
+  it("says what it has ahead, and nothing more of one with the weather now", () => {
+    expect(weatherAhead(card({ show: "hours", hours: 12 }))).toBe("next 12 hours");
+    expect(weatherAhead(card({ show: "days", days: 7 }))).toBe("7 days");
+    expect(weatherAhead(card({}))).toBeNull();
+    expect(weatherAhead(newInstance("notes", "n"))).toBeNull();
+    const row = { id: "sky", type: "weather" as const, span: 8, hidden: false };
+    expect(rowLine(row, "Weather 2", [], undefined, "next 12 hours")).toBe("Weather · next 12 hours · a third width");
+    expect(rowLine(row, "Weather", [], undefined, null)).toBe("A third width");
+  });
+});
+
+// #1227: so can two status cards.
+describe("statusShows", () => {
+  const card = (patch: object) => ({ ...newInstance("status", "s"), ...patch });
+  it("says when it's a list, and when it's about some apps", () => {
+    expect(statusShows(card({}))).toBeNull();
+    expect(statusShows(card({ view: "list", range: "d7" }))).toBe("list, uptime over 7 days");
+    expect(statusShows(card({ filter: { group: "media", tag: "hd", apps: [] } }), [{ id: "media", name: "Media" }])).toBe("Media · #hd");
+    expect(statusShows(card({ view: "list", filter: { group: "", tag: "", apps: ["plex"] } }))).toBe("list, uptime over 24 hours · one app");
+    expect(statusShows(newInstance("notes", "n"))).toBeNull();
   });
 });

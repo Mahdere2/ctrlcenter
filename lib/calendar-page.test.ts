@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
+import { calendarSchema } from "./schema/widgets";
 import {
   addDays,
+  aheadRows,
   canPage,
   clampDay,
   dayBounds,
@@ -17,6 +19,7 @@ import {
   pageDay,
   readCalendarMemory,
   relativeDay,
+  rowWords,
   viewDay,
   viewLabel,
   weekOf,
@@ -25,6 +28,8 @@ import {
   CALENDAR_COLORS,
   FEED_COLORS,
   SOURCE_COLORS,
+  headerEntries,
+  monthKeyDay,
 } from "./calendar-page";
 import { contrast } from "./color";
 
@@ -188,6 +193,7 @@ describe("a day's entries (#839)", () => {
   it("says when in full, for its details", () => {
     expect(entryWhen(entries[0], "UTC")).toBe("Friday, December 25, 3:00 PM");
     expect(entryWhen(entry({ start: at("2026-12-25T15:00Z"), end: at("2026-12-25T15:45Z") }), "America/Chicago")).toBe("Friday, December 25, 9:00 – 9:45 AM");
+    expect(entryWhen(entry({ start: at("2026-12-17T21:00Z"), end: at("2026-12-18T00:00Z") }), "UTC")).toBe("Thursday, December 17, 9:00 PM – 12:00 AM");
     expect(entryWhen(entries[4], "UTC")).toBe("Thu, Dec 24, 8:00 PM – Fri, Dec 25, 2:00 AM");
     expect(entryWhen(entries[1], "America/Chicago")).toBe("Friday, December 25, 2026");
     expect(entryWhen(entry({ start: at("2026-12-21T00:00Z"), end: at("2027-01-05T00:00Z"), allDay: true }), "UTC")).toBe("December 21, 2026 – January 4, 2027");
@@ -234,6 +240,18 @@ describe("a day's entries (#839)", () => {
     expect(entryDays(old, "UTC", FROM, TO, now).at(-1)).toBe("2026-12-17");
     // Read in Auckland, it's already the 18th.
     expect(entryDays(notice, "Pacific/Auckland", FROM, TO, now).at(-1)).toBe("2026-12-18");
+  });
+
+  // Its start is the site's today, which is yesterday or tomorrow elsewhere.
+  it("puts one with no start on the reader's today, in any zone", () => {
+    const notice = entry({ id: "slow", source: "notices", title: "Slow uploads", start: at("2026-12-17T00:00Z"), allDay: true, untilRemoved: true });
+    const evening = at("2026-12-17T20:00Z");
+    const early = at("2026-12-17T03:00Z");
+    expect(entryDays(notice, "Australia/Sydney", FROM, TO, evening)).toEqual(["2026-12-18"]);
+    expect(entryDays(notice, "America/Los_Angeles", FROM, TO, early)).toEqual(["2026-12-16"]);
+    for (const [zone, now] of [["Australia/Sydney", evening], ["America/Los_Angeles", early], ["UTC", early]] as const) {
+      expect(aheadRows([notice], now, zone).map((r) => rowWords(r, now, zone))).toEqual([{ day: "Today", time: "Now" }]);
+    }
   });
 
   it("never counts an announcement on until it's taken down as over, and says it's on from its start", () => {
@@ -325,6 +343,7 @@ describe("what the device remembers (#839)", () => {
 describe("the sun's day (#839)", () => {
   it("says how long it's up, or that it doesn't set or rise", () => {
     expect(dayLength([at("2026-12-17T13:14Z"), at("2026-12-17T22:39Z")])).toBe("9 h 25 min");
+    expect(dayLength([at("2026-12-22T13:16:05Z"), at("2026-12-22T22:23:55Z")])).toBe("9 h 7 min");
     expect(dayLength("up")).toBe("The sun doesn't set");
     expect(dayLength("down")).toBe("The sun doesn't rise");
   });
@@ -342,7 +361,7 @@ describe("the sources' colours (#839)", () => {
     const fs = await import("node:fs/promises");
     const css = await fs.readFile(new URL("../app/globals.css", import.meta.url), "utf8");
     const block = (selector: string) => css.match(new RegExp(`${selector} \\{[^}]*?--cal-1:[^}]*\\}`))?.[0] ?? "";
-    for (const [selector, page] of [[":root", "#06070d"], ["\\.theme-light", "#eceef3"]] as const) {
+    for (const [selector, page] of [[":root,\\n\\.theme-dark", "#06070d"], ["\\.theme-light", "#eceef3"]] as const) {
       const text = block(selector);
       for (let n = 1; n <= CALENDAR_COLORS; n++) {
         const color = text.match(new RegExp(`--cal-${n}: (#[0-9a-f]{6});`))?.[1];
@@ -363,5 +382,31 @@ describe("missingWords", () => {
       "Couldn't read Family and Work just now, so what's on them isn't here. Still waiting for Episodes."
     );
     expect(missingWords([{ label: "A", late: true }, { label: "B", late: true }, { label: "C", late: true }])).toBe("Still waiting for A, B and C.");
+  });
+});
+
+describe("the header's entries and the month's keys (#1150)", () => {
+  const timed = (id: string, hour: number): CalendarEntry => ({ id, source: "a", title: id, start: Date.UTC(2026, 11, 17, hour), allDay: false });
+  const day = [8, 9, 10, 18, 19].map((h) => timed(`at${h}`, h));
+  const listed = (count: number) => headerEntries(day, count, Date.UTC(2026, 11, 17, 12), "UTC").map((e) => e.id);
+  it("lists what's still ahead before what's over, in the day's order", () => {
+    expect(listed(5)).toEqual(["at8", "at9", "at10", "at18", "at19"]);
+    expect(listed(3)).toEqual(["at10", "at18", "at19"]);
+    expect(listed(2)).toEqual(["at18", "at19"]);
+    expect(listed(1)).toEqual(["at18"]);
+  });
+  it("goes to the same date a month on, or that month's last", () => {
+    expect(monthKeyDay("PageDown", "2027-01-31")).toBe("2027-02-28");
+    expect(monthKeyDay("PageUp", "2027-01-15")).toBe("2026-12-15");
+    expect(monthKeyDay("ArrowDown", "2026-12-28")).toBe("2027-01-04");
+    expect(monthKeyDay("Enter", "2026-12-28")).toBeNull();
+  });
+});
+
+describe("a calendar's name (#1150)", () => {
+  it("is cut at 40 letters, not dropped", () => {
+    expect(calendarSchema.parse({ name: ` ${"Family ".repeat(9)}` }).name).toBe("Family Family Family Family Family Famil");
+    expect(calendarSchema.parse({}).name).toBeUndefined();
+    expect(calendarSchema.parse({ name: 7 }).name).toBeUndefined();
   });
 });

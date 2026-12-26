@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { newInstance } from "@/lib/schema/instances";
@@ -7,6 +7,7 @@ import type { AppItem } from "@/lib/schema";
 import type { HomeData } from "@/lib/widgets/data";
 import type { LayoutWidget } from "@/lib/layout";
 import { CustomizeBanner, CustomizeProvider } from "../Customize";
+import { StatusProvider } from "../StatusProvider";
 
 // The dashboard on a phone (#642): favorites first as icons, with
 // Customize to pin by touch (#633); apps widgets that fold.
@@ -91,13 +92,13 @@ describe("the dashboard on a phone (#642)", () => {
         {WIDGET_RENDERERS.apps(widget("media", "apps"), ctx())}
       </CustomizeProvider>
     );
-    screen.getByText(/Nothing pinned yet/);
+    screen.getByText(/No favorites pinned/);
     // No pin to find on a phone's compact tile until Customize is on.
-    expect(screen.getByRole("button", { name: "Pin Plex to favorites" }).className).toContain("max-md:hidden");
+    expect(screen.getByRole("button", { name: "Pin Plex to favorites" }).className).toContain("on-phone:hidden");
     await user.click(screen.getAllByRole("button", { name: "Customize" })[0]);
     screen.getByText("Customizing.");
     const pin = screen.getByRole("button", { name: "Pin Plex to favorites" });
-    expect(pin.className).not.toContain("max-md:hidden");
+    expect(pin.className).not.toContain("on-phone:hidden");
     expect(pin.className).toContain("h-11 w-11");
     await user.click(pin);
     expect(screen.getByRole("button", { name: "Unpin Plex" }).getAttribute("aria-pressed")).toBe("true");
@@ -171,7 +172,7 @@ describe("the dashboard on a phone (#642)", () => {
 
   it("shows the pinned apps four across as icons", () => {
     render(<CustomizeProvider>{WIDGET_RENDERERS.favorites(widget("favorites", "favorites"), ctx({ favoriteApps: [apps[0], apps[2]] }))}</CustomizeProvider>);
-    const phone = screen.getAllByRole("button", { name: "Customize" })[0].closest("div.md\\:hidden")!;
+    const phone = screen.getAllByRole("button", { name: "Customize" })[0].closest("div.off-phone\\:hidden")!;
     expect(within(phone as HTMLElement).getAllByRole("link")).toHaveLength(2);
     within(phone as HTMLElement).getByRole("link", { name: "Plex" });
     within(phone as HTMLElement).getByRole("link", { name: "Wiki" });
@@ -192,11 +193,49 @@ describe("the dashboard on a phone (#642)", () => {
     expect(media.getAttribute("aria-expanded")).toBe("true");
     expect(tools.getAttribute("aria-expanded")).toBe("false");
     const toolsBox = document.getElementById(tools.getAttribute("aria-controls")!)!;
-    expect(toolsBox.className).toContain("max-md:hidden");
-    expect(toolsBox.firstElementChild!.className).toContain("max-md:grid-cols-2");
+    expect(toolsBox.className).toContain("on-phone:hidden");
+    expect(toolsBox.firstElementChild!.className).toContain("on-phone:grid-cols-2");
     await user.click(tools);
     expect(tools.getAttribute("aria-expanded")).toBe("true");
-    expect(toolsBox.className).not.toContain("max-md:hidden");
+    expect(toolsBox.className).not.toContain("on-phone:hidden");
+  });
+
+  // #1221: "Tools 3 apps" gave no sign that the NAS in it was down.
+  it("says when an app in a folded group is down, or in maintenance, and not once it's open", async () => {
+    const user = userEvent.setup();
+    const asked = vi.spyOn(globalThis, "fetch");
+    const answer = (results: object[]) => asked.mockImplementation(async () => Response.json({ checkedAt: Date.now(), results }));
+    const nas = { id: "nas", up: false, status: null, ms: 0 };
+    const plex = { id: "plex", up: true, status: 200, ms: 20 };
+    const show = () =>
+      render(
+        <StatusProvider>
+          <CustomizeProvider>{WIDGET_RENDERERS.apps(widget("tools", "apps"), ctx())}</CustomizeProvider>
+        </StatusProvider>
+      );
+    const said = () => screen.getByRole("button", { name: /^Tools/ }).textContent;
+    try {
+      // An app of another group, which this viewer's answer has too.
+      answer([plex, nas, { ...nas, id: "elsewhere" }]);
+      const one = show();
+      await waitFor(() => expect(said()).toBe("Tools3 apps · 1 down"));
+      await user.click(screen.getByRole("button", { name: /^Tools/ }));
+      expect(said()).toBe("Tools3 apps");
+      one.unmount();
+
+      answer([{ ...plex, up: false }, { ...nas, maintenance: true }]);
+      const two = show();
+      await waitFor(() => expect(said()).toBe("Tools3 apps · 1 down · 1 in maintenance"));
+      two.unmount();
+
+      // Not one still waiting for its first check, nor one with a warning.
+      answer([{ ...plex, warning: "Certificate expires in 5 days" }, { ...nas, pending: true }]);
+      show();
+      await screen.findByRole("img", { name: /Certificate/, hidden: true });
+      expect(said()).toBe("Tools3 apps");
+    } finally {
+      asked.mockRestore();
+    }
   });
 
   it("leaves an apps widget unfolded in the layout editor", () => {

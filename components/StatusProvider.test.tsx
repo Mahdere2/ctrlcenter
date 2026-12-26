@@ -1,6 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
-import { ANSWER_MS, StatusDot, StatusProvider, StatusSummary, useStatusHealth } from "./StatusProvider";
+import { ANSWER_MS, StatusProvider, StatusSummary, TileMark, useAppMark, useStatusHealth } from "./StatusProvider";
+import { gatewayWarning } from "@/lib/status";
+import { statusAnnouncementSchema } from "@/lib/schema";
+
+function StatusDot({ id }: { id: string }) {
+  const mark = useAppMark(id);
+  return mark && <TileMark mark={mark} />;
+}
+
+function Said({ id }: { id: string }) {
+  const mark = useAppMark(id);
+  return mark && <p>{`${mark.label} | ${mark.title}`}</p>;
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -23,7 +35,7 @@ describe("an app tile's status dot", () => {
       )
     );
     render(
-      <StatusProvider>
+      <StatusProvider who="member">
         {["plex", "nas", "wiki", "db"].map((id) => (
           <StatusDot key={id} id={id} />
         ))}
@@ -36,6 +48,38 @@ describe("an app tile's status dot", () => {
     expect(screen.getByRole("img", { name: "Working, Certificate expires in 5 days" })).toBeTruthy();
     expect(screen.queryByRole("img", { name: /Online|Offline/ })).toBeNull();
   });
+});
+
+// The try-out of #833: a tile said "Down" where its tooltip and its label said
+// "Unreachable", and "Needs a look" where they said "Working".
+it("any style but the dot says one word for a state, to see, to hear and to point at", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        checkedAt: Date.now(),
+        results: [
+          { id: "plex", up: true, status: 200, ms: 20 },
+          { id: "wiki", up: false, status: null, ms: 3, reason: "Connection refused" },
+          { id: "nas", up: false, status: 500, ms: 3 },
+          { id: "db", up: true, status: 200, ms: 9, warning: "Certificate expires in 5 days" },
+          { id: "job", up: false, status: null, ms: 0, maintenance: true },
+        ],
+      })
+    )
+  );
+  render(
+    <StatusProvider style="border" who="member">
+      {["plex", "wiki", "nas", "db", "job"].map((id) => (
+        <Said key={id} id={id} />
+      ))}
+    </StatusProvider>
+  );
+  await screen.findByText("Up | Up · HTTP 200 · 20ms");
+  screen.getByText("Down: Unreachable | Down · Unreachable · Connection refused");
+  screen.getByText("Down | Down · HTTP 500");
+  screen.getByText("Needs a look: Certificate expires in 5 days | Needs a look · Certificate expires in 5 days");
+  screen.getByText("Maintenance | Maintenance");
 });
 
 // #1071 put a keyword or JSON check's miss in the dot's tooltip, over the
@@ -54,26 +98,37 @@ describe("a down dot's tooltip", () => {
         })
       )
     );
-  const dots = (isAdmin?: boolean) =>
+  const dots = (who?: "admin" | "member") =>
     render(
-      <StatusProvider isAdmin={isAdmin}>
+      <StatusProvider who={who}>
         <StatusDot id="wiki" />
         <StatusDot id="nas" />
       </StatusProvider>
     );
 
-  it("gives an admin the reason over the code", async () => {
+  it.each(["admin", "member"] as const)("gives a signed-in %s the reason over the code", async (who) => {
     stub();
-    dots(true);
+    dots(who);
     expect((await screen.findByRole("img", { name: "Not working" })).getAttribute("title")).toBe("Not working · Keyword not found");
     expect(screen.getByRole("img", { name: "Unreachable" }).getAttribute("title")).toBe("Unreachable · Connection refused");
   });
 
-  it("gives anyone else what it gave before: the code, or the reason without one", async () => {
+  // #1191: the words the Status page gives them, and nothing of the check.
+  it("tells a visitor of a warning without its code", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ checkedAt: Date.now(), results: [{ id: "wiki", up: true, status: 502, ms: 5, warning: gatewayWarning(502) }] }))
+    );
+    dots();
+    const dot = await screen.findByRole("img", { name: "Working, The app behind its proxy isn't responding" });
+    expect(dot.getAttribute("title")).toBe("Working · The app behind its proxy isn't responding");
+  });
+
+  it("gives a signed-out visitor the plain words alone", async () => {
     stub();
     dots();
-    expect((await screen.findByRole("img", { name: "Not working" })).getAttribute("title")).toBe("Not working · HTTP 200");
-    expect(screen.getByRole("img", { name: "Unreachable" }).getAttribute("title")).toBe("Unreachable · Connection refused");
+    expect((await screen.findByRole("img", { name: "Not working" })).getAttribute("title")).toBe("Not working");
+    expect(screen.getByRole("img", { name: "Unreachable" }).getAttribute("title")).toBe("Unreachable");
   });
 });
 
@@ -103,6 +158,28 @@ describe("a board's status line", () => {
     expect(line.textContent).toMatch(/^Old NAS is down · since .+, for\u00a02h\u00a03m/);
   });
 
+  // #1332: the header card had an empty strip.
+  it("says it can't check when nothing answers, in the header card and on a card of its own", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 500 })));
+    for (const variant of ["row", "card"] as const) {
+      const { unmount } = render(
+        <StatusProvider>
+          <StatusSummary apps={APPS} variant={variant} />
+        </StatusProvider>
+      );
+      expect((await screen.findByRole("link")).textContent, variant).toMatch(/^Can’t check the apps right now/);
+      unmount();
+    }
+    // An incident the admin posted is said all the same, as on the Status page.
+    const incident = statusAnnouncementSchema.parse({ id: "wifi", kind: "incident", title: "The Wi-Fi is down", body: "" });
+    render(
+      <StatusProvider incidents={[incident]}>
+        <StatusSummary apps={APPS} />
+      </StatusProvider>
+    );
+    expect((await screen.findByRole("link")).textContent).toMatch(/^The Wi-Fi is down/);
+  });
+
   it("names the one down longest when several are, and says nothing of since when unmarked", async () => {
     answer([
       { id: "plex", up: false, status: 502, ms: 5, downSince: Date.now() - 10 * 60_000 },
@@ -123,6 +200,30 @@ describe("a board's status line", () => {
       </StatusProvider>
     );
     expect((await screen.findByRole("link")).textContent).toMatch(/^Old NAS is down(Uptime|$)/);
+  });
+
+  // #833: a status card's line is marked as a tile is, by the styles that are
+  // drawn on a card; the header card's, one part of a card, keeps its dot.
+  it("takes the boards' style on a card of its own", async () => {
+    answer([{ id: "nas", up: false, status: null, ms: 3 }]);
+    for (const [style, variant, marked] of [
+      ["border", "card", true],
+      ["bar", "card", true],
+      ["pill", "card", false],
+      ["ring", "card", false],
+      ["border", "row", false],
+    ] as const) {
+      const { unmount } = render(
+        <StatusProvider style={style}>
+          <StatusSummary apps={APPS} variant={variant} />
+        </StatusProvider>
+      );
+      const line = await screen.findByRole("link");
+      expect(line.classList.contains(`state-${style}`), `${style} ${variant}`).toBe(marked);
+      expect(line.classList.contains("state-is-down"), `${style} ${variant}`).toBe(marked);
+      expect(line.querySelector(":scope > .rounded-full, :scope > span")!.classList.contains("hidden"), `${style} ${variant}`).toBe(marked);
+      unmount();
+    }
   });
 
   // #819's second try-out: with only a warning, the line said "All systems

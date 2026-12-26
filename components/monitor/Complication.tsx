@@ -16,6 +16,11 @@ import { TONE_DOT } from "./kit/tone";
 // links to Settings, so the face keeps its shape whether one service or all nine
 // are running. Purely presentational — the content comes from the glance.
 
+// One that leads nowhere doesn't rise under a pointer, as what can be pressed
+// does (#1169).
+const STILL =
+  "[--surface-lift:0px] [--surface-bg-hover:var(--surface-bg)] [--surface-border-hover:var(--surface-border)] [--surface-shadow-hover:var(--surface-shadow)]";
+
 export default function Complication({
   label,
   state,
@@ -26,6 +31,7 @@ export default function Complication({
   center,
   caption,
   ring,
+  arc,
   alert,
   calm,
   warn,
@@ -49,6 +55,8 @@ export default function Complication({
   caption: string;
   // 0..1 gauge fill; omitted → a plain number badge (no decorative ring).
   ring?: number;
+  // What the ring's arc is the share of, as a line keyed to its color.
+  arc?: string;
   alert?: boolean;
   // An alert whose headline is the good number, so it isn't drawn red
   // (#755).
@@ -78,15 +86,15 @@ export default function Complication({
     ? "w-full"
     : dim
       ? "grow-0 basis-60"
-      : "grow basis-full sm:basis-[calc(50%-0.375rem)] lg:basis-[calc(33.333%-0.5rem)]";
+      : "grow basis-full off-small:basis-[calc(50%-0.375rem)] off-tablet:basis-[calc(33.333%-0.5rem)]";
   // Bare, it fills the card's height, so the card's Open and Configure sit
   // at its foot and line up across a row whatever the cards beside it hold
   // (#878).
   const className = bare
     ? "flex min-h-[6.5rem] w-full flex-1 items-center gap-4 p-4"
     : `glass-card flex min-h-[7rem] items-center gap-4 p-4 ${sizing} ${
-        dim ? "[--surface-bg:transparent] [--surface-border-style:dashed] [--surface-shadow:none]" : ""
-      }`;
+        dim ? "[--surface-bg:transparent] [--surface-border-style:dashed] [--surface-shadow:0_0_transparent]" : ""
+      } ${href ? "" : STILL}`;
   // The name and lines come first in the markup and the gauge is drawn
   // before them, so a screen reader announces the service before its
   // numbers: "Portainer, 2 stopped …, 13 running" (#518).
@@ -94,36 +102,29 @@ export default function Complication({
     <>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {/* The state's word goes under the name when both don't fit,
-            rather than cutting the name short beside it ("SEEDBOX DELUGE
-            …", #1173), and a name still too long has its whole in a
-            tooltip. */}
-        <span className="flex flex-wrap items-center gap-x-1.5">
-          <span className="flex min-w-0 max-w-full items-center gap-1.5">
-            <span
-              aria-hidden
-              className={`h-1.5 w-1.5 shrink-0 rounded-full ${red ? TONE_DOT.down : amber ? TONE_DOT.warn : STATE_DOT[state]}`}
-            />
-            <span id={labelId} title={label} className="truncate text-[11px] font-medium tracking-wide text-ink-40 uppercase">
-              {label}
+            and a name too long for the tile goes on to a second line: cut
+            ("SEEDBOX DELUGE …", #1173), its rest was in a tooltip a touch
+            screen never shows (#1187). */}
+        <span className="flex items-start gap-1.5">
+          <span
+            aria-hidden
+            className={`mt-[0.33rem] h-1.5 w-1.5 shrink-0 rounded-full ${red ? TONE_DOT.down : amber ? TONE_DOT.warn : STATE_DOT[state]}`}
+          />
+          {/* What's before each of the two is drawn in its own left padding,
+              which is out of sight at the start of a line: the word has its
+              dot beside the name, and none under it. */}
+          <span className="min-w-0 flex-1 overflow-x-clip">
+            <span className="-ml-4 flex flex-wrap">
+              <span id={labelId} className="card-lead min-w-0 max-w-full pl-4 [overflow-wrap:anywhere] text-[11px] font-medium tracking-wide text-ink-40 section-label">
+                {label}
+              </span>
+              {/* The dot's amber alone doesn't say it (#518). */}
+              {state === "stale" && <StateWord ink="text-status-warning">Stale</StateWord>}
+              {amber && <StateWord ink="text-status-warning">Worth a look</StateWord>}
+              {/* Nor the red one, in the Monitor's word for it (#1173). */}
+              {red && <StateWord ink="text-status-down">Needs fixing</StateWord>}
             </span>
           </span>
-          {/* The dot's amber alone doesn't say it (#518). */}
-          {state === "stale" && (
-            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning uppercase">
-              · Stale
-            </span>
-          )}
-          {amber && (
-            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-warning uppercase">
-              · Worth a look
-            </span>
-          )}
-          {/* Nor the red one, in the Monitor's word for it (#1173). */}
-          {red && (
-            <span className="shrink-0 text-[11px] font-medium tracking-wide text-status-down uppercase">
-              · Needs fixing
-            </span>
-          )}
         </span>
         {lines.map((text, i) => (
           <span
@@ -133,13 +134,19 @@ export default function Complication({
             // status page's address, …/st…" ended there, with the rest only
             // in a tooltip).
             className={`${
-              state === "unreachable" ? "[overflow-wrap:anywhere]" : "max-sm:line-clamp-2 max-sm:[overflow-wrap:anywhere] sm:truncate"
-            } ${i === 0 ? "text-sm font-semibold text-ink-90" : "text-xs text-ink-45"}`}
+              state === "unreachable" ? "[overflow-wrap:anywhere]" : "on-small:line-clamp-2 on-small:[overflow-wrap:anywhere] off-small:truncate"
+            } ${lineInk(i === 0)}`}
             title={text}
           >
             {text}
           </span>
         ))}
+        {arc && (
+          <span className={`flex items-center gap-1.5 ${lineInk(lines.length === 0)}`}>
+            <span aria-hidden className={`h-2 w-2 shrink-0 rounded-[2px] ${ARC_KEY[arcTone(state, alert && !calm)]}`} />
+            <span className="min-w-0">{arc}</span>
+          </span>
+        )}
         {visual && <Visual visual={visual} />}
       </div>
       <span className="order-first flex shrink-0">
@@ -169,15 +176,39 @@ export default function Complication({
   );
 }
 
+function StateWord({ ink, children }: { ink: string; children: string }) {
+  return (
+    <span className={`relative shrink-0 pl-4 text-[11px] font-medium tracking-wide section-label ${ink}`}>
+      <span aria-hidden className="absolute inset-y-0 left-0 w-4 text-center text-ink-40">
+        {" "}·
+      </span>
+      {" "}
+      {children}
+    </span>
+  );
+}
+
+// The first of a tile's lines is its headline.
+const lineInk = (first: boolean) => (first ? "text-sm font-semibold text-ink-90" : "text-xs text-ink-45");
+
+// The arc's color, and its key's: red for trouble, amber for a last reading,
+// else the accent.
+type ArcTone = "down" | "warn" | "accent";
+const arcTone = (state: ServiceState, alert?: boolean): ArcTone => (alert ? "down" : state === "stale" ? "warn" : "accent");
+const ARC_STROKE: Record<ArcTone, string> = { down: "stroke-status-down", warn: "stroke-status-warning", accent: "stroke-[var(--accent-from)]" };
+const ARC_KEY: Record<ArcTone, string> = { down: "bg-status-down", warn: "bg-status-warning", accent: "bg-[var(--accent-from)]" };
+
 // What a dial's figure counts, under it: a caption that wraps at its
 // spaces rather than running past its column ("Mbps download", #878). In
 // its own case and at 10px (#1173): uppercased, a unit read "MB/S DOWN"
 // beside "Up 257 KB/s", and capitals fit the ring's 64px column only at
 // the 7px nobody could read ("DOWNLOADING" takes 73px at 9px, 57 in its
 // own case at 10).
+// As wide as its longest word, so a wide font cuts none ("downloading" in
+// Orbitron, #1267), and at least the readout's own width.
 function Caption({ children }: { children: string }) {
   return (
-    <span className="mt-1 line-clamp-2 max-w-full text-center text-[10px] leading-tight font-medium text-ink-45">
+    <span className="mt-1 line-clamp-2 w-min min-w-full text-center text-[10px] leading-tight font-medium text-ink-45">
       {children}
     </span>
   );
@@ -204,13 +235,11 @@ function Gauge({
   alert?: boolean;
 }) {
   const pct = Math.min(100, Math.max(0, ring * 100));
-  const tone = alert
-    ? "text-status-down"
-    : state === "stale"
-      ? "text-status-warning"
-      : "text-[var(--accent-from)]";
+  const tone = ARC_STROKE[arcTone(state, alert)];
   return (
-    <span className="flex w-16 shrink-0 flex-col items-center">
+    // A 64px column, which a theme's large text would be cut by: the
+    // figure and its caption hold their sizes (`type-hold`, #824).
+    <span className="type-hold flex min-w-16 shrink-0 flex-col items-center">
       <span className="relative inline-flex h-16 w-16 items-center justify-center">
         {/* Drawn only: its number and caption are read out (#1168). */}
         <svg aria-hidden viewBox="0 0 36 36" className="absolute inset-0 h-full w-full -rotate-90">
@@ -255,12 +284,17 @@ function NumberBadge({
   alert?: boolean;
 }) {
   // A longer figure is set smaller, so it fits the badge whole: four wide
-  // digits at the full size overran it ("6318" read "63…", #1131).
+  // digits at the full size overran it ("6318" read "63…", #1131). Those
+  // sizes are worked out for the text's font, so the figure stays in it
+  // under a theme with a font for numbers (#824), as the ring's does: a
+  // wide one cut "58k" to "5…".
   const size = center.length >= 5 ? "text-xl" : center.length === 4 ? "text-2xl" : "text-3xl";
   return (
-    <span className="flex h-16 w-16 shrink-0 flex-col items-center justify-center leading-none">
+    // A figure wider than the badge still widens it rather than lose a digit:
+    // Orbitron's four do (#1267). The name beside it gives way.
+    <span className="type-hold flex h-16 min-w-16 shrink-0 flex-col items-center justify-center leading-none">
       <span
-        className={`max-w-full truncate ${size} font-bold ${alert ? "text-status-down" : "text-ink-90"}`}
+        className={`whitespace-nowrap ${size} font-bold ${alert ? "text-status-down" : "text-ink-90"}`}
       >
         {center}
       </span>
@@ -271,7 +305,7 @@ function NumberBadge({
 
 function Visual({ visual }: { visual: GlanceVisual }) {
   if (visual.kind === "spark") return <Sparkline data={visual.values} className="mt-1.5 h-4 w-full" />;
-  if (visual.kind === "days") return <DayStrip values={visual.values} className="mt-1.5 h-5 gap-1" />;
+  if (visual.kind === "days") return <DayStrip values={visual.values} days={visual.days} className="mt-1.5 h-5 gap-1" />;
   // Its key under it, so its colours say what they are (#1173).
   return (
     <>

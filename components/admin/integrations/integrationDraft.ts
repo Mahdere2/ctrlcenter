@@ -191,7 +191,9 @@ export function integrationSummaries(d: IntegrationDraft, onBoards: string[]) {
   const connection = !d.enabled ? "Turned off" : hostOf(d.url) || "No address yet";
   const conditions = meta.alertConditions ?? [];
   const on = conditions.filter((c) => d.alertOn?.includes(c.id)).length;
-  const alerts = on === 0 ? "None" : on === conditions.length ? "All on" : `${on} of ${conditions.length} on`;
+  // "None on", so it doesn't read as "None to set", which a service with
+  // nothing to alert about has (#1144).
+  const alerts = on === 0 ? "None on" : on === conditions.length ? "All on" : `${on} of ${conditions.length} on`;
   const actions = meta.actions ? (d.allowActions ? "Actions on" : "Read-only") : null;
   const tiles = onBoards.length > 0 ? `On ${onBoards.join(", ")}` : "On no board";
   const allowed = meta.offlineAllowed && (d.offlineAllowed ?? 0) > 0 ? `${d.offlineAllowed} allowed offline` : null;

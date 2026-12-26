@@ -55,7 +55,7 @@ export default function FavoritesSection({ apps, label = "Favorites" }: { apps: 
               const app = byId.get(id)!;
               return (
                 <li key={id} className="flex min-h-15 items-center gap-3 rounded-xl border border-fg/10 bg-fg/[0.03] py-2 pr-2 pl-3">
-                  <Icon icon={app.icon} name={app.name} size={32} />
+                  <Icon icon={app.icon} name={app.name} size={32} className="icon-toned" />
                   <span className="min-w-0 flex-1">
                     {/* Two lines each beside the buttons, a long word broken (#984, #1065). */}
                     <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{app.name}</span>
@@ -99,7 +99,7 @@ export default function FavoritesSection({ apps, label = "Favorites" }: { apps: 
               aria-label="App to add to your favorites"
               value={adding}
               onChange={(e) => setAdding(e.target.value)}
-              className="accent-focus min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
+              className="accent-focus max-w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
             >
               <option value="">Choose an app</option>
               {rest.map((a) => (

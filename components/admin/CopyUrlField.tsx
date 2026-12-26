@@ -81,7 +81,7 @@ export function CopyUrlField({
           className={`${controlClasses} min-w-0 flex-1 resize-none overflow-hidden font-mono text-xs [overflow-wrap:anywhere]`}
         />
         {/* Beside its first line, however many it wraps to. */}
-        <Button variant="ghost" size="sm" type="button" onClick={copy} disabled={!url || !canCopy} className="mt-0.5 shrink-0">
+        <Button variant="ghost" size="sm" type="button" onClick={copy} disabled={!url || !canCopy} className="shrink-0 md:not-pointer-coarse:mt-0.5">
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>

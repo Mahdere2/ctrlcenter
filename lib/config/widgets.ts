@@ -4,19 +4,37 @@
 import { randomUUID } from "node:crypto";
 import {
   boardName,
+  boardApps,
+  monitoredApps,
   newInstance,
+  setLook,
   widgetInstancesUpdateSchema,
   widgetInstancesUpdateSchemaFor,
+  type AppItem,
   type Board,
   type Group,
   type InstanceOf,
   type WidgetInstance,
 } from "../schema";
 import { ENV_CALENDAR_ID } from "../calendar-fetch";
-import { defaultSpanFor, type WidgetType } from "../layout";
+import { defaultSpanFor, withoutWidgets, type WidgetType } from "../layout";
 import { allTags } from "../groups";
 import { tileChoices, type TileChoice } from "../services/ids";
-import { mutate, readConfigInternal } from "./store";
+import { mutate, readConfigInternal, unreadConfigEntries } from "./store";
+
+// A card whose look sets nothing (#831) is stored without one, so back to the
+// theme leaves nothing in the file. But for one of `misspelled`: the file has
+// a part there the read doesn't know, which stays for whoever wrote it
+// (#1286), and only in a look.
+function tidyLook(widget: WidgetInstance, misspelled: ReadonlySet<string>): WidgetInstance {
+  if (setLook(widget.look)) return widget;
+  if (misspelled.has(widget.id)) return { ...widget, look: {} };
+  if (!widget.look) return widget;
+  const tidy = { ...widget };
+  delete tidy.look;
+  return tidy;
+}
+const misspelledLooks = async (): Promise<Set<string>> => new Set((await unreadConfigEntries()).flatMap((e) => e.card ?? []));
 
 // Replace every widget instance. Layout rows naming an instance that's gone
 // are left in place and skipped when the layout resolves (lib/layout.ts), so
@@ -27,12 +45,13 @@ export async function replaceWidgets(
   // single removal's do (removeWidget), so no board keeps a row naming them.
   removed: string[] = []
 ): Promise<WidgetInstance[]> {
+  const misspelled = await misspelledLooks();
   return mutate((config) => {
-    config.widgets = widgets;
+    config.widgets = widgets.map((w) => tidyLook(w, misspelled));
     if (removed.length > 0) {
       const gone = new Set(removed);
       for (const board of config.boards)
-        board.layout = { ...board.layout, sections: board.layout.sections.filter((r) => !gone.has(r.widget)) };
+        board.layout = withoutWidgets(board.layout, gone);
     }
     return config.widgets;
   });
@@ -45,6 +64,13 @@ export type WidgetEditContext = {
   widget: WidgetInstance;
   groups: Group[];
   tags: string[];
+  // The apps with status checks (#1227).
+  apps: Pick<AppItem, "id" | "name" | "group" | "tags">[];
+  // The apps with a tile to show, for an Applications card (#775).
+  tiles: Pick<AppItem, "group" | "tags" | "private">[];
+  checksOn: boolean;
+  // Whether a country is chosen for public holidays (#1229).
+  holidaysOn: boolean;
   integrations: TileChoice[];
   // The boards showing it (a row that isn't hidden), by name, for the
   // Remove step's confirmation (#318).
@@ -58,6 +84,10 @@ export async function widgetForEditing(id: string): Promise<WidgetEditContext | 
     widget,
     groups: config.groups,
     tags: allTags(config.apps),
+    apps: monitoredApps(config.apps).map(({ id, name, group, tags }) => ({ id, name, group, tags })),
+    tiles: boardApps(config.apps).map(({ group, tags, private: hidden }) => ({ group, tags, private: hidden })),
+    checksOn: config.settings.statusChecks,
+    holidaysOn: config.settings.calendarPage.holidays !== "",
     integrations: tileChoices(config.integrations),
     boards: config.boards
       .filter((b) => b.layout.sections.some((r) => r.widget === id && !r.hidden))
@@ -74,9 +104,11 @@ export class InvalidWidgetsError extends Error {}
 // feed cards than fit, #426) is held only to what's stored: an edit in place
 // saves, and only adding another of that kind is refused, so the list can
 // be trimmed down.
-export async function saveWidget(widget: WidgetInstance): Promise<WidgetInstance> {
+export async function saveWidget(edited: WidgetInstance): Promise<WidgetInstance> {
+  const misspelled = await misspelledLooks();
   return mutate((config) => {
-    const exists = config.widgets.some((w) => w.id === widget.id);
+    const exists = config.widgets.some((w) => w.id === edited.id);
+    const widget = tidyLook(edited, misspelled);
     const next = exists
       ? config.widgets.map((w) => (w.id === widget.id ? widget : w))
       : [...config.widgets, widget];
@@ -90,17 +122,43 @@ export async function saveWidget(widget: WidgetInstance): Promise<WidgetInstance
 // Create a widget of a type with a fresh id (the type, then a short random
 // suffix) and its defaults — the layout editor's add-widget palette (#303).
 // A feed card starts with one empty URL row to type into, as in Settings.
-export async function addWidget(type: WidgetType): Promise<WidgetInstance> {
+// `integration`: a tile already set to one, so a tile for none is never left
+// behind (#1186).
+export async function addWidget(type: WidgetType, integration?: string): Promise<WidgetInstance> {
   return mutate((config) => {
     let id = "";
     do id = `${type}-${randomUUID().slice(0, 8)}`;
     while (config.widgets.some((w) => w.id === id));
     const created = newInstance(type, id);
-    const widget = created.type === "feed" ? { ...created, urls: [""] } : created;
+    if (integration !== undefined && !config.integrations.some((i) => i.id === integration)) throw new InvalidWidgetsError("That integration isn't there any more");
+    const widget =
+      created.type === "feed" ? { ...created, urls: [""] } : created.type === "integration" && integration !== undefined ? { ...created, integration } : created;
     const parsed = widgetInstancesUpdateSchema.safeParse([...config.widgets, widget]);
     if (!parsed.success) throw new InvalidWidgetsError(parsed.error.issues[0]?.message ?? "Can't add that widget");
     config.widgets.push(widget);
     return widget;
+  });
+}
+
+// A copy of a widget under an id of its own (#830), with everything it's set
+// to, credentials included, which never leave the server for it. All but its
+// alerts: two of them on one address would each send every alert.
+export async function duplicateWidget(id: string): Promise<WidgetInstance | null> {
+  return mutate((config) => {
+    const from = config.widgets.find((w) => w.id === id);
+    if (!from) return null;
+    // Its password is the environment's, which that one alone may use.
+    if (from.type === "calendar" && from.id === ENV_CALENDAR_ID && from.username.trim() !== "" && from.password === "")
+      throw new InvalidWidgetsError("This calendar's password is in the environment (CTRLCENTER_CALDAV_PASS), which a copy can't use. Add a calendar, and give it its own.");
+    let fresh = "";
+    do fresh = `${from.type}-${randomUUID().slice(0, 8)}`;
+    while (config.widgets.some((w) => w.id === fresh));
+    const copy = tidyLook({ ...structuredClone(from), id: fresh }, new Set());
+    if (copy.type === "api") delete copy.alerts;
+    const parsed = widgetInstancesUpdateSchemaFor(config.widgets).safeParse([...config.widgets, copy]);
+    if (!parsed.success) throw new InvalidWidgetsError(parsed.error.issues[0]?.message ?? "Can't copy that widget");
+    config.widgets.push(copy);
+    return copy;
   });
 }
 
@@ -177,7 +235,7 @@ export async function removeWidget(id: string): Promise<boolean> {
     if (!config.widgets.some((w) => w.id === id)) return false;
     config.widgets = config.widgets.filter((w) => w.id !== id);
     for (const board of config.boards)
-      board.layout = { ...board.layout, sections: board.layout.sections.filter((r) => r.widget !== id) };
+      board.layout = withoutWidgets(board.layout, new Set([id]));
     return true;
   });
 }

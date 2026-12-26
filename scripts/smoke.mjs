@@ -21,12 +21,14 @@
 // contract (#355) and clip-box geometry (#354) on the seeded board, the one
 // place the engines differ (#430); see webkitSizedCells.
 import { execFileSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import tls from "node:tls";
 import * as YAML from "js-yaml";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { launchBrowser, checkPage, axeScript } from "./page-check.mjs";
 import { startFakeServices, fakeIntegrations, fakeSources } from "./fake-services.mjs";
 import { startWeatherStub, stubThirdParty } from "./third-party-stubs.mjs";
@@ -104,14 +106,17 @@ const SHARDS = Math.max(1, Number(process.env.SMOKE_SHARDS) || Math.min(4, Math.
 // slow calendar's, which waits for it and for a turn, #904, and then holds
 // the screen past another, #905), so the
 // shards come out even (shardOf): the longest first, each to the shard with
-// the least so far. A unit not listed counts as a minute. admin-light, the
-// longest, sets the floor: four shards come to 166, 163, 155 and 161
-// seconds.
+// the least so far. A unit not listed counts as a minute. By these figures
+// four shards come to 196, 196, 200 and 202 seconds.
 const UNIT_SECONDS = {
   "admin-light": 166,
-  "theme-matrix": 114,
+  // With 36 palettes, three looks at a time (#835), and the type settings'
+  // extremes (#824), icon styles (#832) and quiet text (#1273): an estimate
+  // until a CI run times it.
+  "theme-matrix": 140,
   "admin-dark": 108,
-  status: 54,
+  // With the status cards (#1227), an estimate until a CI run times it.
+  status: 80,
   phone: 47,
   accounts: 34,
   ambient: 100,
@@ -119,10 +124,15 @@ const UNIT_SECONDS = {
   media: 30,
   // And this one.
   calendar: 45,
-  "public-light": 15,
+  "public-light": 22,
   "public-dark": 15,
   "setup-upgrade": 7,
   reading: 30,
+  // An estimate too.
+  sections: 40,
+  fonts: 12,
+  backup: 6,
+  files: 4,
 };
 
 if (!fs.existsSync(path.join(STANDALONE, "server.js"))) {
@@ -263,6 +273,7 @@ try {
   await addBoards();
   if (BROWSER === "webkit") {
     await webkitSizedCells();
+    await iconStyles();
     // The editor's keyboard contract in Safari's engine too (#585): focus
     // moves differently there (#430).
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -299,6 +310,10 @@ function chromiumUnits(run) {
     ["calendar", () => calendarPhase(run)],
     ["status", () => statusPhase(run)],
     ["reading", () => readingPhase(run)],
+    ["sections", () => sectionsPhase(run)],
+    ["fonts", () => fontsPhase(run)],
+    ["backup", () => backupPhase()],
+    ["files", () => filesPhase()],
     ["setup-upgrade", async () => {
       await setupPhase(run);
       await upgradePhase(run);
@@ -362,6 +377,36 @@ async function publicPages(scheme, run) {
         await wall.close();
       }
     }
+    // Someone who chose a 24-hour clock is never told a time by the other
+    // (#1225), whichever page writes it.
+    if (scheme === "light") {
+      const theirs = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await theirs.addInitScript(() => localStorage.setItem("ctrlcenter:prefs", JSON.stringify({ timeFormat: "24h" })));
+      let told = 0;
+      try {
+        for (const p of ["/", "/b/media", "/b/hall?kiosk", "/status", "/weather", "/calendar"]) {
+          const page = await theirs.newPage();
+          await page.goto(base + p);
+          const times = () =>
+            page.evaluate(() => {
+              const labels = [...document.querySelectorAll("[aria-label], [title]")].flatMap((el) => [el.getAttribute("aria-label"), el.getAttribute("title")]);
+              const text = [document.body.innerText, ...labels].filter(Boolean).join("\n");
+              return { twelve: text.match(/.*\d\s?[AP]M\b.*/g) ?? [], twentyFour: text.match(/\b\d\d:\d\d\b/g)?.length ?? 0 };
+            });
+          // Drawn by the site's clock first, then by theirs.
+          await page.waitForLoadState("networkidle").catch(() => {});
+          await page.waitForTimeout(500);
+          const { twelve, twentyFour } = await times();
+          told += twentyFour;
+          if (twelve.length) failures.push(`${p}: on a 24-hour clock it says ${JSON.stringify(twelve.slice(0, 3))}`);
+          await page.close();
+        }
+      } finally {
+        await theirs.close();
+      }
+      if (told === 0) failures.push("on a 24-hour clock, no page said a time at all");
+      else console.log(`ok    a 24-hour clock is kept to on every page (${told} times)`);
+    }
     // Admin pages bounce a signed-out visitor to the login form, and a
     // private board is a plain 404 (#298).
     if (scheme === "light") {
@@ -370,6 +415,9 @@ async function publicPages(scheme, run) {
       const leaked = [integrationUrl, fakeServices?.base].filter((u) => u && media.includes(u.replace("http://", "")));
       if (leaked.length) failures.push("/b/media: an integration URL reached a signed-out page");
       else console.log("ok    /b/media shows the public tile and no integration URL");
+      // With no calendar and no country chosen: the sun and the moon.
+      if (!media.includes("Sunrise") || !media.includes("% lit") || !media.includes("Sun &amp; moon")) failures.push("/b/media: the card for the sun and the moon is missing");
+      else console.log("ok    /b/media shows the sun and the moon");
       if (!media.includes("App health")) failures.push("/b/media: the public API widget is missing");
       else if (media.includes("/api/health")) failures.push("/b/media: an API widget URL reached a signed-out page");
       else console.log("ok    /b/media shows the public API widget and not its URL");
@@ -432,7 +480,24 @@ async function adminPhase(scheme, run) {
       ["/help/alerts", "help-alerts"],
       ["/help?q=quiet+hours", "help-search-admin"],
     ]) {
-      await run(ctx, p, `${shot}-${scheme}`);
+      // The card behind the icon at an integration's head (#832): a layer
+      // of its own, which was once a sliver beside the icon.
+      const plated = async (page) => {
+        const [plate, tile] = await page.locator("main .icon-plate, main .icon-tile-plated").evaluateAll((els) =>
+          els.map((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            return [x, y, width, height].map(Math.round).join();
+          })
+        );
+        if (!plate || plate !== tile || !plate.endsWith(",56,56")) failures.push(`${p} (${scheme}): the card behind the icon is at ${plate}, the icon's tile at ${tile}`);
+      };
+      // The edge words set on the page have (.on-page) isn't for a button's,
+      // which it smudged (#1367).
+      const crisp = async (page) => {
+        const edge = await page.locator("article header a.btn-accent").evaluate((a) => getComputedStyle(a).textShadow);
+        if (edge !== "none") failures.push(`${p} (${scheme}): the button at a topic's head has the page's edge round its letters`);
+      };
+      await run(ctx, p, `${shot}-${scheme}`, /^\/admin\/integrations\/sonarr/.test(p) ? plated : p === "/help/alerts" ? crisp : undefined);
     }
     if (scheme === "light") await adminAddresses(ctx);
     // The in-place editor (#585), open on an app and on a bookmark, and a new
@@ -479,6 +544,14 @@ async function adminPhase(scheme, run) {
     await run(ctx, "/admin/themes", `admin-themes-new-${scheme}`, async (page) => {
       await page.getByRole("button", { name: "New theme", exact: true }).click();
       await page.getByRole("region", { name: "New theme" }).getByRole("tab", { name: /^Fine-tune/ }).click();
+    });
+    // Its icons (#832), its own, which nothing keeps until it's added.
+    await run(ctx, "/admin/themes", `admin-themes-icons-${scheme}`, async (page) => {
+      await page.getByRole("button", { name: "New theme", exact: true }).click();
+      const editor = page.getByRole("region", { name: "New theme" });
+      await editor.getByRole("tab", { name: /^Icons/ }).click();
+      await editor.getByRole("button", { name: "Its own", exact: true }).click();
+      await editor.getByRole("img", { name: "Four icons as the light look draws them" }).waitFor({ timeout: 5_000 });
     });
     // Boards & widgets with a widget's editor open (#588), at each of its
     // sections; the board's settings; and the Add widget menu.
@@ -529,6 +602,12 @@ async function adminPhase(scheme, run) {
       await page.locator("[data-widget-id]").nth(1).click();
       await page.getByRole("toolbar", { name: /controls$/ }).waitFor({ timeout: 5_000 });
     });
+    // A phone's view of the board (#828), a card in it selected.
+    await run(ctx, "/?edit=1", `editor-phone-${scheme}`, async (page) => {
+      await page.getByRole("button", { name: "Phone", exact: true }).click();
+      await page.locator("[data-phone-view] > [data-widget-id]").nth(1).click();
+      await page.getByRole("button", { name: "Hide on phones" }).waitFor({ timeout: 5_000 });
+    });
     // A widget's settings open beside the page (#303), straight from a link
     // that names it; and the add-widget palette.
     await run(ctx, "/?edit=1&configure=apps", `editor-panel-${scheme}`, async (page) => {
@@ -555,6 +634,7 @@ async function adminPhase(scheme, run) {
       await apiWidgetTest(ctx);
       await editorTray(ctx);
       await editorScroll(ctx);
+      await phoneLayout(ctx);
       await sizedCells(ctx);
     }
     await ctx.close();
@@ -613,22 +693,34 @@ async function runShards(count) {
 // no-flash script — which also proves that script runs in the production
 // build: it marks <html data-theme-boot>, and a serialization slip in
 // lib/theme-paint.ts would otherwise die silently in its try/catch (#325).
-// A pack's wallpaper and font are seeded the way applying the pack stores
+// A pack's wallpaper and fonts are seeded the way applying the pack stores
 // them, so a bundled background is fetched and audited and a pack's font is
-// the one on the page (#348). Then every scene no pack showcases is rendered
-// once, and every canvas scene runs once at full motion, since the matrix
-// stills everything and the animation loops would otherwise never run in CI.
+// the one on the page (#348), its headings' too (#826). The designs no pack
+// wears are audited on the stock colors (#834). Then every scene no
+// pack showcases is rendered once, a few cards with a look of their own
+// (#831) are audited over the busiest of them, the quietest text is read by
+// its pixels where a scene glows behind it (#1273), and every canvas scene runs
+// once at full motion, since the matrix stills everything and the animation
+// loops would otherwise never run in CI. Last, the type settings at their
+// extremes (#824): large text in the widest face, on a phone and a desktop,
+// and small text, on a few pages.
 // lib/theme.ts imports nothing, so Node loads it as-is (type stripping).
 async function themeMatrixPhase(run) {
-  const { THEME_PACKS, BASE_THEMES, SCENES } = await import("../lib/theme.ts");
+  const { THEME_PACKS, BASE_THEMES, SCENES, DESIGNS } = await import("../lib/theme.ts");
+  const worn = new Set(THEME_PACKS.flatMap((p) => [p.design, p.designLight ?? p.design]));
   const looks = [
     ...THEME_PACKS.map((p) => ({ ...p, kind: "theme" })),
+    // The designs no theme wears (#834), on the stock colors.
+    ...DESIGNS.filter((d) => !worn.has(d.id)).map((d) => ({ ...THEME_PACKS[0], name: d.name, design: d.id, kind: "design" })),
     ...BASE_THEMES.map((p) => ({ ...p, design: "glass", scene: "aurora", kind: "palette" })),
   ];
-  // One look on the home page, stored as a visitor's choice of it would be.
-  const render = async (look, scheme, shot, { motion = "reduce", before } = {}) => {
+  // One look on the home page (or `at` another), stored as a visitor's
+  // choice of it would be, with whatever else `stored` holds. `picture`: what
+  // an uploaded wallpaper's address answers with.
+  const render = async (look, scheme, shot, { motion = "reduce", before, at = "/", device, stored, picture } = {}) => {
     const ctx = await browser.newContext({
       viewport: { width: 1280, height: 800 },
+      ...device,
       colorScheme: scheme,
       reducedMotion: motion,
     });
@@ -644,27 +736,53 @@ async function themeMatrixPhase(run) {
         light: look.wallpaperLight ?? look.wallpaper ?? null,
       });
     }
+    if (look.intensity !== undefined) {
+      const fx = { intensity: look.intensity, motion: "normal" };
+      entries["ctrlcenter:scene-fx"] = JSON.stringify({ dark: fx, light: fx });
+    }
     if (look.font) entries["ctrlcenter:font"] = JSON.stringify({ dark: look.font, light: look.font });
+    if (look.headingFont) entries["ctrlcenter:heading"] = JSON.stringify({ dark: look.headingFont, light: look.headingFont });
+    if (look.density) entries["ctrlcenter:density"] = JSON.stringify({ dark: look.density, light: look.density });
+    Object.assign(entries, stored);
     await ctx.addInitScript((entries) => {
       for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
     }, entries);
+    if (picture) await ctx.route("**/uploads/smoke-wall.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: picture }));
     let booted = false;
-    await run(ctx, "/", shot, async (page) => {
+    await run(ctx, at, shot, async (page) => {
       if (before) await before(page);
       booted = await page.evaluate(
         () => document.documentElement.getAttribute("data-theme-boot") === "1"
       );
     });
-    if (!booted) failures.push(`/ (${shot}): the no-flash theme script didn't run`);
+    if (!booted) failures.push(`${at} (${shot}): the no-flash theme script didn't run`);
     await ctx.close();
   };
 
-  for (const look of looks) {
+  // Three at a time: each look is a browser context of its own, and a page
+  // spends most of its time waiting for its requests to go quiet, so the 36
+  // palettes (#835) take less than the 21 did one by one, checked as before.
+  const queue = looks.flatMap((look) => {
     const slug = look.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    for (const scheme of ["dark", "light"]) {
-      await render(look, scheme, `${look.kind}-${slug}-${scheme}`);
+    return ["dark", "light"].map((scheme) => [look, scheme, `${look.kind}-${slug}-${scheme}`]);
+  });
+  // A look that can't be loaded stops its worker, and is named: with three at
+  // once, the last line printed doesn't say which it was.
+  const gaveUp = [];
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      try {
+        await render(...next);
+      } catch (err) {
+        gaveUp.push(`${next[2]}: ${String(err?.message ?? err).split("\n")[0]}`);
+        return;
+      }
     }
-  }
+  };
+  // All three to their end, so none is still at work on the browser when the
+  // next unit starts.
+  await Promise.all([worker(), worker(), worker()]);
+  if (gaveUp.length) throw new Error(gaveUp.join("; "));
   console.log(`ok    ${looks.length} built-in looks audited in both schemes`);
 
   // The scenes no theme showcases, once each on the stock look (dark), so a
@@ -675,6 +793,147 @@ async function themeMatrixPhase(run) {
     await render({ ...THEME_PACKS[0], scene: s.id }, "dark", `scene-${s.id}-dark`);
   }
   console.log(`ok    ${unshown.length} scenes no theme uses rendered`);
+
+  // Cards with a look of their own (#831) over the busiest scene, Horizon's
+  // striped sun, on a design whose cards are solid and one that draws the
+  // accent on every card. A card with no fill has the scene behind it and
+  // the page's color around what's in it, and the card next to it is as the
+  // theme has it.
+  const busy = ["Terminal", "Default"].map((name) => ({ ...THEME_PACKS.find((p) => p.name === name), scene: "horizon", sceneLight: "horizon" }));
+  for (const [i, look] of busy.entries()) {
+    const scheme = i ? "light" : "dark";
+    const shot = `card-looks-${look.design}-${scheme}`;
+    await render(look, scheme, shot, {
+      at: "/b/looks",
+      before: async (page) => {
+        const wrong = await page.evaluate(() => {
+          const card = (heading) => [...document.querySelectorAll("h2")].find((h) => h.textContent === heading)?.closest("section")?.querySelector(".glass-card");
+          const [bare, plain] = [card("Bare"), card("Parking")];
+          if (!bare || !plain) return ["the cards aren't there"];
+          const accent = (el) => getComputedStyle(el).getPropertyValue("--accent-from").trim();
+          const clear = (el) => /^rgba\(.*, 0\)$|\/ 0\)$/.test(getComputedStyle(el).backgroundColor);
+          return [
+            clear(bare) || `the card with no fill is ${getComputedStyle(bare).backgroundColor}`,
+            getComputedStyle(bare).filter.includes("drop-shadow") || "nothing is behind the words of the card with no fill",
+            getComputedStyle(plain).filter === "none" || "the card without a look has the backing of one with no fill",
+            accent(plain) === accent(document.documentElement) || "a card's accent reached the card after it",
+            accent(bare) !== accent(plain) || "the card with an accent has the page's",
+            // Its contents start where its heading does, with no box to keep clear of.
+            Math.abs(bare.firstElementChild.getBoundingClientRect().left - bare.closest("section").getBoundingClientRect().left) < 2 || "the card with no fill and no border still keeps clear of its edges",
+          ].filter((x) => x !== true);
+        });
+        for (const w of wrong) failures.push(`/b/looks (${shot}): ${w}`);
+      },
+    });
+  }
+  console.log("ok    cards with a look of their own audited over a busy scene");
+
+  // Quiet text on a card, read off the screen (#1273): axe can't see what a
+  // scene puts behind a see-through card, so "62% humidity" was 3.65:1 over
+  // Aurora in Moss and the audits passed. Over the default scene in the look
+  // with the least room for it, and in the designs that let the most through
+  // over the two brightest scenes.
+  const quiet = [
+    ["Moss", "dark"],
+    ["Moss", "light"],
+    ["Default", "dark", { scene: "nebula" }],
+    ["Frostbite", "dark", { scene: "horizon" }],
+    ["Daybreak", "dark"],
+    ["Default", "light", { design: "aero", scene: "horizon" }],
+  ];
+  for (const [name, scheme, over = {}] of quiet) {
+    const own = [...THEME_PACKS, ...BASE_THEMES].find((p) => p.name === name);
+    if (!own) throw new Error(`no theme or palette is called ${name} any more: have quiet text read in another`);
+    const look = { design: "glass", scene: "aurora", ...own, ...over, ...(over.scene && { sceneLight: over.scene }), ...(over.design && { designLight: over.design }) };
+    const shot = `quiet-${name.toLowerCase()}-${look.design}-${look.scene}-${scheme}`;
+    await render(look, scheme, shot, {
+      before: async (page) => {
+        const { read, faint } = await quietText(page);
+        if (read < 5) failures.push(`/ (${shot}): only ${read} pieces of quiet text on its cards, so their contrast wasn't read`);
+        for (const f of faint) failures.push(`/ (${shot}): "${f.text}" is ${f.ratio.toFixed(2)}:1 on what's behind it, under 4.5:1`);
+        // Words in a status's color (#1351), of which this board has none:
+        // each color's put on every card, near its middle and its end.
+        await page.evaluate(() => {
+          for (const card of document.querySelectorAll("main .glass-card")) {
+            // Its own words are read already, and would be behind these.
+            for (const own of card.children) own.style.visibility = "hidden";
+            for (const [i, k] of ["down", "up", "warning", "info"].entries()) {
+              for (const x of [30, 70]) {
+                const word = document.createElement("span");
+                word.className = `text-status-${k} text-xs`;
+                word.textContent = `${k} ${x}`;
+                word.style.cssText = `position:absolute;left:${x}%;top:${4 + i * 16}px`;
+                card.append(word);
+              }
+            }
+          }
+        });
+        const words = await pageText(page, 3, '.glass-card > [class*="text-status-"]');
+        if (words.read < 8) failures.push(`/ (${shot}): only ${words.read} status words read`);
+        for (const f of words.faint) failures.push(`/ (${shot}): the status word "${f.text}" is ${f.ratio.toFixed(2)}:1 on what's around its letters, under 4.5:1`);
+      },
+    });
+  }
+  console.log(`ok    quiet text and status words read off the screen in ${quiet.length} looks`);
+
+  // Words set straight on the page, with no card behind them (#1318, #1323):
+  // a board's name and the headings, over a wallpaper of small patches of
+  // black, white and strong colors, and a phone's over the two brightest
+  // scenes, scrolled past what's bright in them.
+  const PATCHES =
+    ".wallpaper-layer{background:conic-gradient(#000 25%,#fff 0 50%,#e11 0 75%,#fd0 0) 0 0/36px 36px!important}";
+  const bare = [
+    ["wallpaper", "dark", { scene: "none", wallpaper: { src: "/backgrounds/linen.svg", blur: 0, dim: 0, fit: "cover" } }],
+    ["wallpaper", "light", { scene: "none", wallpaper: { src: "/backgrounds/linen.svg", blur: 0, dim: 0, fit: "cover" } }],
+    ["horizon-phone", "dark", { scene: "horizon" }, true],
+    ["nebula-phone", "dark", { scene: "nebula" }, true],
+  ];
+  for (const [name, scheme, over, phone] of bare) {
+    const shot = `on-page-${name}-${scheme}`;
+    await render({ ...THEME_PACKS[0], ...over }, scheme, shot, {
+      ...(phone && { device: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } }),
+      before: async (page) => {
+        if (over.wallpaper) await page.addStyleTag({ content: PATCHES });
+        const { read, faint } = await pageText(page, phone ? 6 : 4);
+        if (read < 3) failures.push(`/ (${shot}): only ${read} pieces of text set on the page, so their contrast wasn't read`);
+        for (const f of faint) failures.push(`/ (${shot}): "${f.text}" is ${f.ratio.toFixed(2)}:1 on what's around its letters, under ${f.needs}:1`);
+      },
+    });
+  }
+  console.log(`ok    words set on the page read off the screen in ${bare.length} looks`);
+
+  // A bright picture for a wallpaper (#1367), which the page looks at once and
+  // dims behind its cards as far as reading asks: the quiet text on them, the
+  // chips and buttons set on the page, and the words set there, in both
+  // schemes, and in a design whose cards have no frost. The picture is large
+  // blocks of black, white and strong colors with smaller ones over them.
+  // Status and Media are read so where they have something on them.
+  const pages = [
+    ["/", "glass", "dark"],
+    ["/", "glass", "light"],
+    ["/", "minimal", "dark"],
+    ["/calendar", "glass", "dark"],
+    ["/calendar", "glass", "light"],
+    ["/help", "glass", "dark"],
+    ["/help", "sketch", "light"],
+    ["/help/getting-around", "glass", "dark"],
+    ["/help/getting-around", "glass", "light"],
+  ];
+  for (const [at, design, scheme] of pages) {
+    const shot = `wall-${at.slice(1).replace("/", "-") || "home"}-${design}-${scheme}`;
+    const topic = at.startsWith("/help/");
+    await render({ ...THEME_PACKS[0], design, designLight: design, scene: "none", sceneLight: "none", wallpaper: wallpaper() }, scheme, shot, {
+      at,
+      picture: wallPicture(),
+      before: (page) =>
+        readOverWall(page, `${at} (${shot})`, {
+          ...(topic && { quiet: '.page-sheet [class*="text-ink-"]' }),
+          controls: at === "/calendar" ? 4 : 0,
+          words: at === "/" ? 0 : 2,
+        }),
+    });
+  }
+  console.log(`ok    words over a bright wallpaper read off the screen on ${pages.length} pages`);
 
   // Every canvas scene at full motion on the stock look, each left to draw
   // for a moment, so a throw inside its requestAnimationFrame loop surfaces
@@ -705,6 +964,233 @@ async function themeMatrixPhase(run) {
   }
   if (moved === 0) failures.push("no canvas scene was rendered at full motion");
   console.log(`ok    ${moved} canvas scenes rendered at full motion`);
+
+  // The type settings at their extremes (#824), on the stock look in both
+  // schemes. Large text in the widest face there is (Orbitron, made for
+  // headings) for the text, the headings and the numbers, the headings
+  // bold, set wide and in small capitals: on a phone, where it must not
+  // scroll sideways, and on a desktop. And small text, where less of the
+  // page counts as large text for its contrast. A few pages each, audited
+  // as every page is; the settings are a visitor's stored choice, so this
+  // is also the no-flash script reading them in the production build.
+  const wide = { textSize: "large", headingWeight: "bold", headingSpacing: "wide", headingCase: "smallcaps", numberFont: "orbitron" };
+  const typeOf = (type, font) => ({
+    "ctrlcenter:typography": JSON.stringify({ dark: type, light: type }),
+    ...(font ? { "ctrlcenter:font": JSON.stringify({ dark: font, light: font }), "ctrlcenter:heading": JSON.stringify({ dark: font, light: font }) } : {}),
+  });
+  const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const set = (shot, at, size, phone) => async (page) => {
+    const on = await page.evaluate(() => document.documentElement.style.getPropertyValue("--text-size"));
+    if (on !== size) failures.push(`${at} (${shot}): the text size on the page is "${on}", not ${size}`);
+    if (!phone) return;
+    const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (spill > 0) failures.push(`${at} (${shot}): at ${phone}px, with large text in a wide face, the page scrolls ${spill}px sideways`);
+    // The two places sized to what fits, which hold at large text: the
+    // header card's weather and clock stay inside it, and the bar's labels
+    // on one line (a second lifts the bar over the page's last row).
+    const fit = await page.evaluate(() => {
+      const out = [];
+      const row = document.querySelector(".type-fit");
+      const card = row?.closest(".glass-card")?.getBoundingClientRect();
+      for (const el of row?.querySelectorAll("p, span") ?? []) {
+        if (el.children.length || !el.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        if (r.width && (r.right > card.right + 1 || r.left < card.left - 1)) out.push(`"${el.textContent.trim()}" runs past the header card`);
+      }
+      // No card is wider than the page's column. Its edge can pass the
+      // others' and still stop at the screen's, where nothing scrolls: the
+      // calendar's top cards did, by a few pixels more or less of a font.
+      const main = document.querySelector("main");
+      const edge = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight);
+      const scrolls = (el) => {
+        for (let up = el.parentElement; up && up !== main; up = up.parentElement) if (getComputedStyle(up).overflowX !== "visible") return true;
+        return false;
+      };
+      for (const el of main.querySelectorAll(".glass-card")) {
+        const over = Math.round(el.getBoundingClientRect().right - edge);
+        if (over > 1 && !scrolls(el)) out.push(`a card is ${over}px wider than the page's column ("${el.innerText.trim().replace(/\s+/g, " ").slice(0, 40)}")`);
+      }
+      const tabs = [...document.querySelectorAll("[data-bottom-bar] a, [data-bottom-bar] button")].map((el) => el.getBoundingClientRect().height);
+      if (tabs.some((h) => h > 57)) out.push(`the bar's tabs are ${Math.round(Math.max(...tabs))}px tall, a label on two lines`);
+      return { out, row: Boolean(row), tabs: tabs.length };
+    });
+    for (const f of fit.out) failures.push(`${at} (${shot}): at ${phone}px, with large text in a wide face, ${f}`);
+    if (at === "/" && !fit.row) failures.push(`${at} (${shot}): the header card's row wasn't found, so nothing checked that it fits`);
+    if (!fit.tabs) failures.push(`${at} (${shot}): the phone's bar wasn't found, so nothing checked its labels`);
+  };
+  const stock = THEME_PACKS[0];
+  let typed = 0;
+  for (const scheme of ["dark", "light"]) {
+    for (const [at, name] of [["/", "home"], ["/weather", "weather"], ["/calendar", "calendar"]]) {
+      const shot = `type-large-phone-${name}-${scheme}`;
+      await render(stock, scheme, shot, { at, device: PHONE, stored: typeOf(wide, "orbitron"), before: set(shot, at, "1.15", 390) });
+      typed++;
+    }
+    if (scheme === "dark") {
+      // A wider phone: the header card's figures step up to their full
+      // size at 22rem, a 402px phone's card, and large text had no room
+      // there, so the clock was cut from 402 to about 430px. It holds until
+      // the card is 28rem, and the gap by the divider gives for the widest
+      // font we ship, a monospaced one, which was cut there at any size.
+      const wider = "type-large-phone402-home-dark";
+      await render(stock, scheme, wider, {
+        at: "/",
+        device: { viewport: { width: 402, height: 874 }, isMobile: true, hasTouch: true },
+        stored: typeOf(wide, "spacemono"),
+        before: set(wider, "/", "1.15", 402),
+      });
+      typed++;
+      // The reader's own text size, kept beside Motion's: it's used in
+      // place of the theme's, and the no-flash script reads it.
+      const own = "type-own-small-home-dark";
+      await render(stock, scheme, own, { stored: { ...typeOf(wide, "orbitron"), "ctrlcenter:text-size": "small" }, before: set(own, "/", "0.9", false) });
+      typed++;
+    }
+    for (const [at, name] of [["/", "home"], ["/calendar", "calendar"]]) {
+      const shot = `type-large-${name}-${scheme}`;
+      await render(stock, scheme, shot, { at, stored: typeOf(wide, "orbitron"), before: set(shot, at, "1.15", false) });
+      typed++;
+    }
+    const shot = `type-small-home-${scheme}`;
+    await render(stock, scheme, shot, { stored: typeOf({ textSize: "small", headingWeight: "light", headingCase: "normal" }), before: set(shot, "/", "0.9", false) });
+    typed++;
+  }
+  console.log(`ok    ${typed} pages audited with the type settings at their extremes`);
+
+  // Icon styles (#832) at their largest, in a shape, and with nothing behind
+  // them: audited, and on a phone without a sideways scroll.
+  let drawn = 0;
+  const styled = (icons) => ({ "ctrlcenter:icons": JSON.stringify({ dark: icons, light: icons }) });
+  const spill = (at, shot) => async (page) => {
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (over > 0) failures.push(`${at} (${shot}): with its icons large, the page scrolls ${over}px sideways`);
+  };
+  for (const scheme of ["dark", "light"]) {
+    for (const [at, name, device, icons] of [
+      ["/", "large-phone-home", PHONE, { color: "accent", shape: "squircle", size: "large" }],
+      ["/", "bare-home", undefined, { color: "mono", shape: "none" }],
+    ]) {
+      const shot = `icons-${name}-${scheme}`;
+      await render(stock, scheme, shot, { at, ...(device ? { device } : {}), stored: styled(icons), before: spill(at, shot) });
+      drawn++;
+    }
+  }
+  console.log(`ok    ${drawn} pages audited with their icons restyled`);
+  await iconStyles();
+}
+
+// An icon drawn in a theme's two tones (#832) is an SVG filter over an
+// image, whose colors come from custom properties: the part of the feature
+// a browser is likeliest to do its own way, so it's looked at as pixels, in
+// Chromium and in WebKit. An icon half white and half black stands in for
+// an app's: on a dark page its white half takes the strong tone and its
+// black half the soft one, and on a light page the other way about. Then the
+// tones change on the page, as they do when a theme is put on, and the icon
+// follows without a reload. Last, it's put in a card with an accent of its
+// own (#831), whose tones it takes.
+async function iconStyles() {
+  const HALVES = "data:image/svg+xml," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' width='20' height='20'><path fill='#fff' d='M0 0h10v20H0z'/><path fill='#000' d='M10 0h10v20H10z'/></svg>");
+  for (const scheme of ["dark", "light"]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme, reducedMotion: "reduce", deviceScaleFactor: 2 });
+    await ctx.addInitScript(() => {
+      const icons = { color: "accent", shape: "circle" };
+      localStorage.setItem("ctrlcenter:icons", JSON.stringify({ dark: icons, light: icons }));
+    });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(`${base}/`);
+      await page.locator("main .glass-card .icon-tile > .app-icon, main .glass-card .icon-tile > .app-letter").first().waitFor({ timeout: 10_000 });
+      // A tile of its own, beside the page's: React keeps those.
+      await page.evaluate(async (src) => {
+        const img = Object.assign(new Image(), { src, className: "app-icon" });
+        await img.decode();
+        const tile = Object.assign(document.createElement("span"), { id: "halves", className: "icon-tile" });
+        tile.style.cssText = "position: fixed; top: 200px; left: 200px; z-index: 99; --tile: 96px; --glyph: 48px";
+        tile.append(img);
+        document.body.append(tile);
+      }, HALVES);
+      const tile = page.locator("#halves");
+      // The pixel in the middle of each half, and the tones it should be in.
+      const read = async () => {
+        const png = (await tile.locator("img").screenshot({ animations: "disabled" })).toString("base64");
+        return page.evaluate(async (png) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${png}`;
+          await img.decode();
+          const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+          c.drawImage(img, 0, 0);
+          const at = (x) => [...c.getImageData(Math.round(img.width * x), Math.round(img.height / 2), 1, 1).data].slice(0, 3);
+          const root = getComputedStyle(document.documentElement);
+          const rgb = (name) => [1, 3, 5].map((i) => parseInt(root.getPropertyValue(name).trim().slice(i, i + 2), 16));
+          return { white: at(0.25), black: at(0.75), strong: rgb("--icon-tone"), soft: rgb("--icon-tone-soft") };
+        }, png);
+      };
+      const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 6);
+      const right = (s) => (scheme === "dark" ? near(s.white, s.strong) && near(s.black, s.soft) : near(s.black, s.strong) && near(s.white, s.soft));
+      const first = await read();
+      if (!right(first)) throw new Error(`the icon isn't in the theme's two tones: ${JSON.stringify(first)}`);
+      // A large icon is half a pixel wide of whole ones: its last row of a
+      // sharp screen's is there in its tones, as it is in its own colors.
+      const lastRow = async (filter) => {
+        await tile.evaluate((el, filter) => {
+          // In a tile that starts it on a whole pixel.
+          el.style.setProperty("--glyph", "32.5px");
+          el.style.setProperty("--tile", "64.5px");
+          el.firstChild.style.filter = filter;
+        }, filter);
+        const box = await tile.locator("img").boundingBox();
+        const png = (await page.screenshot({ animations: "disabled", clip: { x: box.x + 4, y: box.y, width: 4, height: 40 } })).toString("base64");
+        return page.evaluate(async (png) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${png}`;
+          await img.decode();
+          const c = Object.assign(document.createElement("canvas"), { width: img.width, height: img.height }).getContext("2d");
+          c.drawImage(img, 0, 0);
+          const row = (y) => [...c.getImageData(4, y, 1, 1).data];
+          const under = row(img.height - 1);
+          let y = img.height - 1;
+          while (y > 0 && row(y).every((v, i) => Math.abs(v - under[i]) <= 12)) y--;
+          return y;
+        }, png);
+      };
+      const [plain, toned] = [await lastRow("none"), await lastRow("")];
+      if (toned !== plain) throw new Error(`a large icon is cut off in its tones: its last row is ${toned}, and ${plain} in its own colors`);
+      await tile.evaluate((el) => {
+        el.style.setProperty("--glyph", "48px");
+        el.style.setProperty("--tile", "96px");
+      });
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty("--icon-tone", "#d02020");
+        document.documentElement.style.setProperty("--icon-tone-soft", "#2060c0");
+      });
+      const then = await eventually(page, read, (s) => near(s.strong, [208, 32, 32]) && right(s), 5_000);
+      if (!then.ok) throw new Error(`the icon kept its old tones when the page's changed: ${JSON.stringify(then.state)}`);
+      await tile.evaluate((el) => {
+        const card = Object.assign(document.createElement("div"), { className: "card-look look-accent-rose" });
+        el.replaceWith(card);
+        card.append(el);
+      });
+      const rose = await page.evaluate(() => {
+        // As rgb(…), or as color(srgb …) where it's a mix.
+        const flood = (part) => {
+          const said = getComputedStyle(document.querySelector(`#icon-rose .tone-${part}`)).floodColor;
+          const parts = said.match(/[\d.]+/g).slice(0, 3).map(Number);
+          return said.startsWith("color(") ? parts.map((v) => v * 255) : parts;
+        };
+        return { white: flood("light"), black: flood("dark") };
+      });
+      const own = await eventually(page, read, (s) => near(s.white, rose.white) && near(s.black, rose.black), 5_000);
+      if (!own.ok) throw new Error(`in a card with a rose accent, the icon isn't in its tones, ${JSON.stringify(rose)}: ${JSON.stringify(own.state)}`);
+      console.log(`ok    / (icon tones, ${scheme}, ${BROWSER})`);
+    } catch (e) {
+      await page.screenshot({ path: path.join(OUT, BROWSER === "webkit" ? `webkit-icon-tones-${scheme}.png` : `icon-tones-${scheme}.png`) }).catch(() => {});
+      failures.push(`/ (icon tones, ${scheme}, ${BROWSER}): ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+    } finally {
+      await ctx.close();
+    }
+  }
 }
 
 // The addresses the admin had before each subject got a page of its own
@@ -1345,6 +1831,19 @@ async function statusPhase(run) {
       apps: ["smoke-maint"],
     },
   ];
+  // A board with the status card's list (#1227), wide with its history and
+  // narrow without, and its line about one app that's up.
+  config.widgets.push(
+    { id: "smoke-list", type: "status", title: "Uptime", view: "list", range: "d7" },
+    { id: "smoke-short", type: "status", view: "list", filter: { apps: ["smoke-up"] } },
+    { id: "smoke-line", type: "status", title: "Health", filter: { apps: ["smoke-up"] } }
+  );
+  config.boards.push({
+    id: "smoke-uptime",
+    name: "Smoke uptime",
+    visibility: "public",
+    layout: { sections: [{ widget: "smoke-list", span: 12 }, { widget: "smoke-short", span: 6 }, { widget: "smoke-line", span: 6 }] },
+  });
   // Alerts with every part of their settings card on show (#291), none able
   // to send: one channel is switched off, the other is missing its chat ID.
   config.settings.alerts = {
@@ -1480,6 +1979,185 @@ async function statusPhase(run) {
     if (scheme === "light") await monitoringPages(ctx);
     if (scheme === "light") await overviewPage(ctx, !!tlsPort);
     await ctx.close();
+  }
+  await statusCards(run, apps);
+  await statusStyles(run, apps);
+}
+
+// How a status shows (#833): each style on the home page's tiles, the Status
+// page's own on its rows, audited in both schemes with an app in each state.
+// Anything but up has its word, clear of the app's name and on the page, and
+// a border is heavier the worse things are, so neither needs the color.
+async function statusStyles(run, apps) {
+  const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
+  const down = apps.filter((a) => a.id !== "smoke-up").length;
+  const set = (style) => {
+    const config = YAML.load(fs.readFileSync(configPath, "utf8"));
+    config.settings.statusStyle = style;
+    fs.writeFileSync(configPath, YAML.dump(config));
+  };
+  let looked = 0;
+  for (const style of ["border", "ring", "pill", "bar", "glow"]) {
+    set({ boards: style, page: style === "bar" ? "bar" : "pill" });
+    for (const [scheme, device] of [["light", undefined], ["dark", PHONE]]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...device, colorScheme: scheme, reducedMotion: "reduce" });
+      const shot = `status-style-${style}-${scheme}`;
+      await run(ctx, "/", shot, async (page) => {
+        const tile = page.locator(".glass-card").filter({ has: page.getByRole("link", { name: "Smoke Down", exact: true }) }).first();
+        await tile.locator(".state-word").waitFor({ timeout: 10_000 });
+        const seen = await page.evaluate(() => {
+          const line = (name) => {
+            const card = [...document.querySelectorAll(".widget-tiles .glass-card")].find((c) => c.querySelector("a")?.textContent.trim() === name);
+            if (!card) return null;
+            // The border, and as much again inside it as makes its weight.
+            const css = getComputedStyle(card);
+            const inset = Math.max(0, ...[...css.boxShadow.matchAll(/0px 0px 0px ([\d.]+)px inset/g)].map((m) => Number(m[1])));
+            return parseFloat(css.borderTopWidth) + inset;
+          };
+          const words = [...document.querySelectorAll(".widget-tiles .state-word")].map((w) => {
+            const box = w.getBoundingClientRect();
+            const text = document.createRange();
+            text.selectNodeContents(w.closest(".glass-card").querySelector("a"));
+            const covers = [...text.getClientRects()].some((r) => r.left < box.right - 1 && r.right > box.left + 1 && r.top + 4 < box.bottom && r.bottom > box.top);
+            return { word: w.textContent, off: box.left < 0 || box.right > innerWidth, covers };
+          });
+          // What the other styles draw, by the state it's drawn for.
+          const drawn = (state) => {
+            const at = document.querySelector(`.widget-tiles .state-is-${state}:not(.state-word)`);
+            if (!at) return 0;
+            const css = getComputedStyle(at);
+            if (at.matches(".state-ring")) return css.outlineStyle === "solid" ? parseFloat(css.outlineWidth) : 0;
+            if (at.matches(".state-bar")) return parseFloat(getComputedStyle(at, "::before").width);
+            if (at.matches(".state-glow")) return Math.max(0, ...[...css.boxShadow.matchAll(/ 0px 0px ([\d.]+)px/g)].map((m) => Number(m[1])));
+            return 0;
+          };
+          return { words, up: line("Smoke Up"), down: line("Smoke Down"), drew: [drawn("up"), drawn("down")], dots: document.querySelectorAll(".app-dot").length, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        });
+        const states = new Set(seen.words.map((w) => w.word));
+        if (states.size !== down + (style === "pill" ? 1 : 0)) throw new Error(`the tiles say ${[...states].join(", ") || "nothing"}`);
+        const bad = seen.words.filter((w) => w.off || w.covers);
+        if (bad.length > 0) throw new Error(`a word is off the page or over the app's name: ${JSON.stringify(bad)}`);
+        if (style === "border" && !(seen.down >= seen.up + 1.5)) throw new Error(`down's border isn't heavier than up's: ${seen.down} and ${seen.up}`);
+        const [up, worst] = seen.drew;
+        if (["ring", "bar", "glow"].includes(style) && !(up > 0 && worst > up)) throw new Error(`the ${style} is ${up}px for up and ${worst}px for down`);
+        if (seen.dots > 0) throw new Error(`${seen.dots} tiles still have their dot`);
+        if (seen.over > 0) throw new Error(`the page scrolls ${seen.over}px sideways`);
+      });
+      looked++;
+      if (style === "pill" || style === "bar") {
+        // The status cards on a board, whose rows are narrower than any, the
+        // Status page, and an app's own page. A name with room for all of it
+        // isn't cut, or broken in the middle of a word, for the pill.
+        for (const at of ["/b/smoke-uptime", "/status", "/status/smoke-down"]) {
+          await run(ctx, at, `${shot}-${at.split("/").pop()}`, async (page) => {
+            await page.locator(".state-is-down:visible").first().waitFor({ timeout: 10_000 });
+            const cut = await page.evaluate(() => {
+              const out = [];
+              for (const row of document.querySelectorAll('main a[href^="/status/smoke-"]')) {
+                const name = [...row.querySelectorAll("*")].find((e) => e.children.length === 0 && /^Smoke \w+$/.test(e.textContent) && e.getClientRects().length > 0);
+                if (!name) continue;
+                const range = document.createRange();
+                range.selectNodeContents(name);
+                if (name.scrollWidth > name.clientWidth + 1 || new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) out.push(name.textContent);
+              }
+              return { names: out, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+            });
+            if (cut.names.length > 0) throw new Error(`names cut or broken beside their status: ${cut.names.join(", ")}`);
+            if (cut.over > 0) throw new Error(`the page scrolls ${cut.over}px sideways`);
+          });
+          looked++;
+        }
+      }
+      await ctx.close();
+    }
+  }
+  set(undefined);
+  console.log(`ok    ${looked} pages audited with a status style chosen`);
+}
+
+// The status cards (#1227) on their own board: a list's order, its history
+// where it's wide and none where it's narrow, and at a phone's width no row
+// too small to press. Last in the status phase, as the history is written by
+// the background checks, up to a minute after the statuses are known.
+async function statusCards(run, apps) {
+  const deadline = Date.now() + 90_000;
+  for (;;) {
+    const { apps: known } = await (await fetch(`${base}/api/status/uptime?range=d7`)).json();
+    if (known.some((a) => a.id === "smoke-up" && a.uptime !== null)) break;
+    if (Date.now() > deadline) return void failures.push("the status cards: no uptime was recorded in 90 seconds");
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
+  const wanted = ["smoke-down", "smoke-maint", "smoke-warn", "smoke-up"].filter((id) => apps.some((a) => a.id === id));
+  for (const scheme of ["light", "dark"]) {
+    const read = async (page) => {
+      const lists = page.locator("[data-status-list]");
+      await lists.first().getByText(/^Down/).waitFor({ timeout: 10_000 });
+      await lists.first().getByText("%").first().waitFor({ timeout: 10_000 });
+      await page.getByText("Smoke Up is up").waitFor({ timeout: 5_000 });
+      const order = await lists.first().getByRole("listitem").evaluateAll((els) => els.map((e) => e.querySelector("a").getAttribute("href").split("/").pop()));
+      if (order.join() !== wanted.join()) failures.push(`/b/smoke-uptime (${scheme}): the status list is in the order ${order.join(", ")}, not ${wanted.join(", ")}`);
+      return lists.evaluateAll((els) => els.map((el) => [...el.querySelectorAll("[data-uptime-strip] > *")].filter((s) => s.getClientRects().length > 0).length));
+    };
+    const desk = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+    await run(desk, "/b/smoke-uptime", `status-cards-${scheme}`, async (page) => {
+      const bars = await read(page);
+      if (bars[0] !== 24 * wanted.length || bars[1] !== 0) failures.push(`/b/smoke-uptime (${scheme}): the wide list has ${bars[0]} bars, the narrow one ${bars[1]}`);
+    });
+    await desk.close();
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+    await run(phone, "/b/smoke-uptime", `phone-status-cards-${scheme}`, async (page) => {
+      await read(page);
+      const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (spill > 0) failures.push(`/b/smoke-uptime at 390px: it scrolls ${spill}px sideways`);
+      const low = await page.locator("[data-status-list] a").evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => e.textContent));
+      if (low.length) failures.push(`/b/smoke-uptime at 390px: links under 44px tall: ${low.join(", ")}`);
+    });
+    // The status page's ranges and Refresh on a phone (#979, #1042), here
+    // where status checks are on: the phone unit's page says they're off,
+    // so its measure of them found nothing to measure, and "1h" was 31px
+    // across (#824).
+    await run(phone, "/status", `phone-status-page-${scheme}`, async (page) => {
+      const targets = page.locator('[role="group"][aria-label="Uptime range"] > button, button:text-is("Refresh")');
+      if ((await targets.count()) < 5) failures.push(`/status at 390px (${scheme}): the ranges and Refresh aren't all there to measure`);
+      const tiny = await targets.evaluateAll((els) =>
+        els
+          .map((el) => ({ name: el.textContent.trim(), box: el.getBoundingClientRect() }))
+          .filter(({ box }) => box.width < 43.5 || box.height < 43.5)
+          .map(({ name, box }) => `"${name}" ${Math.round(box.width)}x${Math.round(box.height)}`)
+      );
+      if (tiny.length) failures.push(`/status at 390px (${scheme}): tap targets under 44px: ${tiny.join(", ")}`);
+      const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (spill > 0) failures.push(`/status at 390px (${scheme}): it scrolls ${spill}px sideways`);
+    });
+    // And over a bright wallpaper (#1367): its cards, its ranges and its headings.
+    const walled = await overWall(browser, scheme, { viewport: { width: 1280, height: 800 } });
+    await run(walled, "/status", `wall-status-${scheme}`, (page) => readOverWall(page, `/status over a wallpaper (${scheme})`, { controls: 4, words: 1 }));
+    await walled.close();
+    // Icons restyled (#832), large and on a circle, in both places Status has
+    // them: the wide page's cards, as a phone's rows have none, and the top
+    // of an app's own page. On a compact page, whose tiles are 34px and not
+    // 40px before they're a quarter larger.
+    for (const [device, at, shot] of [
+      [{ viewport: { width: 1440, height: 900 } }, "/status", "status-icons"],
+      [{ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, "/status/smoke-down", "phone-status-app-icons"],
+    ]) {
+      const styled = await browser.newContext({ ...device, colorScheme: scheme });
+      await styled.addInitScript(() => {
+        const icons = { color: "accent", shape: "circle", size: "large" };
+        localStorage.setItem("ctrlcenter:icons", JSON.stringify({ dark: icons, light: icons }));
+        localStorage.setItem("ctrlcenter:density", JSON.stringify({ dark: "compact", light: "compact" }));
+      });
+      await run(styled, at, `${shot}-${scheme}`, async (page) => {
+        const tile = page.locator("main .icon-tile").first();
+        await tile.waitFor({ timeout: 5_000 });
+        const { width } = await tile.boundingBox();
+        if (Math.abs(width - 42.5) > 0.5) failures.push(`${at} (${shot}, ${scheme}): a large icon's tile is ${width}px on a compact page, not 42.5px`);
+        const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (spill > 0) failures.push(`${at} (${shot}, ${scheme}): with its icons large, it scrolls ${spill}px sideways`);
+      });
+      await styled.close();
+    }
+    await phone.close();
   }
 }
 
@@ -1684,6 +2362,8 @@ async function addBoards() {
       { id: "hall-slow", name: "Hallway, slow", visibility: "public", kiosk: "ambient" },
       // And one for a calendar that does (#904), over a feed and a note.
       { id: "hall-late", name: "Hallway, late", visibility: "public", kiosk: "ambient" },
+      // Cards with a look of their own (#831), for the theme matrix.
+      { id: "looks", name: "Looks", visibility: "public" },
     ],
   });
   if (!res.ok()) throw new Error(`adding boards failed: HTTP ${res.status()}`);
@@ -1773,12 +2453,12 @@ async function addBoards() {
       calendar("hall-week", sources.calendar.ordinary),
       calendar("hall-quiet-week", sources.calendar.empty),
       calendar("hall-down-week", sources.calendar.broken),
-      { id: "hall-news", type: "feed", title: "", urls: [sources.news.ordinary], count: 6, summaries: false },
+      { id: "hall-news", type: "feed", title: "", urls: [sources.news.ordinary], count: 6, summaries: false, reading: "shown" },
       // A feed that answers with no entries, and one that answers late
       // (#883). A feed, not a calendar: /calendar reads every calendar, and
       // would wait on it and have it read before its board is opened.
-      { id: "hall-empty-news", type: "feed", title: "Village news", urls: [sources.news.empty], count: 6, summaries: false },
-      { id: "hall-slow-news", type: "feed", title: "Late news", urls: [sources.news.slow], count: 6, summaries: false },
+      { id: "hall-empty-news", type: "feed", title: "Village news", urls: [sources.news.empty], count: 6, summaries: false, reading: "shown" },
+      { id: "hall-slow-news", type: "feed", title: "Late news", urls: [sources.news.slow], count: 6, summaries: false, reading: "shown" },
       // The calendar that answers late (#904) is the ordinary one until its
       // own check gives it the slow address, and again after.
       calendar("hall-late-week", sources.calendar.ordinary),
@@ -1791,15 +2471,26 @@ async function addBoards() {
           { label: "", timeZone: "Asia/Tokyo" },
         ],
       },
+      // A weather card with what's ahead (#1226), wide enough for both.
+      { id: "ahead", type: "weather", show: "hours", hours: 6, days: 5 },
+      // The sky and the days (#1229), beside it.
+      { id: "skies", type: "sky", title: "", parts: ["sun", "moon", "holidays"] },
       // A tile only the admin sees: a kiosk is signed out, and never
       // carries it.
       { id: "hall-private", type: "integration", integration: "radarr", view: "glance", visibility: "admin" },
+      // Cards with a look of their own (#831): two on the page itself, and
+      // each other part of a look on one more. Not a clock: the editor's tray
+      // check looks for the only one.
+      { id: "look-weather", type: "weather", look: { fill: "none", accent: "sky" } },
+      { id: "look-notes", type: "notes", title: "Bare", content: "- Bay 3 is ours.\n- [The rota](https://example.com)", look: { fill: "none", border: "none", accent: "rose", title: "large" } },
+      { id: "look-server", type: "systemStats", title: "Server", disks: [], look: { fill: "solid", border: "none", accent: "amber", title: "small" } },
+      { id: "look-sky", type: "sky", title: "", parts: ["sun", "moon", "holidays"], look: { fill: "glass", accent: "emerald" } },
     ],
   });
   if (!widgets.ok()) throw new Error(`adding the board widgets failed: HTTP ${widgets.status()} ${await widgets.text()}`);
   const media = await ctx.request.put(`${base}/api/boards/media/layout`, {
     headers: { Origin: base },
-    data: { sections: [{ widget: "favorites" }, { widget: "sonarr-tile", span: 8 }, { widget: "health-api", span: 8 }, { widget: "bookmarks" }] },
+    data: { sections: [{ widget: "favorites" }, { widget: "sonarr-tile", span: 8 }, { widget: "health-api", span: 8 }, { widget: "bookmarks" }, { widget: "ahead", span: 16 }, { widget: "skies", span: 8 }] },
   });
   if (!media.ok()) throw new Error(`placing the integration tile failed: HTTP ${media.status()}`);
   // The hallway board holds one of everything the ambient view draws, and
@@ -1819,6 +2510,11 @@ async function addBoards() {
     });
     if (!hall.ok()) throw new Error(`placing the ${id} board failed: HTTP ${hall.status()}`);
   }
+  const looks = await ctx.request.put(`${base}/api/boards/looks/layout`, {
+    headers: { Origin: base },
+    data: { sections: ["look-weather", "look-notes", "look-server", "look-sky", "parking", "ahead"].map((widget) => ({ widget, span: 8 })) },
+  });
+  if (!looks.ok()) throw new Error(`placing the cards with a look failed: HTTP ${looks.status()}`);
   // Widgets at explicit heights on the private board (#353): a centered one,
   // a single card and a tile grid, each cut short of its content, and a
   // single card made taller than its content.
@@ -1904,8 +2600,8 @@ async function readingPhase(run) {
     // A private board with feeds of its own: release notes, and the news
     // by an address nothing has read, which answers late.
     for (const w of [
-      { id: "reading-lab", type: "feed", title: "Lab notes", urls: [sources.releases], count: 6, summaries: true },
-      { id: "reading-late", type: "feed", title: "Late lab news", urls: [`${sources.news.slow}?reading=${Date.now()}`], count: 6, summaries: false },
+      { id: "reading-lab", type: "feed", title: "Lab notes", urls: [sources.releases], count: 6, summaries: true, reading: "shown" },
+      { id: "reading-late", type: "feed", title: "Late lab news", urls: [`${sources.news.slow}?reading=${Date.now()}`], count: 6, summaries: false, reading: "shown" },
     ]) {
       const made = await api("put", `/api/widgets/${w.id}`, w);
       if (!made.ok()) throw new Error(`adding the private feed ${w.id} failed: HTTP ${made.status()}`);
@@ -1954,9 +2650,14 @@ async function readingPhase(run) {
         if (scheme === "light") {
           await p.reload();
           await p.locator("main li[data-read]").first().waitFor({ timeout: 5_000 });
+          // The chip picked is remembered on the device (#1147). Taken off,
+          // the other feeds' stories are back, and unread.
+          const lab = chips.getByRole("button", { name: "Lab notes" });
+          if ((await lab.getAttribute("aria-pressed")) === "true") await lab.click();
+          else say("the chip picked wasn't remembered over a reload");
           const unread = await p.locator("main li:not([data-read])").count();
           if (unread === 0) say("marking one feed's stories read marked every feed's");
-          await chips.getByRole("button", { name: "Lab notes" }).click();
+          await lab.click();
         }
       });
       await own.close();
@@ -1967,6 +2668,146 @@ async function readingPhase(run) {
   } finally {
     for (const id of ["reading-lab", "reading-late"]) await api("delete", `/api/widgets/${id}`).catch(() => {});
     await api("put", "/api/boards", { remove: ["reading-lab"] }).catch(() => {});
+    await admin.close();
+  }
+}
+
+// A board's sections (#829), made by the editor's own controls: two cards put
+// under a title, and a third dragged in. A visitor then gets the section
+// closed, as it's set to start, opens it, and has it open from the first
+// paint after a reload, with no card over another.
+async function sectionsPhase(run) {
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await signIn(admin);
+  const api = (method, path, data) => admin.request[method](`${base}${path}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
+  const say = (what) => failures.push(`sections: ${what}`);
+  const ids = ["sec-a", "sec-b", "sec-c", "sec-d", "sec-e"];
+  const saved = async (p) => {
+    await p.waitForTimeout(1_500);
+    await p.getByText("Saved").first().waitFor({ timeout: 10_000 });
+  };
+  const stored = async () => (await (await api("get", "/api/config")).json()).boards.find((b) => b.id === "smoke-sections").layout;
+  try {
+    for (const [i, id] of ids.entries()) {
+      const made = await api("put", `/api/widgets/${id}`, { id, type: "notes", title: `Card ${id.at(-1).toUpperCase()}`, content: Array.from({ length: 1 + ((i * 2) % 5) }, (_, n) => `Line ${n + 1} of it.`).join("\n\n") });
+      if (!made.ok()) throw new Error(`adding ${id} failed: HTTP ${made.status()}`);
+    }
+    const board = await api("put", "/api/boards", { upsert: [{ id: "smoke-sections", name: "In sections", visibility: "public" }] });
+    if (!board.ok()) throw new Error(`adding the board failed: HTTP ${board.status()}`);
+    const rows = await api("put", "/api/boards/smoke-sections/layout", {
+      // The last is a card only an admin sees, alone in a section.
+      sections: [...ids.map((widget) => ({ widget, span: 8 })), { widget: "hall-private", span: 8, area: "own" }],
+      areas: [{ id: "own", title: "Only for admins" }],
+    });
+    if (!rows.ok()) throw new Error(`placing its cards failed: HTTP ${rows.status()}`);
+
+    const page = await admin.newPage();
+    await page.goto(`${base}/b/smoke-sections?edit=1`);
+    const card = (id) => page.locator(`main .grid > [data-widget-id="${id}"]`);
+    await card("sec-b").click();
+    await card("sec-c").click({ modifiers: ["Shift"] });
+    await page.getByRole("toolbar", { name: /controls$/ }).locator("summary", { hasText: "Section" }).click();
+    await page.getByRole("button", { name: "New section" }).click();
+    // Its title takes the keyboard, ready to be typed over.
+    await page.waitForFunction(() => document.activeElement?.tagName === "INPUT", null, { timeout: 5_000 });
+    await page.keyboard.type("Films");
+    await page.keyboard.press("Enter");
+    const frame = page.getByRole("group", { name: "Films, section" });
+    await frame.waitFor({ timeout: 5_000 });
+    // The fourth card, by a mouse, to the end of the section's row, past its
+    // second. The page has settled where the new title was brought into sight.
+    await page.waitForTimeout(700);
+    const from = await card("sec-d").boundingBox();
+    const to = await card("sec-c").boundingBox();
+    const row = await frame.boundingBox();
+    await page.mouse.move(from.x + 40, from.y + 30);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + 10, { steps: 4 });
+    await page.mouse.move(row.x + row.width - 20, to.y + 30, { steps: 15 });
+    await page.waitForTimeout(300);
+    if ((await frame.locator('[data-widget-id="sec-d"]').count()) !== 1) say("a card held over a section isn't shown in it");
+    await page.mouse.up();
+    await frame.getByRole("button", { name: "Starts closed" }).first().click();
+    await saved(page);
+    const layout = await stored();
+    const films = layout.areas?.find((a) => a.title === "Films");
+    const inIt = layout.sections.filter((r) => films && r.area === films.id).map((r) => r.widget);
+    if (inIt.join() !== "sec-b,sec-c,sec-d" || layout.areas.length !== 2 || !films.collapsed)
+      throw new Error(`stored as ${JSON.stringify({ areas: layout.areas, sections: layout.sections.filter((r) => !r.hidden) })}`);
+    await page.close();
+    // The title of a section with nothing for them says what they can't see.
+    const guest = await browser.newContext();
+    if ((await (await guest.request.get(`${base}/b/smoke-sections`)).text()).includes("Only for admins")) say("a visitor's page has the title of a section with no card for them");
+    await guest.close();
+
+    for (const scheme of ["light", "dark"]) {
+      const theirs = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      const button = (p) => p.getByRole("button", { name: /^Films/ });
+      await run(theirs, "/b/smoke-sections", `sections-closed-${scheme}`, async (p) => {
+        if ((await button(p).getAttribute("aria-expanded")) !== "false") say("a section that starts closed is open");
+        if (await p.getByText("Card B").isVisible()) say("a closed section's cards show");
+      });
+      await run(theirs, "/b/smoke-sections", `sections-open-${scheme}`, async (p) => {
+        await button(p).click();
+        await p.getByText("Card B").waitFor({ timeout: 5_000 });
+        await p.waitForTimeout(300);
+        const over = await p.evaluate(() => {
+          const boxes = (grid) => [...grid.children].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+          const clash = (list) => list.some((a, i) => list.slice(i + 1).some((b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+          const inner = document.querySelector("[data-area-grid]");
+          return [clash(boxes(document.querySelector("main .grid"))), clash(boxes(inner)), boxes(inner).length];
+        });
+        if (over[0] || over[1] || over[2] !== 3) say(`its cards aren't clear of each other, or aren't three: ${over}`);
+      });
+      if (scheme === "light") {
+        // With none of the page's own scripts: what's painted first.
+        const p = await theirs.newPage();
+        await p.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+        await p.goto(`${base}/b/smoke-sections`, { waitUntil: "domcontentloaded" });
+        const first = await p.locator("[data-area-id]").getAttribute("data-open");
+        if (first !== "true") say("a section opened on this device is closed in the page's first paint");
+        await p.close();
+      }
+      await theirs.close();
+
+      const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
+      await run(phone, "/b/smoke-sections", `sections-phone-${scheme}`, async (p) => {
+        const box = await button(p).boundingBox();
+        if (box.height < 44) say(`its title is ${box.height}px tall on a phone, under 44`);
+        await button(p).tap();
+        await p.getByText("Card B").waitFor({ timeout: 5_000 });
+        const spill = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        if (spill > 0) say(`the phone's page scrolls ${spill}px sideways`);
+      });
+      await phone.close();
+
+      const own = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+      await signIn(own);
+      await run(own, "/b/smoke-sections?edit=1", `sections-editor-${scheme}`, async (p) => {
+        await p.locator('[data-area-id] [data-widget-id="sec-c"]').click();
+        // Its controls, in the section's first row, are clear of the section's.
+        const covered = await p.evaluate(() => {
+          const [bar, title] = ['[role="toolbar"][aria-label$=" controls"]', '[data-area-id]:has([data-widget-id="sec-c"]) [data-area-header]'].map((q) => document.querySelector(q).getBoundingClientRect());
+          return bar.top < title.bottom && title.top < bar.bottom;
+        });
+        if (covered) say("a card's controls cover its section's bar");
+        await p.getByRole("toolbar", { name: /controls$/ }).locator("summary", { hasText: "More" }).click();
+        await p.getByRole("button", { name: "New section" }).waitFor({ timeout: 5_000 });
+        // The whole menu is there to press, over the editor's bar.
+        const hidden = await p.evaluate(() => {
+          const menu = document.querySelector("[data-editor-more][open] > div").getBoundingClientRect();
+          return menu.bottom > document.querySelector("[data-editor-bar]").getBoundingClientRect().top || menu.top < 0;
+        });
+        if (hidden) say("a card's More menu runs under the editor's bar, or off the screen");
+      });
+      await own.close();
+    }
+    console.log("ok    a board's section is made in the editor, starts closed, and stays as a visitor left it from the first paint");
+  } catch (e) {
+    say(e instanceof Error ? e.message.split("\n")[0] : String(e));
+  } finally {
+    await api("put", "/api/boards", { remove: ["smoke-sections"] }).catch(() => {});
+    for (const id of ids) await api("delete", `/api/widgets/${id}`).catch(() => {});
     await admin.close();
   }
 }
@@ -2507,7 +3348,7 @@ async function ambientPhase(run) {
         // earlier phase may have opened the board.
         const cold = await admin.request.put(`${base}/api/widgets/hall-slow-news`, {
           headers: { Origin: base },
-          data: { id: "hall-slow-news", type: "feed", title: "Late news", urls: [`${fakeSources(fakeServices.base).news.slow}?unread=${Date.now()}`], count: 6, summaries: false },
+          data: { id: "hall-slow-news", type: "feed", title: "Late news", urls: [`${fakeSources(fakeServices.base).news.slow}?unread=${Date.now()}`], count: 6, summaries: false, reading: "shown" },
         });
         if (!cold.ok()) throw new Error(`giving the slow feed a new address failed: HTTP ${cold.status()}`);
         const html = await (await fetch(`${base}/b/hall-slow?kiosk`)).text();
@@ -2628,14 +3469,12 @@ async function ambientPhase(run) {
           // read after the page settled, it was the view's own, set from
           // the favorites once read, and said nothing of whether that line
           // ran). A view React has taken over carries its fiber. And what
-          // the page's Content-Security-Policy turned down, but for zod's
-          // look at whether it may compile its checks, a `Function("")`
-          // it catches, refused as "eval" on every page that has zod.
+          // the page's Content-Security-Policy turned down.
           await ctx.addInitScript(() => {
             const seen = (window.__ambientPins = { value: null, before: null });
             const csp = (window.__cspRefused = []);
             document.addEventListener("securitypolicyviolation", (e) => {
-              if (e.blockedURI !== "eval") csp.push(`${e.violatedDirective} ${e.blockedURI || "inline"}${e.sourceFile ? ` (${e.sourceFile}:${e.lineNumber})` : ""}`);
+              csp.push(`${e.violatedDirective} ${e.blockedURI || "inline"}${e.sourceFile ? ` (${e.sourceFile}:${e.lineNumber})` : ""}`);
             });
             new MutationObserver((records, observer) => {
               const view = document.querySelector(".ambient");
@@ -2782,6 +3621,20 @@ async function ambientPhase(run) {
       else console.log("ok    /b/hall?kiosk carries a visitor's view for the admin too, and no widget's address");
     }
 
+    // The same board as a visitor gets it, from its editor (#1206): nothing
+    // that's only the admin's, no row for favorites nobody pinned, and Done
+    // back to the editor.
+    await run(admin, "/admin/view-as/~visitor/b/hall", "view-as-visitor-light", async (page) => {
+      // The page's source, not its text: a tile's name is drawn in capitals,
+      // and what's only the admin's mustn't be in it at all.
+      const seen = await page.content();
+      if (!seen.includes("Sonarr 4K")) failures.push("View as a visitor: the public integration tile is missing");
+      if (/\bRadarr\b/.test(seen)) failures.push("View as a visitor: an admin-only tile is shown");
+      if (await page.getByRole("region", { name: "Favorites" }).isVisible()) failures.push("View as a visitor: Favorites takes a row with none pinned");
+      const done = await page.getByRole("region", { name: "Viewing as a visitor" }).getByRole("link", { name: "Done" }).getAttribute("href");
+      if (done !== "/b/hall?edit=1") failures.push(`View as a visitor: Done leads to ${done}`);
+    });
+
     // The board's settings say what ambient shows of it, what it leaves
     // out, and lead to it.
     await run(admin, "/admin/boards?board=hall", "ambient-settings-light", async (page) => {
@@ -2789,7 +3642,7 @@ async function ambientPhase(run) {
       const list = (name) => page.getByRole("list", { name }).getByRole("listitem").allInnerTexts();
       const shows = (await list("Ambient shows")).join("\n");
       const out = (await list("It leaves out")).join("\n");
-      for (const words of ["Header card.", "Its events on the week's seven days", "Its headlines, large", "Dates. Its dates, under Coming up", "House rules. Its words, large, in a panel of their own", "Elsewhere. Its first six clocks", "Sonarr 4K. Its headline as a large number", "App health.", "Favorites."]) {
+      for (const words of ["Header card.", "Its events, and what it's set to show beside them, on the week's seven days", "Its headlines, large", "Dates. Its dates, under Coming up", "House rules. Its words, large, in a panel of their own", "Elsewhere. Its first six clocks", "Sonarr 4K. Its headline as a large number", "App health.", "Favorites."]) {
         if (!shows.includes(words)) failures.push(`/admin/boards: Ambient shows doesn't list "${words}"`);
       }
       for (const words of ["Only admins see it", "Apps are for pressing"]) {
@@ -2893,6 +3746,10 @@ async function editorTray(ctx) {
   const page = await ctx.newPage();
   try {
     await page.goto(`${base}/?edit=1`);
+    await page.locator("[data-widget-id]").first().waitFor({ timeout: 10_000 });
+    // Those on other boards are folded away (#1182).
+    const others = page.locator("summary", { hasText: /(on another board|on your other boards)$/ });
+    if (await others.count()) await others.click();
     await page.getByRole("button", { name: "Show Notes" }).click();
     await page.getByText("Shown when it has content").first().waitFor({ timeout: 5_000 });
     await page.getByRole("button", { name: "Hide Notes" }).click();
@@ -2937,6 +3794,100 @@ async function editorTray(ctx) {
   } catch (e) {
     failures.push(`editor tray: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
+    await page.close();
+  }
+}
+
+// A phone's own arrangement (#828), made on a wide screen: a phone gets the
+// order and goes without the card left out, the wide page doesn't change by a
+// pixel, and what the editor drew is as tall as what the phone shows. Reset at
+// the end, so the later phases see the stock board.
+async function phoneLayout(ctx) {
+  const page = await ctx.newPage();
+  const wide = await ctx.newPage();
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, storageState: await ctx.storageState() });
+  // The cards on show, from the top, each by its heading or first words.
+  const boxes = (p) =>
+    p.evaluate(() => {
+      const grid = document.querySelector("main .grid");
+      return [...grid.children]
+        .map((e) => ({ e, r: e.getBoundingClientRect() }))
+        .filter(({ r }) => r.height > 0)
+        .sort((a, b) => a.r.y - b.r.y || a.r.x - b.r.x)
+        .map(({ r }) => [r.x, r.y + window.scrollY, r.width, r.height].map(Math.round).join(","));
+    });
+  const saved = async () => {
+    // Past the autosave's debounce, then its save.
+    await page.waitForTimeout(1_500);
+    await page.getByText("Saved").first().waitFor({ timeout: 10_000 });
+  };
+  try {
+    await wide.goto(base);
+    await wide.waitForTimeout(500);
+    const before = await boxes(wide);
+    await page.goto(`${base}/?edit=1`);
+    await page.locator("[data-widget-id]").first().waitFor({ timeout: 10_000 });
+    await page.getByRole("button", { name: "Phone", exact: true }).click();
+    const cards = page.locator("[data-phone-view] > [data-widget-id]");
+    const ids = () => cards.evaluateAll((l) => l.map((e) => e.dataset.widgetId));
+    const was = await ids();
+    // The last card first, by the keyboard, then the second left out.
+    await cards.last().focus();
+    await page.keyboard.press("Enter");
+    for (let i = 1; i < was.length; i++) await page.keyboard.press("ArrowUp");
+    if ((await ids())[0] !== was.at(-1)) throw new Error(`the last card didn't move to the top: ${await ids()}`);
+    await cards.nth(1).click();
+    await page.getByRole("button", { name: "Hide on phones" }).click();
+    const drawn = await cards.evaluateAll((l) => l.map((e) => Math.round(e.querySelector("[inert]").getBoundingClientRect().height)));
+    await saved();
+    const p = await phone.newPage();
+    await p.goto(base);
+    await p.waitForTimeout(800);
+    const got = (await boxes(p)).map((b) => Number(b.split(",")[3]));
+    if (got.length !== was.length - 1) throw new Error(`a phone shows ${got.length} cards, not ${was.length - 1}`);
+    const off = got.map((h, i) => [h, drawn[i]]).filter(([a, b]) => Math.abs(a - b) > 2);
+    if (off.length) throw new Error(`a phone's cards aren't as the editor drew them: ${got} for ${drawn}`);
+    const spill = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (spill > 0) throw new Error(`the phone's page scrolls ${spill}px sideways`);
+    // The editor on a phone opens on its own view, and a card picked at the
+    // foot of the screen comes above the controls that open there (#1312).
+    await p.goto(`${base}/?edit=1`);
+    await p.locator('[data-editor-device] [aria-pressed="true"]', { hasText: "Phone" }).waitFor({ timeout: 10_000 });
+    const low = p.locator("[data-phone-view] > [data-widget-id]").nth(2);
+    const bar = p.locator("[data-editor-bar]");
+    const top = async (l) => (await l.boundingBox()).y;
+    // Everything in the editor's bar is a finger's target (#1309), in a compact
+    // page too, in the two rows it has.
+    for (const density of ["0.85", ""]) {
+      await p.evaluate((v) => document.documentElement.style.setProperty("--density", v), density);
+      const tools = await bar.locator("button").evaluateAll((els) =>
+        els.filter((e) => e.getClientRects().length > 0).map((e) => ({ name: e.textContent.trim(), r: e.getBoundingClientRect() })).map(({ name, r }) => ({ name, w: r.width, h: r.height, mid: r.y + r.height / 2 }))
+      );
+      const tiny = tools.filter((t) => t.w < 43.5 || t.h < 43.5).map((t) => `"${t.name}" ${Math.round(t.w)}x${Math.round(t.h)}`);
+      if (tools.length < 4 || tiny.length) throw new Error(`the editor's bar on a phone: ${tools.length} buttons, under 44px: ${tiny.join(", ")}${density && " (compact)"}`);
+      if (new Set(tools.map((t) => Math.round(t.mid))).size > 2) throw new Error(`the editor's bar on a phone takes more than two rows${density && " (compact)"}`);
+    }
+    await p.evaluate((dy) => window.scrollBy(0, dy), (await top(low)) - (await top(bar)) + 60);
+    await p.waitForTimeout(200);
+    await low.tap({ position: { x: 20, y: 20 } });
+    await p.waitForTimeout(900);
+    const { y, height } = await low.boundingBox();
+    const foot = await top(bar);
+    // All of it, or from its top where it's taller than the room there is.
+    if (y + height > foot && y > 110) throw new Error(`a card picked low on a phone is behind its controls: ${Math.round(y)} to ${Math.round(y + height)}px, over ${Math.round(foot)}`);
+    await wide.reload();
+    await wide.waitForTimeout(500);
+    const after = await boxes(wide);
+    if (after.join(" ") !== before.join(" ")) throw new Error(`the wide page moved: ${before.join(" ")} to ${after.join(" ")}`);
+    await page.getByRole("button", { name: "Reset phone layout" }).click();
+    if ((await ids()).join() !== was.join()) throw new Error("Reset phone layout didn't put the board's order back");
+    await saved();
+    console.log("ok    a phone's own arrangement is what a phone shows, and the wide page stays as it was");
+  } catch (e) {
+    failures.push(`phone layout: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    await phone.close();
+    await wide.close();
     await page.close();
   }
 }
@@ -3071,9 +4022,11 @@ async function sizedCells(ctx) {
     if (!apps.sized || !apps.tiles) throw new Error(`the apps cell has no tile box: ${JSON.stringify(apps)}`);
     // The box reaches into the heading's bottom margin (so its top is the
     // heading's bottom edge), half a column gap past each side, and the row
-    // gap (--cell-bleed) below the cell.
+    // gap (--cell-bleed) below the cell. A frosted design, which can't fade a
+    // cut-off row there, ends it at the cell's own foot, but for a focus
+    // ring's 6px (#1319).
     const t = apps.tiles;
-    const expected = { top: apps.headingBottom, left: apps.left - 16, right: apps.right + 16, bottom: apps.bottom + parseInt(apps.bleed, 10) };
+    const expected = { top: apps.headingBottom, left: apps.left - 16, right: apps.right + 16, bottom: apps.bottom + (t.frosted ? 6 : parseInt(apps.bleed, 10)) };
     for (const [side, want] of Object.entries(expected))
       if (Math.abs(t[side] - want) > 1) throw new Error(`the tile box's ${side} is ${t[side]}, not ${want} (cell ${apps[side]}, bleed ${apps.bleed})`);
     // The fade is a mask, and a mask costs the frosted designs their blur, so
@@ -3495,6 +4448,227 @@ function meanDiff(page, a, b) {
   );
 }
 
+// The picture behind the words over a wallpaper (#1367).
+function wallpaper() {
+  return { src: "/uploads/smoke-wall.svg", blur: 0, dim: 0, fit: "cover" };
+}
+
+function wallPicture() {
+  const colors = ["#fff", "#fd0", "#0c4", "#000", "#e11", "#0cf"];
+  const blocks = (size, every) =>
+    Array.from({ length: Math.ceil(1440 / size) * Math.ceil(900 / size) }, (_, i) => {
+      const [x, y] = [i % Math.ceil(1440 / size), Math.floor(i / Math.ceil(1440 / size))];
+      return (x * 3 + y * 5) % every === 0 ? `<rect x="${x * size}" y="${y * size}" width="${size}" height="${size}" fill="${colors[(x * 2 + y * 3) % colors.length]}"/>` : "";
+    }).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900">${blocks(180, 1)}${blocks(30, 7)}</svg>`;
+}
+
+// A browser with that wallpaper up on the stock look.
+async function overWall(browser, scheme, device) {
+  const ctx = await browser.newContext({ ...device, colorScheme: scheme, reducedMotion: "reduce" });
+  await ctx.route("**/uploads/smoke-wall.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: wallPicture() }));
+  await ctx.addInitScript(
+    ([scheme, picture]) => {
+      localStorage.setItem("ctrlcenter:theme", scheme);
+      localStorage.setItem("ctrlcenter:scene", JSON.stringify({ dark: "none", light: "none" }));
+      localStorage.setItem("ctrlcenter:wallpaper", JSON.stringify({ dark: picture, light: picture }));
+    },
+    [scheme, wallpaper()]
+  );
+  return ctx;
+}
+
+// What's read over it: quiet text on the cards (or on `quiet` else), chips and
+// buttons set on the page and words set there, at least as many of each as named.
+async function readOverWall(page, name, { quiet, cards = 5, controls = 0, words = 0 }) {
+  const looked = await page
+    .waitForFunction((src) => JSON.parse(localStorage.getItem("ctrlcenter:wallpaper-tone") ?? "{}")[src], wallpaper().src, { timeout: 5_000 })
+    .catch(() => null);
+  if (!looked) failures.push(`${name}: the page never found out how bright its wallpaper is`);
+  const card = await quietText(page, quiet);
+  const control = await quietText(page, ".page-control, .page-control *");
+  const word = await pageText(page, 2);
+  if (card.read < cards) failures.push(`${name}: only ${card.read} pieces of quiet text on its cards, so their contrast wasn't read`);
+  if (control.read < controls) failures.push(`${name}: only ${control.read} words on chips and buttons set on the page`);
+  if (word.read < words) failures.push(`${name}: only ${word.read} pieces of text set on the page`);
+  for (const f of [...card.faint, ...control.faint, ...word.faint]) {
+    failures.push(`${name}: "${f.text}" is ${f.ratio.toFixed(2)}:1 over the wallpaper, under ${f.needs ?? 4.5}:1`);
+  }
+}
+
+// The small text on a page's cards (or `where` else, but in a button that's
+// off), against the pixels behind it (#1273): how many pieces were read, and those under 4.5:1 at their worst spot. The text
+// is hidden for one screenshot, which the page decodes (as meanDiff does), and
+// its color is laid over a few pixels at a time.
+async function quietText(page, where = '.glass-card [class*="text-ink-"]') {
+  // A chip's words fade back in after an earlier reading's screenshot, and
+  // were read on the way.
+  await page.addStyleTag({ content: "*{transition:none!important}" });
+  const pieces = await page.evaluate((where) => {
+    const g = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    const found = [];
+    for (const el of document.querySelectorAll(where)) {
+      const style = getComputedStyle(el);
+      if (style.visibility === "hidden" || parseFloat(style.fontSize) >= 24 || el.closest(":disabled")) continue;
+      let shown = 1;
+      for (let e = el; e; e = e.parentElement) shown *= Number(getComputedStyle(e).opacity);
+      g.clearRect(0, 0, 1, 1);
+      g.fillStyle = style.color;
+      g.fillRect(0, 0, 1, 1);
+      const [r, gr, b, a] = g.getImageData(0, 0, 1, 1).data;
+      // A line cut short runs on past its element.
+      const own = el.getBoundingClientRect();
+      for (const node of el.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const line of range.getClientRects()) {
+          const box = style.overflow === "visible" ? line : new DOMRect(line.x, line.y, Math.min(line.right, own.right) - line.x, Math.min(line.bottom, own.bottom) - line.y);
+          if (box.width < 4 || box.height < 6 || box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) continue;
+          const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          if (!top || !(el === top || el.contains(top) || top.contains(el))) continue;
+          found.push({ text: node.textContent.trim().slice(0, 30), ink: [r, gr, b], alpha: (a / 255) * shown, x: box.left, y: box.top, w: box.width, h: box.height });
+        }
+      }
+    }
+    return found;
+  }, where);
+  const hide = await page.addStyleTag({ content: "*{color:transparent!important;-webkit-text-fill-color:transparent!important}" });
+  const behind = await page.screenshot({ scale: "css" });
+  await hide.evaluate((el) => el.remove());
+  const ratios = await page.evaluate(
+    async ([base64, pieces]) => {
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+      g.drawImage(bitmap, 0, 0);
+      const { data, width } = g.getImageData(0, 0, bitmap.width, bitmap.height);
+      const light = (rgb) => {
+        const [r, gr, b] = rgb.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * gr + 0.0722 * b + 0.05;
+      };
+      return pieces.map((p) => {
+        let worst = 21;
+        for (let y = Math.round(p.y + p.h * 0.2); y + 3 < p.y + p.h * 0.9; y += 3) {
+          for (let x = Math.round(p.x); x + 4 <= p.x + p.w; x += 4) {
+            const back = [0, 0, 0];
+            for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) back[k] += data[((y + j) * width + x + i) * 4 + k] / 12;
+            const [a, b] = [light(back), light(p.ink.map((v, k) => v * p.alpha + back[k] * (1 - p.alpha)))];
+            worst = Math.min(worst, Math.max(a, b) / Math.min(a, b));
+          }
+        }
+        return worst;
+      });
+    },
+    [behind.toString("base64"), pieces]
+  );
+  return { read: pieces.length, faint: pieces.map((p, i) => ({ text: p.text, ratio: ratios[i] })).filter((p) => p.ratio < 4.5) };
+}
+
+// The contrast of the words set straight on the page (.on-page and
+// .on-page-plain) with what's right around their letters, where the page's own
+// color is their edge (#1323). Unlike quietText's, they can't be hidden to see
+// what's behind: the edge would go too. So they're drawn in the page's color,
+// which leaves the edge, and where that differs from the page as it was is a
+// letter. Each stretch of 8px is read by the ring of 2px around its letters,
+// and the worst one counts. Down the page in `steps` of 140px, for a scene
+// that stays put while the words scroll over it.
+async function pageText(page, steps, where = ":is(.on-page, .on-page-plain, [data-phone-fold]), :is(.on-page, .on-page-plain, [data-phone-fold]) *") {
+  await page.addStyleTag({ content: "*{transition:none!important}" });
+  const worst = new Map();
+  for (let step = 0; step < steps; step++) {
+    await page.evaluate((y) => window.scrollTo(0, y), step * 140);
+    await page.waitForTimeout(100);
+    const shown = await page.screenshot({ scale: "css" });
+    const pieces = await page.evaluate((where) => {
+      const g = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+      const rgba = (color) => {
+        g.clearRect(0, 0, 1, 1);
+        g.fillStyle = color;
+        g.fillRect(0, 0, 1, 1);
+        return [...g.getImageData(0, 0, 1, 1).data];
+      };
+      const paper = rgba(getComputedStyle(document.documentElement).getPropertyValue("--background")).slice(0, 3);
+      const found = [];
+      const read = [];
+      for (const el of document.querySelectorAll(where)) {
+        const style = getComputedStyle(el);
+        const [r, gr, b, a] = rgba(style.color);
+        if (!a || style.visibility === "hidden" || el.closest("svg, .gradient-text")) continue;
+        const size = parseFloat(style.fontSize);
+        const needs = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5;
+        for (const node of el.childNodes) {
+          if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+          read.push([el, a / 255]);
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const box of range.getClientRects()) {
+            // Clear of the bars at the top and, on a phone, the bottom.
+            if (box.width < 4 || box.height < 6 || box.top < 64 || box.left < 0 || box.bottom > innerHeight - 70 || box.right > innerWidth) continue;
+            found.push({ text: node.textContent.trim().slice(0, 30), needs, ink: [r, gr, b], alpha: a / 255, x: box.left, y: box.top, w: box.width, h: box.height });
+          }
+        }
+      }
+      for (const [el, alpha] of read) el.style.setProperty("color", `rgba(${paper.join(",")},${alpha})`, "important");
+      return found;
+    }, where);
+    const edges = await page.screenshot({ scale: "css" });
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('[style*="!important"]')) if (el.style.getPropertyPriority("color")) el.style.removeProperty("color");
+    });
+    const ratios = await page.evaluate(
+      async ([shown, edges, pieces]) => {
+        const load = async (base64) => {
+          const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: "image/png" }));
+          const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+          g.drawImage(bitmap, 0, 0);
+          return g.getImageData(0, 0, bitmap.width, bitmap.height);
+        };
+        const was = await load(shown);
+        const now = await load(edges);
+        const light = (rgb) => {
+          const [r, g, b] = rgb.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+        };
+        const at = (x, y) => (y * was.width + x) * 4;
+        const differs = (x, y) => (x < 0 || y < 0 || x >= was.width || y >= was.height ? 0 : [0, 1, 2].reduce((sum, k) => sum + Math.abs(was.data[at(x, y) + k] - now.data[at(x, y) + k]), 0));
+        return pieces.map((p) => {
+          const [left, top, right, bottom] = [Math.floor(p.x), Math.floor(p.y), Math.ceil(p.x + p.w), Math.ceil(p.y + p.h)];
+          let most = 0;
+          for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) most = Math.max(most, differs(x, y));
+          const nearLetter = (x, y) => {
+            for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (i * i + j * j <= 5 && differs(x + i, y + j) > most / 2) return true;
+            return false;
+          };
+          let worst = 21;
+          for (let from = left; from < right; from += 8) {
+            const back = [0, 0, 0];
+            let count = 0;
+            for (let y = top; y < bottom; y++) {
+              for (let x = from; x < Math.min(right, from + 8); x++) {
+                if (differs(x, y) > most * 0.08 || !nearLetter(x, y)) continue;
+                for (let k = 0; k < 3; k++) back[k] += now.data[at(x, y) + k];
+                count++;
+              }
+            }
+            if (count < 12) continue;
+            const behind = back.map((v) => v / count);
+            const [a, b] = [light(behind), light(p.ink.map((v, k) => v * p.alpha + behind[k] * (1 - p.alpha)))];
+            worst = Math.min(worst, Math.max(a, b) / Math.min(a, b));
+          }
+          return worst;
+        });
+      },
+      [shown.toString("base64"), edges.toString("base64"), pieces]
+    );
+    pieces.forEach((p, i) => {
+      if (ratios[i] < (worst.get(p.text)?.ratio ?? 22)) worst.set(p.text, { text: p.text, needs: p.needs, ratio: ratios[i] });
+    });
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  return { read: worst.size, faint: [...worst.values()].filter((p) => p.ratio < p.needs) };
+}
+
 // Signed in through the real form. Enter before React has hydrated the form
 // submits it natively, to the login page itself, and the wait for the admin then
 // runs out. WebKit's slow frame cadence in CI lost that race (#448), and
@@ -3693,10 +4867,14 @@ async function accountsPhase(run) {
     // Signed in, on to the welcome (#644), which ends once skipped.
     await page.waitForURL((u) => u.pathname === "/welcome", { timeout: 30_000 });
     await page.getByText(/Welcome, Smoke Invited/).waitFor({ timeout: 10_000 });
+    // The last screen says it's over, and nothing there waits for the answer.
+    // Read before it was stored, /welcome was still to come (#1239).
+    const over = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/account/welcome", { timeout: 30_000 });
     await page.getByRole("button", { name: "Skip the rest" }).click();
     await page.getByRole("heading", { name: "You're set, Smoke Invited" }).waitFor({ timeout: 10_000 });
     await page.getByRole("link", { name: "Go to your dashboard" }).click();
     await page.waitForURL((u) => u.pathname === "/", { timeout: 30_000 });
+    await over;
     await page.goto(`${base}/welcome`);
     if (new URL(page.url()).pathname !== "/") say("the welcome was offered again after it ended");
     await guest.close();
@@ -3724,25 +4902,80 @@ async function accountsPhase(run) {
 // welcome a member lands on. Each is audited as every page is, and fails
 // if it scrolls sideways. On the dashboard the bottom bar, the sheet its
 // Boards tab opens and Customize's pins must each be a 44px tap target at
-// least. The accounts it adds are removed at the end.
+// least, and so must what's pressed on sign-in, My account and Help, and
+// every field on any of these pages (#1309), whose text is 16px or more
+// (#1300). Two of the admin's pages are held to the same for their fields.
+// The accounts it adds are removed at the end.
 async function phonePhase(run) {
   const MEMBER = { id: "smoke-phone", name: "Smoke Phone", password: "smoke-phone-password" };
   const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  let groupedId = null;
+  let groups = null;
   await signIn(admin);
   const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
   const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
-  // A tap target smaller than 44px each way (WCAG 2.5.5), by its name.
-  const small = (page, selector) =>
-    page.locator(selector).evaluateAll((els) =>
-      els
-        .filter((el) => el.getClientRects().length > 0)
-        .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim(), box: el.getBoundingClientRect() }))
-        .filter(({ box }) => box.width < 43.5 || box.height < 43.5)
-        .map(({ name, box }) => `"${name}" ${Math.round(box.width)}x${Math.round(box.height)}`)
-    );
+  // A tap target smaller than 44px each way (WCAG 2.5.5), by its name: in
+  // the page as it is, and in a compact one, which a theme can bring to
+  // everyone (#1297) and which took them all to 37px.
+  const small = async (page, selector) => {
+    const measure = (where) =>
+      page.locator(selector).evaluateAll(
+        (els, at) =>
+          els
+            .filter((el) => el.getClientRects().length > 0)
+            .map((el) => ({ name: el.getAttribute("aria-label") || el.textContent.trim(), box: el.getBoundingClientRect() }))
+            .filter(({ box }) => box.width < 43.5 || box.height < 43.5)
+            .map(({ name, box }) => `"${name}" ${Math.round(box.width)}x${Math.round(box.height)}${at}`),
+        where
+      );
+    const density = (v) =>
+      page.evaluate((value) => {
+        const { style } = document.documentElement;
+        const was = style.getPropertyValue("--density");
+        if (value) style.setProperty("--density", value);
+        else style.removeProperty("--density");
+        return was;
+      }, v);
+    const found = await measure("");
+    const was = await density("0.85");
+    found.push(...(await measure(" (compact)")));
+    await density(was);
+    return found;
+  };
   const sideways = async (page, address) => {
     const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (spill > 0) failures.push(`${address} at 390px: the page scrolls ${spill}px sideways`);
+  };
+  // A field an iPhone would zoom the page into: its text under 16px, at the
+  // text size it has or at the small one (#824). A search inside a frame is
+  // as tall as its frame allows, so that is what's measured.
+  const FIELDS = 'main :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="search"]), select, textarea, label:has(> input[type="search"]))';
+  const fields = async (page, address) => {
+    const tiny = await page.evaluate(() => {
+      const { style } = document.documentElement;
+      const was = style.getPropertyValue("--text-size");
+      const measure = (at) =>
+        [...document.querySelectorAll("input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea")]
+          .filter((el) => el.getClientRects().length > 0 && parseFloat(getComputedStyle(el).fontSize) < 16)
+          .map((el) => `"${el.getAttribute("aria-label") || el.labels?.[0]?.textContent.trim() || el.name}" ${getComputedStyle(el).fontSize}${at}`);
+      const found = measure("");
+      style.setProperty("--text-size", "0.9");
+      found.push(...measure(" (small text)"));
+      if (was) style.setProperty("--text-size", was);
+      else style.removeProperty("--text-size");
+      return found;
+    });
+    if (tiny.length) failures.push(`${address} at 390px: fields with text under 16px: ${tiny.join(", ")}`);
+    const low = await small(page, FIELDS);
+    if (low.length) failures.push(`${address} at 390px: fields under 44px: ${low.join(", ")}`);
+  };
+  // What's pressed on the pages #1309 found under 44px, beside their fields.
+  const PRESSED = {
+    "/login": "main button, main a",
+    "/account": 'main a:text-is("Sign in")',
+    "/account?section=dashboard": 'main button:text-is("Add")',
+    "/help": "main h3 a, main li > a",
+    "/help/themes": 'main summary, main details a, nav[aria-label="Next and previous topics"] a',
   };
   try {
     const made = await api("post", "/api/accounts", { ...MEMBER, mustChangePassword: false });
@@ -3758,10 +4991,20 @@ async function phonePhase(run) {
         if (who === "member") await signInAs(ctx, MEMBER.id, MEMBER.password, welcomeOrHome(MEMBER.id));
         // A member's You with a section open, which hides the page's header
         // on a phone (#654).
-        const own = who === "visitor" ? ["/login", `/invite/${token}`] : ["/welcome", "/account?section=dashboard"];
+        const own = who === "visitor" ? ["/login", `/invite/${token}`, "/help/themes"] : ["/welcome", "/account?section=dashboard"];
         for (const address of [...pages, ...own]) {
           const name = address === "/" ? "home" : address.startsWith("/invite/") ? "invite" : address.slice(1).replace(/[^a-z0-9]+/gi, "-");
-          await run(ctx, address, `phone-${name}-${who}-${scheme}`, (page) => sideways(page, address));
+          await run(ctx, address, `phone-${name}-${who}-${scheme}`, async (page) => {
+            // A topic's list of the others is closed till it's pressed.
+            if (address === "/help/themes") await page.locator("main summary").first().click();
+            await sideways(page, address);
+            await fields(page, address);
+            const pressed = PRESSED[address];
+            if (!pressed || (address === "/account" && who === "member")) return;
+            if ((await page.locator(pressed).count()) === 0) failures.push(`${address} at 390px (${who}): nothing to measure of what's pressed there`);
+            const tiny = await small(page, pressed);
+            if (tiny.length) failures.push(`${address} at 390px (${who}): tap targets under 44px: ${tiny.slice(0, 8).join(", ")}`);
+          });
         }
         // The bottom bar, then the sheet its Menu tab opens (#641, #793).
         await run(ctx, "/", `phone-menu-${who}-${scheme}`, async (page) => {
@@ -3784,17 +5027,20 @@ async function phonePhase(run) {
           if (tiny.length) failures.push(`Customize at 390px (${who}): pins under 44px: ${tiny.join(", ")}`);
         });
         // A board's links a household taps (#819): the calendar's View
-        // calendar, a feed's headlines and the bookmarks.
+        // calendar, a feed's headlines and its way to Reading (#1147),
+        // and the bookmarks.
         for (const [address, name] of [["/b/hall", "hall"], ["/b/media", "media"]]) {
           await run(ctx, address, `phone-targets-${name}-${who}-${scheme}`, async (page) => {
-            const links = 'a:text-is("View calendar"), a[data-feed-item], a[data-bookmark]';
+            const links = 'a:text-is("View calendar"), a:text-is("More in Reading"), a[data-feed-item], a[data-bookmark]';
             if ((await page.locator(links).count()) === 0) failures.push(`${address} at 390px (${who}): no calendar, feed or bookmark links to measure`);
             const tiny = await small(page, links);
             if (tiny.length) failures.push(`${address} at 390px (${who}): tap targets under 44px: ${tiny.join(", ")}`);
           });
         }
-        // My account's choices and its way back to the list, and the status
-        // page's ranges and Refresh (#979, #1042).
+        // My account's choices and its way back to the list (#979, #1042).
+        // The status page has nothing of the kind to measure here, where
+        // status checks are off: its ranges and Refresh are measured in the
+        // status unit, where they're on (#824).
         for (const [address, name] of [["/account?section=preferences", "account"], ["/status", "status"]]) {
           await run(ctx, address, `phone-targets-${name}-${who}-${scheme}`, async (page) => {
             const tiny = await small(
@@ -3802,15 +5048,39 @@ async function phonePhase(run) {
               '[role="group"] > button[aria-pressed], button:text-is("Refresh"), button:text-is("My account"), button:text-is("Settings")'
             );
             if (tiny.length) failures.push(`${address} at 390px (${who}): tap targets under 44px: ${tiny.join(", ")}`);
+            await fields(page, address);
           });
         }
         await ctx.close();
       }
     }
-    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll, and 44px tap targets in the bottom bar, its sheet, the pins, a board's links, My account's choices and the status page's");
+    // The admin's fields, and the filters over its apps, which show once an
+    // app has a group: the example home's have none.
+    groups = await (await api("get", "/api/groups")).json();
+    const grouped = await api("post", "/api/apps", { name: "Smoke Grouped", url: "https://grouped.example.com", monitor: false, private: false, groupName: "Smoke filters" });
+    if (!grouped.ok()) throw new Error(`adding an app with a group failed: HTTP ${grouped.status()}`);
+    groupedId = (await grouped.json()).id;
+    const ctx = await browser.newContext({ ...PHONE, colorScheme: "light", storageState: await admin.storageState() });
+    for (const address of ["/admin/apps", "/admin/look"]) {
+      const page = await ctx.newPage();
+      await page.goto(`${base}${address}`);
+      await page.locator("main").locator("input, select").first().waitFor({ timeout: 10_000 });
+      await fields(page, address);
+      if (address === "/admin/apps") {
+        const filters = '[role="group"][aria-label="Show one group"] button';
+        await page.locator(filters, { hasText: "Smoke filters" }).waitFor({ timeout: 10_000 });
+        const chips = await small(page, filters);
+        if (chips.length) failures.push(`${address} at 390px: filters under 44px: ${chips.join(", ")}`);
+      }
+      await page.close();
+    }
+    await ctx.close();
+    console.log("ok    the user side at 390px, signed out and as a member: no sideways scroll; fields of 16px text; and 44px tap targets, in a compact page too, in the fields, the bottom bar, its sheet, the pins, a board's links, sign-in, Help and My account's choices");
   } catch (e) {
     failures.push(`phone: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
+    if (groupedId) await api("delete", `/api/apps/${groupedId}`).catch(() => {});
+    if (groups) await api("put", "/api/groups", groups).catch(() => {});
     for (const id of [MEMBER.id, "smoke-phone-invited"]) await api("delete", `/api/accounts/${id}`).catch(() => {});
     await admin.close();
   }
@@ -3821,8 +5091,10 @@ async function phonePhase(run) {
 // while a member gets both; set to everyone, a visitor gets the page, with
 // no server's address, name or path in it. Each page is audited, on a
 // phone too, where its rows scroll sideways and the page doesn't. A Plex
-// tile set to Members (#1165) is the member's and not a visitor's. The
-// setting, the tile and the member are put back as they were.
+// tile set to Members (#1165) is the member's and not a visitor's, and so
+// are the page's rows as cards on a board (#1202), which go by the page's
+// audience alone. The setting, the cards and the member are put back as
+// they were.
 async function mediaPhase(run) {
   const MEMBER = { id: "smoke-media", name: "Smoke Media", password: "smoke-media-password" };
   const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -3838,6 +5110,13 @@ async function mediaPhase(run) {
   const status = async (pathname, ctx) => (ctx ? (await ctx.request.get(`${base}${pathname}`, { maxRedirects: 0 })).status() : (await fetch(`${base}${pathname}`, { redirect: "manual" })).status);
   const posters = (html) => [...new Set([...html.matchAll(/\/api\/media\/poster\/[0-9a-f]{32}/g)].map((m) => m[0]))];
   const feeds = ["plex", "jellyfin", "sonarr", "radarr"];
+  // Its rows as cards: a list, a row, and one the board's whole width.
+  const cards = [
+    { id: "smoke-media-added", type: "mediaAdded", title: "Added lately", span: 8 },
+    { id: "smoke-media-episodes", type: "mediaEpisodes", title: "This week’s episodes", span: 16 },
+    { id: "smoke-media-films", type: "mediaFilms", title: "Films coming", span: 24 },
+  ];
+  const cardsIn = (html) => cards.filter((c) => html.includes(`data-media-widget="${c.type}"`)).map((c) => c.type);
   try {
     // Off, as a fresh install has it.
     if ((await status("/media")) !== 404) say("/media is there for a visitor while it's off");
@@ -3867,14 +5146,23 @@ async function mediaPhase(run) {
     const added = await api("put", `/api/widgets/${tile.id}`, tile);
     if (!added.ok()) say(`adding the members' tile failed: HTTP ${added.status()}`);
     const sections = (await (await api("get", "/api/config")).json()).boards.find((b) => b.id === "media").layout.sections;
-    const placed = await api("put", "/api/boards/media/layout", { sections: [...sections, { widget: tile.id, span: 8 }] });
-    if (!placed.ok()) say(`placing the members' tile failed: HTTP ${placed.status()}`);
+    for (const { id, type } of cards) {
+      const res = await api("put", `/api/widgets/${id}`, { id, type });
+      if (!res.ok()) say(`adding the ${type} card failed: HTTP ${res.status()}`);
+    }
+    const placed = await api("put", "/api/boards/media/layout", {
+      sections: [...sections, { widget: tile.id, span: 8 }, ...cards.map((c) => ({ widget: c.id, span: c.span }))],
+    });
+    if (!placed.ok()) say(`placing the members' tile and the page's cards failed: HTTP ${placed.status()}`);
     const theirs = await (await member.request.get(`${base}/b/media`)).text();
     if (!theirs.includes("Dune: Part Two")) say("the members' Plex tile doesn't say what's playing to a member");
     const told = ["Priya", "Jordan Lee", "plex-box", "Pixel 9"].filter((w) => theirs.includes(w));
     if (told.length) say(`the members' Plex tile tells a member ${told.join(", ")}`);
     const visitors = await (await fetch(`${base}/b/media`)).text();
     if (visitors.includes(tile.id) || visitors.includes("Dune: Part Two")) say("the members' Plex tile reached a visitor");
+    if (cardsIn(theirs).length !== 3) say(`of the page's cards, a member's board has only ${cardsIn(theirs).join(", ") || "none"}`);
+    const seen = cards.flatMap((c) => [c.id, c.type, c.title]).filter((w) => visitors.includes(w));
+    if (seen.length) say(`the page's cards are for members, and a visitor's board carries ${seen.join(", ")}`);
     await member.close();
     for (const scheme of ["light", "dark"]) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
@@ -3902,9 +5190,31 @@ async function mediaPhase(run) {
     const leaks = [fakeServices?.base, fakeServices?.base.replace("http://", ""), "plex-box", "media-box", "/library/metadata", "MediaCover", "/Items/", "X-Plex-Token", "fake-api-key"].filter((l) => l && open.includes(l));
     if (leaks.length) say(`the visitor's page carries ${leaks.join(", ")}`);
     if ((await status(posters(open)[0])) !== 200) say("a poster isn't there for a visitor while the page is for everyone");
+    const board = await (await fetch(`${base}/b/media`)).text();
+    if (cardsIn(board).length !== 3) say(`of the page's cards, a visitor's board has only ${cardsIn(board).join(", ") || "none"}`);
+    const named = [fakeServices?.base, "plex-box", "media-box", "/library/metadata", "MediaCover", "fake-api-key"].filter((l) => l && board.includes(l));
+    if (named.length) say(`the page's cards tell a visitor ${named.join(", ")}`);
     for (const scheme of ["light", "dark"]) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
       await run(ctx, "/media", `media-visitor-${scheme}`);
+      const walled = await overWall(browser, scheme, { viewport: { width: 1280, height: 800 } });
+      await run(walled, "/media", `wall-media-${scheme}`, (page) => readOverWall(page, `/media over a wallpaper (${scheme})`, { cards: 0, words: 2 }));
+      await walled.close();
+      await run(ctx, "/b/media", `media-cards-visitor-${scheme}`, async (page) => {
+        // The narrow card is a list of five, the others rows of posters
+        // that scroll sideways, from the keyboard too.
+        const shape = (type) =>
+          page.locator(`[data-media-widget="${type}"] ul`).evaluate((ul) => ({
+            down: getComputedStyle(ul).flexDirection === "column",
+            shown: [...ul.children].filter((li) => li.getClientRects().length > 0).length,
+          }));
+        const [list, row] = [await shape("mediaAdded"), await shape("mediaFilms")];
+        if (!list.down || list.shown !== 5) failures.push(`/b/media (${scheme}): the narrow Added lately isn't a list of five (${JSON.stringify(list)})`);
+        if (row.down) failures.push(`/b/media (${scheme}): the wide Films coming isn't a row`);
+        // The weather's hours and days side by side, whichever is chosen.
+        const [hours, days] = [await page.getByRole("list", { name: "Next hours" }).boundingBox(), await page.getByRole("list", { name: "Days from today" }).boundingBox()];
+        if (!hours || !days || Math.abs(hours.y - days.y) > 1) failures.push(`/b/media (${scheme}): a wide weather card doesn't have its hours and days side by side`);
+      });
       await ctx.close();
       const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: scheme });
       await run(phone, "/media", `phone-media-visitor-${scheme}`, async (page) => {
@@ -3914,6 +5224,14 @@ async function mediaPhase(run) {
         if (row.scroll <= 0) failures.push("/media at 390px: the row of what was added doesn't scroll sideways");
         if (row.tab !== 0) failures.push("/media at 390px: a row that scrolls can't be reached from the keyboard");
       });
+      await run(phone, "/b/media", `phone-media-cards-visitor-${scheme}`, async (page) => {
+        const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (spill > 0) failures.push(`/b/media at 390px: with the page's cards, it scrolls ${spill}px sideways`);
+        const link = await page.getByRole("link", { name: "View all: Films coming" }).boundingBox();
+        if (!link || link.height < 44) failures.push(`/b/media at 390px: a card's View all is ${link?.height ?? 0}px tall`);
+        if (!(await page.getByRole("list", { name: "Next hours" }).isVisible()) || (await page.getByRole("list", { name: "Days from today" }).count()))
+          failures.push("/b/media at 390px: a weather card set to the hours doesn't show them alone");
+      });
       await phone.close();
     }
 
@@ -3921,13 +5239,18 @@ async function mediaPhase(run) {
     await set({ enabled: false });
     if ((await status("/media")) !== 404) say("/media is still there for a visitor once it's off");
     if ((await status(posters(open)[0])) !== 404) say("a poster is still there for a visitor once the page is off");
-    console.log("ok    /media: off, it's not there, posters neither; for members, a member's, and a visitor is asked to sign in, posters not theirs; a members' Plex tile says what's playing to a member, without who or the server, and isn't a visitor's; for everyone, a visitor's too, with no server's address, name or path, and rows that scroll sideways on a phone");
+    const after = await (await fetch(`${base}/b/media`)).text();
+    const left = cards.flatMap((c) => [c.id, c.type, c.title]).filter((w) => after.includes(w));
+    if (left.length) say(`with the page off, a visitor's board still carries ${left.join(", ")}`);
+    const adminBoard = await (await admin.request.get(`${base}/b/media`)).text();
+    if (!adminBoard.includes("The Media page is off, so only admins see this card.")) say("with the page off, its cards don't say so to an admin");
+    console.log("ok    /media: off, it's not there, posters neither; for members, a member's, and a visitor is asked to sign in, posters not theirs; a members' Plex tile says what's playing to a member, without who or the server, and isn't a visitor's; for everyone, a visitor's too, with no server's address, name or path, and rows that scroll sideways on a phone; and its rows as cards on a board go to the same people, off to an admin alone, who is told why");
   } catch (e) {
     failures.push(`media: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
   } finally {
     await api("put", "/api/settings", { media: { enabled: false, who: "members", integrations: [] } }).catch(() => {});
     // Its rows go with it (#318).
-    await api("delete", "/api/widgets/smoke-members-tile").catch(() => {});
+    for (const id of ["smoke-members-tile", ...cards.map((c) => c.id)]) await api("delete", `/api/widgets/${id}`).catch(() => {});
     await api("delete", `/api/accounts/${MEMBER.id}`).catch(() => {});
     await admin.close();
   }
@@ -4025,7 +5348,7 @@ async function calendarPhase(run) {
         const dialog = page.getByRole("dialog", { name: "Bin day" });
         await dialog.waitFor({ timeout: 5_000 });
         const said = await dialog.innerText();
-        for (const needed of ["When", "Calendar"]) if (!said.includes(needed)) failures.push(`${where}: an entry's details don't say "${needed}"`);
+        for (const needed of ["When", "From"]) if (!said.includes(needed)) failures.push(`${where}: an entry's details don't say "${needed}"`);
         if (scheme !== "light") return;
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached", timeout: 5_000 });
@@ -4115,6 +5438,171 @@ async function calendarPhase(run) {
       statusAnnouncements: before.statusAnnouncements ?? [],
       media: { enabled: before.media?.enabled ?? false, who: before.media?.who ?? "members", integrations: before.media?.integrations ?? [] },
     }).catch(() => {});
+    await admin.close();
+  }
+}
+
+// A font an admin uploads (#825), on the page people get: added through the
+// form on Site look, set as the site's, and what a signed-out visitor's
+// page is drawn in, from CtrlCenter itself. Only the built page can say so:
+// the font's styles are the layout's, and the page's policy is the proxy's.
+// Then deleted, with the page back in the standard font. The site's look is
+// put back as it was.
+async function fontsPhase(run) {
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await signIn(admin);
+  const api = (method, pathname, data) => admin.request[method](`${base}${pathname}`, { headers: { Origin: base }, ...(data ? { data } : {}) });
+  const { theme, visitorTheming } = await (await api("get", "/api/settings")).json();
+  const file = path.join(ROOT, "node_modules/@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2");
+  // What the text of a page is drawn in, and whether that font's file came.
+  // A font's file of further letters is named before it (#1266).
+  const drawn = (page) =>
+    page.evaluate(async () => {
+      await document.fonts.ready;
+      const first = getComputedStyle(document.body).fontFamily.split(",").map((f) => f.replaceAll('"', "").trim()).find((f) => !f.endsWith(" letters"));
+      return { first, loaded: [...document.fonts].some((f) => f.family.replaceAll('"', "") === first && f.status === "loaded") };
+    });
+  let id = null;
+  try {
+    await run(admin, "/admin/look", "admin-look-font-upload", async (page) => {
+      const card = page.getByRole("region", { name: "Uploaded fonts" });
+      await card.getByTestId("font-file").setInputFiles({ name: "notes.woff2", mimeType: "font/woff2", buffer: Buffer.from("not a font") });
+      await card.getByRole("alert").filter({ hasText: "can't read that file as a font" }).waitFor({ timeout: 5_000 });
+      await card.getByTestId("font-file").setInputFiles(file);
+      const name = card.getByRole("textbox", { name: "Name" });
+      await name.waitFor({ timeout: 5_000 });
+      await name.fill("Smoke Rounded");
+      await card.getByRole("button", { name: "Add font" }).click();
+      await card.getByRole("button", { name: "Rename Smoke Rounded" }).waitFor({ timeout: 5_000 });
+      // The form again, for the audit and the picture.
+      await card.getByTestId("font-file").setInputFiles(file);
+      await name.waitFor({ timeout: 5_000 });
+    });
+    id = (await (await api("get", "/api/fonts")).json()).find((f) => f.name === "Smoke Rounded")?.id;
+    if (!id) throw new Error("the uploaded font isn't in the list");
+    const set = await api("put", "/api/settings", { theme: { ...theme, font: id } });
+    if (!set.ok()) throw new Error(`setting the site in the uploaded font failed: HTTP ${set.status()}`);
+    const visitor = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await run(visitor, "/", "home-uploaded-font", async (page) => {
+      const got = await drawn(page);
+      if (got.first !== id || !got.loaded) failures.push(`/ set in an uploaded font: a visitor's page is drawn in ${got.first}${got.loaded ? "" : ", whose file didn't load"}`);
+    });
+    for (const [method, pathname] of [["get", "/api/fonts"], ["delete", `/api/fonts/${id}`]]) {
+      const res = await visitor.request[method](`${base}${pathname}`, { headers: { Origin: base } });
+      if (res.status() !== 401) failures.push(`${method.toUpperCase()} ${pathname} as a visitor: HTTP ${res.status()}, not 401`);
+    }
+    // What it's called is for someone who may choose it. The styles have its
+    // id alone.
+    for (const [who, named] of [["all", true], ["packs", false]]) {
+      await api("put", "/api/settings", { visitorTheming: who });
+      const html = await (await visitor.request.get(`${base}/`)).text();
+      if (html.includes("Smoke Rounded") !== named) failures.push(`a visitor's page, where they may change ${who}, ${named ? "doesn't name" : "names"} the uploaded font`);
+      if (!html.includes(id)) failures.push(`a visitor's page, where they may change ${who}, hasn't the uploaded font's styles`);
+    }
+    const gone = await api("delete", `/api/fonts/${id}`);
+    if (!gone.ok()) throw new Error(`deleting the uploaded font failed: HTTP ${gone.status()}`);
+    const after = await visitor.newPage();
+    await after.goto(`${base}/`);
+    const got = await drawn(after);
+    if (got.first === id || !got.loaded) failures.push(`/ after its font was deleted: drawn in ${got.first}${got.loaded ? "" : ", which didn't load"}`);
+    id = null;
+    // Łódź and İzmir are in the font too, from its file of further letters,
+    // which a page without such a letter doesn't download (#1266).
+    const letters = () => after.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts].filter((f) => f.family.includes(" letters") && f.status !== "unloaded").map((f) => `${f.family.replaceAll('"', "")} ${f.status}`);
+    });
+    const none = await letters();
+    if (none.length) failures.push(`/ downloads letters it has no use for: ${none.join(", ")}`);
+    await after.evaluate(() => {
+      const p = document.createElement("p");
+      p.textContent = "Łódź, Příbram, İzmir";
+      document.body.append(p);
+      // The stand-in, a font of the device's, may not be on this one.
+      return document.fonts.load("16px " + getComputedStyle(p).fontFamily, p.textContent).then(() => {}, () => {});
+    });
+    const some = await letters();
+    if (some.join() !== `${got.first} letters loaded`) failures.push(`/ with Łódź and İzmir on it has ${some.join(", ") || "no more letters"}, not ${got.first}'s`);
+    await visitor.close();
+    console.log("ok    an uploaded font: added on Site look, a visitor's page drawn in it, and the standard one once it's deleted");
+  } catch (e) {
+    failures.push(`fonts: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    await api("put", "/api/settings", { theme, visitorTheming }).catch(() => {});
+    if (id) await api("delete", `/api/fonts/${id}`).catch(() => {});
+    await admin.close();
+  }
+}
+
+// A backup over 10 MB, put back through the Backup page (#1338). Next cut one
+// off there on its way through the proxy, which only the built server does.
+// It's this home's own export with wallpapers added, so the home stays as it
+// was; the wallpapers are taken out again.
+async function backupPhase() {
+  const admin = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await signIn(admin);
+  const wallpapers = ["a", "b", "c", "d"].map((n) => ({ name: `wallpaper-smoke-${n}.png`, bytes: randomBytes(3_500_000) }));
+  try {
+    const config = await (await admin.request.get(`${base}/api/config`)).json();
+    const file = Buffer.from(JSON.stringify({ ...config, uploads: [...(config.uploads ?? []), ...wallpapers.map(({ name, bytes }) => ({ name, data: bytes.toString("base64") }))] }));
+    // The proxy doesn't stand in front of this address, so its route does.
+    const visitor = await browser.newContext();
+    for (const [who, ctx, origin] of [["a visitor", visitor, base], ["another site", admin, "https://evil.example.com"]]) {
+      const res = await ctx.request.post(`${base}/api/config/restore`, { headers: { Origin: origin }, data: { settings: { title: "Taken" } } });
+      if (res.status() !== 401) failures.push(`/api/config/restore from ${who}: HTTP ${res.status()}, not 401`);
+    }
+    await visitor.close();
+    const page = await admin.newPage();
+    await page.goto(`${base}/admin/backup`);
+    const answered = page.waitForResponse((r) => r.url().endsWith("/api/config/restore"), { timeout: 30_000 });
+    await page.getByLabel("Import configuration file").setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: file });
+    await page.getByRole("button", { name: "Replace configuration" }).click();
+    const res = await answered;
+    if (!res.ok()) throw new Error(`a backup of ${(file.length / 1e6).toFixed(0)} MB was refused: HTTP ${res.status()} ${await res.text()}`);
+    for (const { name, bytes } of wallpapers) {
+      const back = await admin.request.get(`${base}/api/icons/${name}`);
+      if (!back.ok() || !bytes.equals(await back.body())) failures.push(`a backup of ${(file.length / 1e6).toFixed(0)} MB: ${name} didn't come back whole`);
+    }
+    // Whatever order its parts are in: one added since the home was made
+    // (alert settings, by the status phase) comes last before, and not after.
+    const rest = (backup) => ({ ...backup, uploads: null });
+    if (!isDeepStrictEqual(rest(await (await admin.request.get(`${base}/api/config`)).json()), rest(config))) failures.push("restoring this home's own backup changed it");
+    console.log(`ok    a backup of ${(file.length / 1e6).toFixed(0)} MB restored through the Backup page, and refused to anyone else`);
+  } catch (e) {
+    failures.push(`backup: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    for (const { name } of wallpapers) await admin.request.delete(`${base}/api/icons?name=${name}`, { headers: { Origin: base } }).catch(() => {});
+    await admin.close();
+  }
+}
+
+// The policy a file is sent with (#1339), which only the built server can
+// say: a route's own was replaced by the page's on its way out. And an
+// uploaded SVG opened at its own address, where it's a document: it's drawn
+// in its own styles, and its script doesn't run.
+async function filesPhase() {
+  const admin = await browser.newContext();
+  await signIn(admin);
+  let name = null;
+  try {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><style>rect{fill:rgb(1,2,3)}</style><rect width="9" height="9"/><script>document.documentElement.dataset.ran = "yes"</script></svg>`;
+    const saved = await admin.request.post(`${base}/api/icons`, { headers: { Origin: base }, multipart: { file: { name: "smoke.svg", mimeType: "image/svg+xml", buffer: Buffer.from(svg) } } });
+    if (!saved.ok()) throw new Error(`uploading an icon failed: HTTP ${saved.status()}`);
+    ({ name } = await saved.json());
+    // The last three are for things this home hasn't got: a 404 is held to it too.
+    for (const at of [`/api/icons/${name}`, "/api/icons/cdn/plex", "/api/status/badge/none.svg", "/api/media/poster/none", "/api/fonts/uploadffffffff"]) {
+      const policies = (await fetch(`${base}${at}`)).headers.get("content-security-policy") ?? "";
+      if (!policies.startsWith("default-src 'none'; ") || policies.includes("default-src 'self'")) failures.push(`${at} is sent with the policy ${JSON.stringify(policies.slice(0, 60))}, not a file's own`);
+    }
+    const page = await admin.newPage();
+    await page.goto(`${base}/api/icons/${name}`);
+    const drawn = await page.evaluate(() => ({ fill: getComputedStyle(document.querySelector("rect")).fill, ran: document.documentElement.dataset.ran ?? null }));
+    if (drawn.fill !== "rgb(1, 2, 3)" || drawn.ran) failures.push(`an uploaded SVG at its own address: ${JSON.stringify(drawn)}`);
+    console.log("ok    a file at its own address is held to its own policy, and an uploaded SVG's script doesn't run");
+  } catch (e) {
+    failures.push(`files: ${e instanceof Error ? e.message.split("\n")[0] : e}`);
+  } finally {
+    if (name) await admin.request.delete(`${base}/api/icons?name=${name}`, { headers: { Origin: base } }).catch(() => {});
     await admin.close();
   }
 }

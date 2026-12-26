@@ -8,13 +8,16 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { slugId } from "@/lib/slug";
-import { saveBoards } from "./admin/settingsApi";
+import { BOARD_TEMPLATES, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
+import { createBoard, deleteBoardAndCards, saveBoards } from "./admin/settingsApi";
 import { useConfirm } from "./admin/Confirm";
 import { useFocusTrap } from "./admin/useFocusTrap";
 import { MaxLengthNote } from "./admin/ui";
 import { diffList } from "@/lib/list-patch";
 import { buttonClasses } from "@/lib/buttons";
+import ViewAsVisitor from "./ViewAsVisitor";
+import { alsoTheirCards } from "./admin/boards/boardView";
+import type { SaveState } from "./admin/useAutosave";
 
 export type EditorBoard = {
   id: string;
@@ -47,11 +50,25 @@ export default function BoardsMenu({
   boards,
   currentId,
   packs = [],
+  save: layoutSave,
+  saveNow,
+  onLeave,
+  onSwitch,
+  own = [],
 }: {
   boards: EditorBoard[];
   currentId: string;
   // The gallery's packs, to pin one as this board's theme (#337).
   packs?: PackChoice[];
+  // How the layout's own save stands, for View as a visitor to wait for;
+  // to try it again; and to keep the editor's Undo while it's away.
+  save: SaveState;
+  saveNow?: () => void;
+  onLeave?: () => void;
+  // Another board's editor is opened from this one.
+  onSwitch?: () => void;
+  // The cards on this board and no other, which can go with it (#827).
+  own?: readonly string[];
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -60,8 +77,12 @@ export default function BoardsMenu({
   const [busy, setBusy] = useState(false);
   const index = boards.findIndex((b) => b.id === currentId);
   const current = boards[index];
+  const pinned = packs.find((p) => p.key === pinnedPackKey(current?.theme, packs));
   const [rename, setRename] = useState(current ? current.name : "");
   const [newName, setNewName] = useState("");
+  // Said in its form: at the menu's foot it was below what's in sight.
+  const [newError, setNewError] = useState<string | null>(null);
+  const [template, setTemplate] = useState<BoardTemplateId>("empty");
   const ref = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
@@ -128,9 +149,10 @@ export default function BoardsMenu({
     [next[index], next[to]] = [next[to], next[index]];
     // Becoming (or leaving) the first board may change this board's
     // address: its own sends it on to `/` when that's where it is.
-    save(next, () =>
-      router.replace(editorHref(currentId), { scroll: false }),
-    );
+    save(next, () => {
+      if (index === 0 || to === 0) onSwitch?.();
+      router.replace(editorHref(currentId), { scroll: false });
+    });
   }
 
   function setVisibility(visibility: EditorBoard["visibility"]) {
@@ -147,6 +169,7 @@ export default function BoardsMenu({
   // boards, and in Admin → Boards & widgets.
   async function remove() {
     const next = boards.filter((b) => b.id !== currentId);
+    let cardsToo = false;
     const ok = await confirm({
       title: `Delete the ${nameOf(current)} board?`,
       message:
@@ -154,28 +177,49 @@ export default function BoardsMenu({
         (index === 0 ? ` ${nameOf(next[0])} becomes the home page.` : ""),
       confirmLabel: "Delete board",
       danger: true,
+      ...(own.length > 0 ? { also: { label: alsoTheirCards(own.length), set: (on: boolean) => (cardsToo = on) } } : {}),
     });
     if (!ok) return;
+    if (cardsToo) {
+      setBusy(true);
+      setError(null);
+      try {
+        await deleteBoardAndCards(currentId);
+        setOpen(false);
+        onSwitch?.();
+        router.push(editorHref(next[0].id));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Couldn't delete the board");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     save(next, () => {
       setOpen(false);
+      onSwitch?.();
       router.push(editorHref(next[0].id));
     });
   }
 
-  function create() {
+  // A new board, empty or from a template (#827), then its editor.
+  async function create() {
     const name = newName.trim();
-    if (!name) return;
-    const id = slugId(
-      name,
-      boards.map((b) => b.id),
-      "board",
-    );
-    const next = [...boards, { id, name, visibility: "public" as const }];
-    save(next, () => {
+    if (!name || busy) return;
+    setBusy(true);
+    setNewError(null);
+    try {
+      const { board } = await createBoard(name, template);
       setNewName("");
+      setTemplate("empty");
       setOpen(false);
-      router.push(editorHref(id));
-    });
+      onSwitch?.();
+      router.push(editorHref(board.id));
+    } catch (e) {
+      setNewError(e instanceof Error ? e.message : "Couldn't add the board");
+    } finally {
+      setBusy(false);
+    }
   }
 
   const field =
@@ -226,7 +270,11 @@ export default function BoardsMenu({
                     <Link
                       href={editorHref(b.id)}
                       aria-current={b.id === currentId ? "page" : undefined}
-                      onClick={() => setOpen(false)}
+                      onClick={(e) => {
+                        setOpen(false);
+                        // A new tab is an editor of its own.
+                        if (b.id !== currentId && !e.metaKey && !e.ctrlKey && !e.shiftKey) onSwitch?.();
+                      }}
                       className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 transition-colors hover:bg-fg/5 ${
                         b.id === currentId
                           ? "bg-fg/5 font-medium text-ink-90"
@@ -326,6 +374,16 @@ export default function BoardsMenu({
                   everyone instead.
                 </p>
               )}
+              {current.visibility === "public" && (
+                <>
+                  {/* A change made in this menu is waited for too. */}
+                  <ViewAsVisitor boardId={currentId} save={busy ? "saving" : layoutSave} saveNow={saveNow} onLeave={onLeave} />
+                  <p className="text-xs text-ink-55">
+                    This board as someone who isn&apos;t signed in gets it: without
+                    your favorites, or anything only for members or admins.
+                  </p>
+                </>
+              )}
             </div>
             {packs.length > 0 && (
               <div className="flex flex-col gap-1.5 border-t border-fg/10 pt-3">
@@ -346,6 +404,9 @@ export default function BoardsMenu({
                     </option>
                   ))}
                 </select>
+                {/* The list, closed, cuts a long name, and with it the number
+                    that tells it from another (#1197). */}
+                {pinned && pinned.name.length > 24 && <p className="text-xs [overflow-wrap:anywhere] text-ink-70">{pinned.name}</p>}
                 <p className="text-xs text-ink-55">
                   A theme from the gallery, on this board only. Visitors&apos; own
                   choices still apply over it.
@@ -357,14 +418,38 @@ export default function BoardsMenu({
                 className="flex flex-col gap-1.5 border-t border-fg/10 pt-3"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  create();
+                  void create();
                 }}
               >
+                <p className="text-xs font-medium text-ink-80">New board</p>
+                <label htmlFor="editor-new-board-template" className="text-xs text-ink-60">
+                  Start from
+                </label>
+                <select
+                  id="editor-new-board-template"
+                  value={template}
+                  aria-describedby="editor-new-board-blurb"
+                  onChange={(e) => {
+                    const next = templateOf(e.target.value).id;
+                    setNewName((n) => nameForTemplate(n, template, next, boards.map(nameOf)));
+                    setTemplate(next);
+                  }}
+                  className={field}
+                >
+                  {BOARD_TEMPLATES.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+                <p id="editor-new-board-blurb" className="text-xs text-ink-55">
+                  {templateOf(template).blurb}
+                </p>
                 <label
                   htmlFor="editor-new-board"
                   className="text-xs text-ink-60"
                 >
-                  New board
+                  New board&apos;s name
                 </label>
                 <div className="flex gap-1.5">
                   <input
@@ -378,13 +463,19 @@ export default function BoardsMenu({
                   />
                   <button
                     type="submit"
-                    disabled={busy || !newName.trim()}
+                    aria-disabled={busy || undefined}
+                    disabled={!newName.trim()}
                     className={small}
                   >
                     Create
                   </button>
                 </div>
                 <MaxLengthNote id="editor-new-board-note" value={newName} max={MAX_NAME} />
+                {newError && (
+                  <p role="alert" className="text-xs text-status-down">
+                    {newError}
+                  </p>
+                )}
               </form>
             )}
             {boards.length > 1 && (

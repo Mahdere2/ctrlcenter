@@ -15,6 +15,7 @@
 // A new step clears the redo stack (a gesture that ends where it began puts
 // it back). The stacks are bounded; the oldest steps fall off.
 import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { sameValue, valueText } from "@/lib/same-value";
 
 export const UNDO_LIMIT = 50;
 
@@ -116,7 +117,7 @@ export function useUndoHistory<T>() {
       gestureRef.current = null;
       lastControlRef.current = null;
       const top = undoRef.current.at(-1);
-      if (gesture?.recorded && current !== undefined && top !== undefined && JSON.stringify(top) === JSON.stringify(current)) {
+      if (gesture?.recorded && current !== undefined && top !== undefined && sameValue(top, current)) {
         undoRef.current.pop();
         if (gesture.dropped !== undefined) undoRef.current.unshift(gesture.dropped);
         if (gesture.redo && redoRef.current.length === 0) redoRef.current = gesture.redo;
@@ -140,19 +141,32 @@ export function useUndoHistory<T>() {
     sync();
   }, [sync]);
 
+  // Both stacks, to take up again in another page's editor (#1206).
+  const snapshot = useCallback(() => ({ undo: [...undoRef.current], redo: [...redoRef.current] }), []);
+  const restore = useCallback(
+    (kept: { undo: T[]; redo: T[] }) => {
+      undoRef.current = [...kept.undo];
+      redoRef.current = [...kept.redo];
+      sync();
+    },
+    [sync]
+  );
+
   // Apply `fn` to every step on both stacks: a change no undo may take back
   // (a widget deleted for good, #318) leaves the history without it. A step
   // the rewrite makes identical to its neighbour toward `current` is dropped,
-  // so no Undo or Redo press does nothing.
+  // so no Undo or Redo press does nothing. One it can't be made in, for which
+  // `fn` has null, is dropped with all those past it.
   const rewrite = useCallback(
-    (fn: (value: T) => T, current: T) => {
+    (fn: (value: T) => T | null, current: T) => {
       const squash = (stack: T[]) => {
         const out: T[] = [];
-        let next = JSON.stringify(current);
+        let next = valueText(current);
         // From the step nearest `current` outward.
         for (let i = stack.length - 1; i >= 0; i--) {
           const value = fn(stack[i]);
-          const key = JSON.stringify(value);
+          if (value === null) break;
+          const key = valueText(value);
           if (key === next) continue;
           out.unshift(value);
           next = key;
@@ -172,12 +186,13 @@ export function useUndoHistory<T>() {
     [sync]
   );
 
-  return { record, undo, redo, beginGesture, endGesture, group, clear, rewrite, canUndo, canRedo };
+  return { record, undo, redo, beginGesture, endGesture, group, clear, snapshot, restore, rewrite, canUndo, canRedo };
 }
 
 // How a control deep in the editor brackets a pointer gesture so it lands as
-// one undo step. A no-op outside the editor.
-export type UndoGesture = { begin: () => void; end: () => void; group: (key: string) => void };
+// one undo step; `restore` puts back what there was as it began. A no-op
+// outside the editor.
+export type UndoGesture = { begin: () => void; end: () => void; group: (key: string) => void; restore?: () => void };
 const noop = () => {};
 export const UndoGestureContext = createContext<UndoGesture>({ begin: noop, end: noop, group: noop });
 export const useUndoGesture = () => useContext(UndoGestureContext);

@@ -34,13 +34,24 @@ import {
 } from "./theme";
 
 describe("catalog sizes", () => {
-  it("ships 18 designs, 25 scenes plus None, 21 palettes, 16 themes", () => {
-    expect(DESIGNS).toHaveLength(18);
-    expect(SCENES).toHaveLength(26);
+  it("ships 26 designs, 29 scenes plus None, 36 palettes, 19 themes", () => {
+    expect(DESIGNS).toHaveLength(26);
+    expect(SCENES).toHaveLength(30);
     expect(SCENES[0].id).toBe("none");
-    expect(BASE_THEMES).toHaveLength(21);
-    expect(THEME_PACKS).toHaveLength(16);
+    expect(BASE_THEMES).toHaveLength(36);
+    expect(THEME_PACKS).toHaveLength(19);
     expect(THEME_PACKS[0].name).toBe("Default");
+  });
+
+  // #1381: 3.9's new designs and icon styles could only be found in the
+  // theme builder's tabs.
+  it("has themes that wear the newer designs and draw icons their own way", () => {
+    const worn = Object.fromEntries(THEME_PACKS.filter((p) => p.icons).map((p) => [p.name, [p.design, p.icons]]));
+    expect(worn).toEqual({
+      Observatory: ["corners", { color: "accent", shape: "none" }],
+      Bloom: ["leaf", { shape: "circle" }],
+      Halftone: ["poster", { color: "mono" }],
+    });
   });
 
   it("no pack references a retired scene id", () => {
@@ -228,7 +239,11 @@ describe("the theme gallery (#334)", () => {
     const long = "Harbour lights for the kitchen wall tablet by the door";
     expect(uniquePackName(long, [])).toBe("Harbour lights for the kitchen wall");
     expect(uniquePackName(long, ["harbour lights for the kitchen wall"])).toBe("Harbour lights for the kitchen wall 2");
-    expect(uniquePackName("Granny's sitting room by the big window, copy", [])).toBe("Granny's sitting room by the big window,");
+    // Without the comma, or the dash, that led to what's gone.
+    expect(uniquePackName("Granny's sitting room by the big window, copy", [])).toBe("Granny's sitting room by the big window");
+    expect(uniquePackName("Granny's room by the big window \u2014 the one for guests", [])).toBe("Granny's room by the big window \u2014 the");
+    expect(uniquePackName("Granny's sitting room by the window \u2014 for guests", [])).toBe("Granny's sitting room by the window");
+    expect(uniquePackName("-".repeat(50), [])).toBe("-".repeat(40));
     // Duplicated: room for " 2" is made at a space, not "…big windo 2".
     expect(uniquePackName("Granny's sitting room by the big window,", ["Granny's sitting room by the big window,"])).toBe(
       "Granny's sitting room by the big 2"

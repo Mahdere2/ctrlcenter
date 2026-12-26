@@ -2,6 +2,7 @@
 
 import { STATUS_RANGES } from "@/lib/status";
 import { channelNamer } from "@/lib/alert-channels";
+import { alertDelay, delayWords } from "@/lib/alert-delay";
 import { Card, ControlRow, NumberRow, SelectField } from "../ui";
 import { ChipGroup } from "@/components/ChipGroup";
 import { INTERVAL_PRESETS } from "./constants";
@@ -17,7 +18,7 @@ export default function MonitoringSection({ d, only }: { d: SettingsDraft; only:
       {only === "checks" && (
       <Card
         title="Status checks"
-        intro="Show an online/offline dot on each app and record its uptime. The server pings every app URL, so leave off if your apps aren't reachable from it."
+        intro="Show whether each app is up, on the boards and the Status page, and record its uptime. The server checks each app at its URL, so leave this off if it can't reach them. A push check needs none: its job calls the server."
         toggle={{
           checked: settings.statusChecks,
           onChange: (statusChecks) =>
@@ -31,7 +32,7 @@ export default function MonitoringSection({ d, only }: { d: SettingsDraft; only:
                 control never reads as "nothing selected". */}
             <ControlRow
               label="Uptime check interval"
-              hint="How often the server checks each app. The dashboard's status dots, the status page and its 90-day history all show these checks."
+              hint="How often the server checks each app. The boards, the Status page and its 90-day history all show these checks. How they show it is Site look's to say, under App status."
             >
               <ChipGroup
                 label="Uptime check interval"
@@ -81,7 +82,16 @@ export default function MonitoringSection({ d, only }: { d: SettingsDraft; only:
           <>
             <NumberRow
               label="Confirmations before down"
-              hint="How many whole checks in a row must fail first, or readings past an API widget's threshold or with an integration's problem. Each check makes one try plus the app's Retries, so Retries 2 and Confirmations 2 take six failed tries before the alert fires."
+              hint={[
+                "How many whole checks in a row must fail first, or readings past an API widget's threshold or with an integration's problem.",
+                settings.statusChecks &&
+                  `As set, an app checked every ${settings.statusInterval === 1 ? "minute" : `${settings.statusInterval} minutes`} can be down for ${delayWords(
+                    alertDelay({}, { interval: settings.statusInterval, confirmations: alerts.confirmations })
+                  )} before an alert goes out.`,
+                "An app's own Interval changes that, and its Retries are extra tries within each check.",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               min={1}
               max={10}
               value={alerts.confirmations}

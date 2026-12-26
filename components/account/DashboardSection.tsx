@@ -89,7 +89,7 @@ export default function DashboardSection({
             aria-label="Start board"
             value={startId}
             onChange={(e) => void startSave.track(setStart(e.target.value || null))}
-            className="accent-focus min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
+            className="accent-focus max-w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
           >
             <option value="">{boards[0].name} (the site&apos;s first)</option>
             {boards.slice(1).map((b) => (
@@ -102,7 +102,7 @@ export default function DashboardSection({
         </Row>
       )}
       <FavoritesSection apps={apps} />
-      <MyBoardRow widgets={widgets} />
+      <MyBoardRow widgets={widgets} hiddenGroups={hiddenGroupList.map((g) => g.id)} />
       <Row label="Hidden" hint="Apps, groups and cards you hid from your dashboard with Customize." stacked>
         {hiddenAppList.length + hiddenGroupList.length + hiddenCardList.length === 0 ? (
           <p className="text-sm text-ink-60">Nothing hidden. Press Customize on your dashboard to hide an app, a group or a card.</p>
@@ -143,7 +143,7 @@ export default function DashboardSection({
               ))}
               {hiddenAppList.map((a) => (
                 <li key={`app:${a.id}`} className="flex min-h-15 items-center gap-3 rounded-xl border border-fg/10 bg-fg/[0.03] py-2 pr-2 pl-3">
-                  <Icon icon={a.icon} name={a.name} size={32} />
+                  <Icon icon={a.icon} name={a.name} size={32} className="icon-toned" />
                   <span className="min-w-0 flex-1">
                     {/* As a favorite's (#1065): two lines each, a long word broken. */}
                     <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{a.name}</span>
@@ -169,7 +169,7 @@ export default function DashboardSection({
 
 // My board (#643): made here, then filled with the site's widgets, in
 // order. The menus list it once it's made, so the page loads again then.
-function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
+function MyBoardRow({ widgets, hiddenGroups }: { widgets: AccountWidget[]; hiddenGroups: string[] }) {
   const { mine, setMine } = useMyDashboard();
   const router = useRouter();
   const confirm = useConfirm();
@@ -179,7 +179,8 @@ function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
   // Only the widgets this person can still see; one gone stays stored,
   // out of the way, as a favorite does.
   const chosen = (mine ?? []).filter((id) => byId.has(id));
-  const rest = widgets.filter((w) => !mine?.includes(w.id));
+  // A group they've hidden shows nothing here either (#1102).
+  const rest = widgets.filter((w) => !mine?.includes(w.id) && !hiddenGroups.includes(w.id));
   const keep = (ids: string[]) => track(setMine([...ids, ...(mine ?? []).filter((id) => !byId.has(id))]));
   const move = (i: number, by: number) => {
     const next = [...chosen];
@@ -263,7 +264,7 @@ function MyBoardRow({ widgets }: { widgets: AccountWidget[] }) {
               aria-label="Widget to add to My board"
               value={adding}
               onChange={(e) => setAdding(e.target.value)}
-              className="accent-focus min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
+              className="accent-focus max-w-full min-w-0 rounded-lg border border-fg/10 bg-fg/5 px-3 py-2 text-sm text-fg outline-none sm:w-60"
             >
               <option value="">Choose a widget</option>
               {rest.map((w) => (

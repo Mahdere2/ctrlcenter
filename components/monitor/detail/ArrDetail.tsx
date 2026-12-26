@@ -86,7 +86,7 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
   const now = mounted ? clockNow : null;
   // Days and times are the viewer's, named where that isn't the site's
   // zone (#752).
-  const { timezone, zoneTag } = useViewerZone();
+  const { timezone, zoneTag, timeFormat } = useViewerZone();
 
   // The total and its grabbed and imported over the same seven days (#702).
   const week = arrWeek(data, now, timezone);
@@ -118,7 +118,7 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
   // Sonarr's calendar carries air times; Radarr's release dates are days.
   const when = (at: number | null) =>
     at === null || now === null ? "" : kind === "sonarr"
-        ? `${dayName(at, now, timezone)} · ${clock(at, timezone, zoneTag)}`
+        ? `${dayName(at, now, timezone)} · ${clock(at, timezone, zoneTag, timeFormat)}`
         : dayName(at, now, timezone);
 
   return (
@@ -135,7 +135,10 @@ export default function ArrDetail({ kind, data }: { kind: "sonarr" | "radarr"; d
           hint={now === null ? undefined : `${grabbed} grabbed · ${imported} imported`}
           visual={<DayStrip values={week.values} className="h-6 gap-1" />}
         />
-        {errors > 0 ? (
+        {data.unread?.includes("health") ? (
+          // Not "Healthy": it isn't known (#1138).
+          <Stat label="Health" value="—" tone="warn" hint="Couldn't be read" />
+        ) : errors > 0 ? (
           <Stat label="Health" value={errors} unit={errors === 1 ? "error" : "errors"} tone="down" hint={warnings ? plural(warnings, "warning") : undefined} />
         ) : warnings > 0 ? (
           <Stat label="Health" value={warnings} unit={warnings === 1 ? "warning" : "warnings"} tone="warn" hint={notices ? plural(notices, "notice") : undefined} />

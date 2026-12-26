@@ -15,6 +15,7 @@ import { writeFileAtomic } from "./files";
 import { noteKeptBefore, type KeptBefore } from "./kept-before";
 import { restoreImportSecrets, mergeImportedAccounts } from "./redact";
 import { withGroups } from "../account-groups";
+import { freeFontName } from "../font-use";
 import { beginKeyRotation, decryptConfig, encryptConfig, finishKeyRotation } from "../config-crypto";
 import { globalSingleton } from "../singleton";
 import { settleSettings, unreadLine, unreadRows, type UnreadEntry } from "./unread";
@@ -161,15 +162,28 @@ async function loadMigrated(): Promise<{
 // hand-edited file (see configReadSchema). Writes/imports stay strict. What
 // was left out is said in the log, once per version of the file, and on the
 // Overview (#885).
-function readText(raw: string): { config: Config; changed: boolean; unread: UnreadEntry[] } {
+// `asWritten` leaves in the ids that name no integration, for a save to see
+// them in the file it's changing, and take them out (#1148).
+function readText(raw: string, asWritten = false): { config: Config; changed: boolean; unread: UnreadEntry[] } {
   const { value, changed } = migrateConfig(parseConfigYaml(raw));
   const unread: UnreadEntry[] = [];
   const settled = settleSettings(value, unread);
   const config = configReadSchema.parse(settled);
   unread.push(...unreadRows(settled, config));
   // A Media page feed that names no integration is none (#840).
-  keepIntegrationRefs(config);
+  if (!asWritten || namesUnread(settled, config)) keepIntegrationRefs(config);
   return { config, changed, unread };
+}
+
+// Whether the Media page's feeds or the cards' order name an integration whose
+// row is in the file but couldn't be read (a typo in its type, say): its id is
+// no leftover, so a save leaves those lists as they're written.
+function namesUnread(file: unknown, config: Config): boolean {
+  const rows = (file as { integrations?: unknown } | null)?.integrations;
+  if (!Array.isArray(rows)) return false;
+  const read = new Set<unknown>(config.integrations.map((i) => i.id));
+  const unread = new Set(rows.map((r) => (r as { id?: unknown } | null)?.id).filter((id) => !read.has(id)));
+  return [...config.settings.media.integrations, ...config.settings.integrationOrder].some((id) => unread.has(id));
 }
 
 function logUnread(unread: UnreadEntry[]): void {
@@ -243,6 +257,13 @@ export async function readConfigInternal(): Promise<Config> {
   const { config, changed } = await cachedRead();
   if (changed) await persistShapeMigration();
   return config;
+}
+
+// The same, once the writes in line have landed: for a page whose copy is
+// saved back (#937). Never from inside the queue, which would wait on itself.
+export async function readConfigSettled(): Promise<Config> {
+  await writes.queue;
+  return readConfigInternal();
 }
 
 // Rewrite a pre-2.0 config file to the current shape, once. Deliberately does
@@ -320,21 +341,21 @@ async function writeConfig(config: Config, previous?: { raw: string; changed?: b
   let text: string | null = null;
   if (previous) {
     // Always (re)stamp the version, even into a file that left it implicit.
-    const read = readText(previous.raw);
+    const read = readText(previous.raw, true);
     const before: Partial<Config> = read.config;
     delete before.schemaVersion;
     // What the file holds that the read couldn't take stays in it (#885),
     // unless this write is also the file's shape migration, whose rows
     // aren't the file's own.
-    const keepUnread = !previous.changed;
-    text = updateYamlText(previous.raw, onDisk, readConfigText, before, { keepUnread });
-    if (text === null && keepUnread && read.unread.length > 0) {
+    const keep = { keepUnread: !previous.changed, unreadAt: read.unread.flatMap((e) => (e.at ? [e.at] : [])) };
+    text = updateYamlText(previous.raw, onDisk, readConfigText, before, keep);
+    if (text === null && keep.keepUnread && read.unread.length > 0) {
       // The file can't be edited in place (anchors, merge keys), and a plain
       // dump would erase what couldn't be read. Its comments go, as with any
       // such file, but the entries stay: the same edit, applied to the file
       // with its anchors and merges spelled out.
       const plain = YAML.dump(parseConfigYaml(previous.raw), { lineWidth: 100, noRefs: true });
-      text = updateYamlText(plain, onDisk, readConfigText, before, { keepUnread });
+      text = updateYamlText(plain, onDisk, readConfigText, before, keep);
       if (text === null) {
         log.warn(
           `config.yaml was saved without what CtrlCenter couldn't read in it: ${read.unread.map(unreadLine).join("; ")}. The copy before the save is in ${path.basename(CONFIG_BAK)}.`
@@ -358,6 +379,10 @@ export async function configMtime(): Promise<number> {
 }
 
 export class NotFoundError extends Error {}
+
+// A change that would leave an item that can't be kept, with why, for the
+// admin (#775). Nothing is written.
+export class InvalidItemError extends Error {}
 
 export async function mutate<T>(fn: (config: Config) => T): Promise<T> {
   const result = writes.queue.then(async () => {
@@ -437,6 +462,12 @@ export async function replaceConfig(input: unknown): Promise<Config> {
       users: mergeImportedAccounts(current.auth, validated.auth.users),
       groups: withGroups(current.auth.groups, validated.auth.groups),
     };
+    // The fonts uploaded here (#825) stay beside the ones it brings, as
+    // uploaded icons and wallpapers do: their files are still here, and only
+    // this list has them on a page and lets an admin delete them.
+    // One with the name of a font it brings gets a number, as no two here
+    // may have the same.
+    for (const f of current.fonts) if (!validated.fonts.some((g) => g.id === f.id)) validated.fonts.push({ ...f, name: freeFontName(f.name, validated.fonts) });
     // A backup exported without secrets (#366) carries blanks where the
     // credentials were; fill them from what this instance holds, by id, so
     // restoring it doesn't wipe them. A file with its own secrets keeps them.

@@ -18,7 +18,7 @@ import Icon from "@/components/Icon";
 import { buttonClasses } from "@/lib/buttons";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
 import { passkeyObstacle } from "@/lib/passkey-obstacles";
-import { useDisplayName } from "@/components/account/ProfileCard";
+import { NameLine, useDisplayName } from "@/components/account/ProfileCard";
 
 export type WelcomeApp = { id: string; name: string; icon: string };
 type StepId = "password" | "look" | "pins" | "passkey" | "done";
@@ -35,7 +35,7 @@ export default function WelcomeFlow(props: {
   id?: string;
   choosePassword: boolean;
   apps: WelcomeApp[];
-  theme: { packs: ThemePack[]; policy: VisitorTheming };
+  theme: { packs: ThemePack[]; policy: VisitorTheming; siteTheme?: string };
 }) {
   return (
     <ToastProvider>
@@ -60,7 +60,7 @@ function Flow({
   id?: string;
   choosePassword: boolean;
   apps: WelcomeApp[];
-  theme: { packs: ThemePack[]; policy: VisitorTheming };
+  theme: { packs: ThemePack[]; policy: VisitorTheming; siteTheme?: string };
 }) {
   // Whether a passkey can be made here (#573), as the passkey list judges
   // it: a secure page, at a domain name, where the server expects it, in a
@@ -222,7 +222,7 @@ function Flow({
   if (at === "pins") {
     return frame(
       "Pin what you use",
-      "Your favorites show in each board's Favorites card. Pin the apps you open most; you can reorder them later.",
+      "Your favorites show in each board's Favorites card. Pin the apps you open most; you can reorder them later on My account.",
       <Pins apps={apps} />,
       onward(apps.some((a) => favorites.includes(a.id)))
     );
@@ -282,7 +282,7 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
 
 // The mode, and the site's themes (#335: only those, whatever the site's
 // policy, here; My account offers the rest).
-function Look({ theme }: { theme: { packs: ThemePack[]; policy: VisitorTheming } }) {
+function Look({ theme }: { theme: { packs: ThemePack[]; policy: VisitorTheming; siteTheme?: string } }) {
   const look = useLookPrefs();
   // Named on screen, as the theme list's own switch is: two unnamed rows
   // of Light and Dark read as one control twice (#730).
@@ -303,7 +303,7 @@ function Look({ theme }: { theme: { packs: ThemePack[]; policy: VisitorTheming }
           onChange={look.setTheme}
         />
       </div>
-      {theme.packs.length > 0 && <ThemeBuilder packs={theme.packs} policy="packs" />}
+      {theme.packs.length > 0 && <ThemeBuilder packs={theme.packs} policy="packs" siteTheme={theme.siteTheme} bothLooks />}
     </div>
   );
 }
@@ -329,7 +329,7 @@ function Pins({ apps }: { apps: WelcomeApp[] }) {
                     : "border-fg/10 bg-fg/[0.03] text-ink-80 hover:bg-fg/[0.06]"
                 }`}
               >
-                <Icon icon={app.icon} name={app.name} size={28} />
+                <Icon icon={app.icon} name={app.name} size={28} className="icon-toned" />
                 {/* Broken between words only, and a word too long for its
                     line ends in an ellipsis: on a phone's two columns a name
                     broken mid-word read as two (#709). */}
@@ -430,7 +430,7 @@ function Done({
 // now, would send it home (#1062). Once one is given, `givenRef` holds what
 // waits for it.
 function NameField({ id, givenRef }: { id: string; givenRef: React.RefObject<(() => Promise<boolean>) | null> }) {
-  const { name, setName, line, trouble, status, settle } = useDisplayName(id, "", { refresh: false });
+  const { name, setName, line, idle, trouble, status, settle } = useDisplayName(id, "", { refresh: false });
   useEffect(() => {
     givenRef.current = status === "idle" ? null : settle;
   }, [givenRef, status, settle]);
@@ -445,9 +445,7 @@ function NameField({ id, givenRef }: { id: string; givenRef: React.RefObject<(()
         onChange={(e) => setName(e.target.value)}
         hint="The greeting on your dashboard uses it: “Good morning, Sam!”. Change it any time on the My account page."
       />
-      <span role="status" className={`text-xs ${trouble ? "text-status-down" : "text-ink-50"}`}>
-        {line}
-      </span>
+      <NameLine line={line} idle={idle} className={`text-xs ${trouble ? "text-status-down" : "text-ink-50"}`} />
     </div>
   );
 }

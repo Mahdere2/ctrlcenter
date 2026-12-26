@@ -15,6 +15,7 @@ import {
   hostOf,
   iconFor,
   isObject,
+  noteTwin,
   secretValue,
   text,
   webAddress,
@@ -270,7 +271,6 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
     out.skipped.push({ what: `${service}'s ${label} widget`, why: "It has no web address." });
     return;
   }
-  if (out.integrations.some((i) => i.type === type && i.url === url)) return;
   const byKey = SERVICE_META[type].credentials === "apiKey";
   // Deluge's web password is its key here; Homepage calls it a password. So
   // is Proxmox VE's token secret, whose ID Homepage calls the username.
@@ -280,6 +280,14 @@ function integration(service: string, w: Record<string, unknown>, out: ImportIte
   // A key's own user, beside it (Proxmox VE's token ID).
   const keyUser = type === "proxmox" ? user : null;
   const pass = secretValue(w.password);
+  const twin = out.integrations.find((i) => i.type === type && i.url === url);
+  if (twin) {
+    const other = byKey
+      ? !!key.value && key.value !== twin.apiKey && "key"
+      : !!(user.value || pass.value) && (user.value !== twin.username || pass.value !== twin.password) && "sign-in";
+    noteTwin(twin, service, "widget", other || null);
+    return;
+  }
   if (byKey && !key.value && !key.file && type === "truenas") {
     out.skipped.push({ what: `${service}'s TrueNAS widget`, why: "It signs in with a username and password; CtrlCenter signs in to TrueNAS with an API key." });
     return;

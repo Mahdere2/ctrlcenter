@@ -17,6 +17,8 @@ import {
   loadHistory,
   flush,
   recordResults,
+  noteChecks,
+  hasHistory,
   openOutageStarts,
   priorDownStreaks,
   pruneHistory,
@@ -24,6 +26,7 @@ import {
   setOutageNote,
   getHistory,
   getAppDetail,
+  getUptime,
   type Bucket,
   type Reading,
 } from "./status-history";
@@ -90,11 +93,15 @@ const g = globalThis as unknown as {
     downReason?: Map<string, string>;
     outages: Map<string, unknown>;
     missingSince: Map<string, number>;
+    checkedAs: Map<string, string>;
+    changes: Map<string, unknown>;
     dirty: {
       buckets: Set<string>;
       readings: { t: number }[];
       downSince: Set<string>;
       outages: Set<string>;
+      checks: Set<string>;
+      pushes: Set<string>;
       dropped: Set<string>;
     };
     warnedAt: Map<string, number>;
@@ -117,11 +124,15 @@ function resetHistoryState() {
     s.downReason = new Map();
     s.outages = new Map();
     s.missingSince = new Map();
+    s.checkedAs = new Map();
+    s.changes = new Map();
     s.dirty = {
       buckets: new Set(),
       readings: [],
       downSince: new Set(),
       outages: new Set(),
+      checks: new Set(),
+      pushes: new Set(),
       dropped: new Set(),
     };
     s.warnedAt = new Map();
@@ -518,6 +529,225 @@ describe("recordResults latency accumulation", () => {
   });
 });
 
+// What a board's status card lists (#1227).
+describe("where an app's check changed (#1196)", () => {
+  // 40 minutes into an hour, so a change and the checks around it share one.
+  const now = Date.UTC(2026, 11, 22, 17, 40);
+  beforeEach(async () => {
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+    await freshHistoryDir();
+  });
+  afterEach(() => vi.useRealTimers());
+  const check = (up: boolean, at: number, ms = 20) => recordResults([{ id: "a", up, status: up ? 200 : null, ms }], at);
+  const ask = (question: string, at: number) => noteChecks([{ id: "a", question }], at);
+  const restart = async () => {
+    await flush(now);
+    resetHistoryState();
+    await loadHistory();
+  };
+  // Down for two hours asked the wrong thing, up since it was put right.
+  const mistaken = () => {
+    ask("wrong", now - 2 * HOUR);
+    for (let t = 120; t > 20; t -= 10) check(false, now - t * MIN);
+    ask("right", now - 20 * MIN);
+    check(true, now - 20 * MIN, 30);
+    check(true, now - 10 * MIN, 50);
+  };
+
+  it("counts the uptime and latency from the change, in its own hour too, and keeps every result in the strips", () => {
+    mistaken();
+    const { apps } = getHistory(["a"]);
+    expect(apps[0].uptime).toEqual({ h1: 100, d1: 100, d30: 100, d90: 100 });
+    expect(apps[0].latency.d1).toEqual({ avg: 40, max: 50 });
+    expect(apps[0].changed).toBe(now - 20 * MIN);
+    expect(apps[0].since).toBeLessThanOrEqual(now - 2 * HOUR);
+    for (const range of ["h1", "d1", "d30", "d90"] as const) {
+      const marked = apps[0].series[range].filter((p) => p.changed !== undefined);
+      expect(marked.map((p) => p.changed)).toEqual([now - 20 * MIN]);
+      // From the change on, only what was checked since.
+      const bar = apps[0].series[range].findIndex((p) => p.changed !== undefined);
+      const after = apps[0].series[range].slice(bar);
+      expect(after.every((p) => p.uptime === null || p.uptime === 100)).toBe(true);
+      expect(after.some((p) => p.uptime === 100)).toBe(true);
+      const before = apps[0].series[range].slice(0, bar).filter((p) => p.uptime !== null);
+      expect(before.every((p) => p.uptime === 0)).toBe(true);
+      // Nothing's lost: the bar it changed in carries what came earlier in it.
+      if (range === "d30" || range === "d90") expect(after[0].before).toMatchObject({ uptime: 0 });
+      else expect(before.length).toBeGreaterThan(0);
+    }
+    const card = getUptime(["a"], "d1").apps[0];
+    expect(card).toMatchObject({ uptime: 100, since: now - 20 * MIN, changed: [{ bar: 23, before: 0 }] });
+    expect(card.bars[23]).toBe(100);
+    expect(card.bars[22]).toBe(0);
+  });
+
+  it("draws each of several changes, a bar from the check it's in", () => {
+    mistaken();
+    ask("worse", now - 5 * MIN);
+    check(false, now - 5 * MIN);
+    const { series, uptime } = getHistory(["a"]).apps[0];
+    expect(uptime.d1).toBe(0);
+    expect(series.h1.flatMap((p) => p.changed ?? [])).toEqual([now - 20 * MIN, now - 5 * MIN]);
+    const said = series.h1.map((p) => p.uptime).filter((u, i, all) => u !== null && u !== all.slice(0, i).findLast((x) => x !== null));
+    expect(said).toEqual([0, 100, 0]);
+  });
+
+  it("has no figure while nothing has been checked since", () => {
+    mistaken();
+    ask("push", now);
+    // So a push check waits for its first ping, as a new app's does.
+    expect(hasHistory("a")).toBe(false);
+    expect(getHistory(["a"]).apps[0].uptime).toEqual({ h1: null, d1: null, d30: null, d90: null });
+    expect(getUptime(["a"], "d1").apps[0]).toMatchObject({ uptime: null, since: null });
+  });
+
+  it("marks nothing the first time a check is seen, as after an upgrade, nor one with no results yet", () => {
+    check(true, now - 30 * MIN);
+    ask("right", now - 20 * MIN);
+    expect(getHistory(["a"]).apps[0].changed).toBeNull();
+    noteChecks([{ id: "new", question: "one" }], now - 10 * MIN);
+    noteChecks([{ id: "new", question: "two" }], now);
+    expect(getHistory(["new"]).apps[0].changed).toBeNull();
+  });
+
+  it("outlasts a restart, and a check changed while it was off is marked at the first round", async () => {
+    mistaken();
+    await restart();
+    ask("right", now);
+    check(true, now, 70);
+    expect(getHistory(["a"]).apps[0]).toMatchObject({ changed: now - 20 * MIN, uptime: { d1: 100 }, latency: { d1: { avg: 50, max: 70 } } });
+    await restart();
+    ask("other", now + MIN);
+    expect(getHistory(["a"]).apps[0].changed).toBe(now + MIN);
+  });
+
+  it("marks the first poll since boot when the file, late to open, says it was asked something else", async () => {
+    mistaken();
+    await flush(now);
+    resetHistoryState();
+    ask("other", now - 5 * MIN);
+    check(false, now - 5 * MIN);
+    check(true, now - 4 * MIN);
+    await loadHistory();
+    expect(getHistory(["a"]).apps[0]).toMatchObject({ changed: now - 5 * MIN, uptime: { d1: 50 } });
+  });
+
+  it("counts what was checked before a late file came in, in the hour the check changed", async () => {
+    mistaken();
+    await flush(now);
+    resetHistoryState();
+    ask("right", now - 5 * MIN);
+    check(false, now - 5 * MIN);
+    check(false, now - 4 * MIN);
+    await loadHistory();
+    expect(getHistory(["a"]).apps[0]).toMatchObject({ changed: now - 20 * MIN, uptime: { h1: 50, d1: 50 } });
+  });
+
+  it("marks a push check still waiting for its ping when the file comes in late", async () => {
+    mistaken();
+    await flush(now);
+    resetHistoryState();
+    ask("push", now - 5 * MIN);
+    await loadHistory();
+    expect(getHistory(["a"]).apps[0]).toMatchObject({ changed: now, uptime: { d1: null } });
+  });
+
+  it("goes with the app's history, and keeps no address in the file", async () => {
+    ask("http://me:hunter2@nas.lan", now - HOUR);
+    check(true, now - HOUR);
+    await flush(now);
+    const files = await fs.readdir(path.dirname(process.env.CONFIG_PATH!));
+    for (const f of files) expect((await fs.readFile(path.join(path.dirname(process.env.CONFIG_PATH!), f))).includes("hunter2")).toBe(false);
+    pruneHistory([], now);
+    pruneHistory([], now + PRUNE_GRACE_MS);
+    await restart();
+    check(true, now);
+    ask("other", now);
+    expect(getHistory(["a"]).apps[0].changed).toBeNull();
+  });
+});
+
+describe("getUptime", () => {
+  beforeEach(resetHistoryState);
+  afterEach(() => vi.useRealTimers());
+  const check = (id: string, up: boolean, at: number, maint = false) =>
+    recordResults([{ id, up, status: up ? 200 : 503, ms: 20 }], at, maint ? new Set([id]) : undefined);
+
+  it("has a bar an hour over a day, the last one the hour it is", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    check("a", true, now - 23 * HOUR);
+    check("a", false, now - 2 * HOUR);
+    check("a", true, now - 2 * HOUR + MIN);
+    check("a", false, now - HOUR, true);
+    check("a", true, now);
+    const { from, barMs, apps } = getUptime(["a", "never"], "d1");
+    expect(barMs).toBe(HOUR);
+    expect(from + 24 * barMs).toBe(Date.UTC(2026, 11, 22, 18));
+    expect(apps[0].bars).toHaveLength(24);
+    expect(apps[0].bars[0]).toBe(100);
+    expect(apps[0].bars.slice(-4)).toEqual([null, 50, "maint", 100]);
+    // The Status page's own figure.
+    expect(apps[0].uptime).toBe(getHistory(["a"]).apps[0].uptime.d1);
+    expect(apps[1]).toEqual({ id: "never", uptime: null, since: null, bars: Array(24).fill(null) });
+  });
+
+  it("goes back a week and a month", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    check("a", false, now - 20 * 24 * HOUR);
+    check("a", false, now - 5 * 24 * HOUR);
+    check("a", true, now);
+    expect(getUptime(["a"], "d1").apps[0].uptime).toBe(100);
+    expect(getUptime(["a"], "d7")).toMatchObject({ barMs: 7 * HOUR, apps: [{ uptime: 50 }] });
+    const month = getUptime(["a"], "d30");
+    expect(month.barMs).toBe(30 * HOUR);
+    expect(month.apps[0].uptime).toBeCloseTo(33.3, 1);
+    expect(month.apps[0].since).toBeLessThanOrEqual(now - 20 * 24 * HOUR);
+  });
+
+  // #1258: an outage from 17:00 to 17:50 yesterday, read at 17:37, said 96.6%
+  // with every bar of the card's list full.
+  it("counts the hours its bars show, 24 in a day, as the Status page does", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    const start = Date.UTC(2026, 11, 21, 17);
+    for (let t = start; t <= now; t += 10 * MIN) check("a", t >= start + 50 * MIN, t);
+    const card = getUptime(["a"], "d1").apps[0];
+    expect(card.bars.every((b) => b === 100)).toBe(true);
+    expect(card.uptime).toBe(100);
+    const page = getHistory(["a"]).apps[0];
+    expect(page.uptime).toEqual({ h1: 100, d1: 100, d30: expect.closeTo(96.6, 1), d90: expect.closeTo(96.6, 1) });
+    // Its strip is of the same hours, so no bar of it is short either.
+    expect(page.series.d1.every((b) => b.uptime === 100)).toBe(true);
+    expect(getAppDetail("a").series.d1.every((b) => b.uptime === 100)).toBe(true);
+    // It has been watched since then all the same.
+    expect(page.since).toBe(start);
+    expect(card.since).toBe(start);
+    // An hour less than a day ago still counts, in every one of them.
+    vi.setSystemTime(Date.UTC(2026, 11, 22, 16, 59));
+    expect(getUptime(["a"], "d1").apps[0].uptime).toBeLessThan(100);
+    expect(getHistory(["a"]).apps[0].uptime.d1).toBe(getUptime(["a"], "d1").apps[0].uptime);
+    expect(getHistory(["a"]).apps[0].series.d1[0].uptime).toBeLessThan(100);
+  });
+
+  it("counts the hour it is among a week's and a month's, in the response time too", () => {
+    const now = Date.UTC(2026, 11, 22, 17, 37);
+    vi.useFakeTimers({ now });
+    for (const days of [7, 30]) {
+      resetHistoryState();
+      const last = now - days * 24 * HOUR;
+      recordResults([{ id: "a", up: false, status: null, ms: 0 }, { id: "a", up: true, status: 200, ms: 900 }], last);
+      check("a", true, now);
+      expect(getUptime(["a"], days === 7 ? "d7" : "d30").apps[0].uptime).toBe(100);
+      if (days === 30) {
+        expect(getHistory(["a"]).apps[0].uptime.d30).toBe(100);
+        expect(getHistory(["a"]).apps[0].latency.d30).toEqual({ avg: 20, max: 20 });
+      }
+    }
+  });
+});
+
 describe("recordResults maintenance (#293)", () => {
   beforeEach(resetHistoryState);
   const down = (id: string) => ({ id, up: false, status: 503, ms: 5000 });
@@ -598,8 +828,7 @@ describe("priorDownStreaks (#391)", () => {
   beforeEach(resetHistoryState);
   const down = (id: string) => ({ id, up: false, status: 503, ms: 5000 });
   const up = (id: string) => ({ id, up: true, status: 200, ms: 100 });
-  const streaks = (ids: string[], intervalMs = MIN) =>
-    Object.fromEntries(priorDownStreaks(ids.map((id) => ({ id, intervalMs }))));
+  const streaks = (ids: string[], confirmations = 2) => Object.fromEntries(priorDownStreaks(ids, confirmations));
 
   it("counts the failed checks since the last good one, and leaves out apps with no readings", () => {
     const t0 = Date.now() - 10 * MIN;
@@ -623,7 +852,42 @@ describe("priorDownStreaks (#391)", () => {
     // last two checks, but the outage mark says this is the fourth.
     const now = Date.now();
     for (let h = 3; h >= 0; h--) recordResults([down("slow")], now - h * HOUR);
-    expect(streaks(["slow"], HOUR)).toEqual({ slow: 4 });
+    expect(streaks(["slow"])).toEqual({ slow: 4 });
+  });
+
+  // #1366: across CtrlCenter's own stops, by the hours that have no check.
+  describe("with a stop in the outage", () => {
+    const at = (hour: number, min: number) => Date.UTC(2026, 11, 14, hour, min);
+    afterEach(() => vi.useRealTimers());
+    const fail = (...times: number[]) => times.forEach((t) => recordResults([down("a")], t));
+    const read = (now: number, confirmations?: number) => {
+      vi.useFakeTimers({ now, toFake: ["Date"] });
+      return streaks(["a"], confirmations).a;
+    };
+
+    it("keeps a run that was long enough to be alerted on, and adds no shorter one to what came after", () => {
+      fail(at(1, 50), at(1, 55), at(2, 0));
+      fail(at(9, 0));
+      expect(read(at(9, 5), 3)).toBe(3);
+      expect(read(at(9, 5), 4)).toBe(1);
+      fail(at(9, 5));
+      expect(read(at(9, 10), 4)).toBe(2);
+    });
+
+    it("counts none of an earlier outage's failed checks in the hour it began", () => {
+      fail(at(1, 5), at(1, 10));
+      recordResults([up("a")], at(1, 15));
+      fail(at(1, 50));
+      fail(at(9, 0));
+      expect(read(at(9, 5))).toBe(1);
+    });
+
+    it("counts on through hours of maintenance, which aren't a stop", () => {
+      fail(at(1, 50));
+      for (let h = 2; h < 9; h++) recordResults([down("a")], at(h, 0), new Set(["a"]));
+      fail(at(8, 40));
+      expect(read(at(8, 45), 3)).toBe(2);
+    });
   });
 });
 
@@ -692,7 +956,7 @@ describe("recordResults completed-outage records (#175)", () => {
     recordResults([{ id, up: true, status: 200, ms: 100 }], t0 + 10 * MIN);
     // One entry, not one recorded + one re-derived from the ring.
     expect(getAppDetail(id, "UTC", 5).outages).toEqual([
-      { startMs: t0, endMs: t0 + 10 * MIN, downMs: 10 * MIN, exact: true, recorded: true },
+      { startMs: t0, endMs: t0 + 10 * MIN, downMs: 10 * MIN, exact: true, recorded: true, reason: "HTTP 503" },
     ]);
   });
 
@@ -706,7 +970,7 @@ describe("recordResults completed-outage records (#175)", () => {
     // before #175 the outage degraded to hour-granular bucket bounds here.
     recordResults([{ id, up: true, status: 200, ms: 100 }], now);
     expect(getAppDetail(id, "UTC", 5).outages).toEqual([
-      { startMs: t0, endMs: t0 + 10 * MIN, downMs: 10 * MIN, exact: true, recorded: true },
+      { startMs: t0, endMs: t0 + 10 * MIN, downMs: 10 * MIN, exact: true, recorded: true, reason: "HTTP 503" },
     ]);
   });
 
@@ -839,7 +1103,7 @@ describe("loadHistory / flush persistence", () => {
     resetHistoryState();
     await loadHistory();
     expect(getAppDetail("d", "UTC", 5).outages).toEqual([
-      { startMs: t0, endMs: t0 + 5 * MIN, downMs: 5 * MIN, exact: true, recorded: true },
+      { startMs: t0, endMs: t0 + 5 * MIN, downMs: 5 * MIN, exact: true, recorded: true, reason: "HTTP 503" },
     ]);
   });
 
@@ -1685,11 +1949,11 @@ describe("an outage's reason (#666)", () => {
     ]);
   });
 
-  it("gives an outage whose checks got an HTTP code no reason", () => {
+  it("gives an outage whose check got an HTTP code that code (#1343)", () => {
     const t0 = Date.now() - 30 * MIN;
     recordResults([{ id: "web", up: false, status: 503, ms: 40 }], t0);
     recordResults([{ id: "web", up: true, status: 200, ms: 40 }], t0 + 5 * MIN);
-    expect(getAppDetail("web", "UTC", 5).outages[0].reason).toBeUndefined();
+    expect(getAppDetail("web", "UTC", 5).outages[0].reason).toBe("HTTP 503");
   });
 
   it("keeps it across a restart, open and recorded", async () => {

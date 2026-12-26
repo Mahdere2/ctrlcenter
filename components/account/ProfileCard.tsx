@@ -5,37 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { apiErrorMessage } from "@/components/admin/apiError";
 import { TextField, fieldLabelClasses } from "@/components/admin/ui";
+import { keepPendingName, nameSettled, readPendingName } from "@/lib/pending-name";
 import { keptOnceSaved, useAutosave } from "@/components/admin/useAutosave";
 
 // What the line under the name says when it couldn't reach the account
 // (#1052), in the words the sections that save with the account use: not
 // the browser's own ("Failed to fetch").
-export const NAME_OFFLINE = "You're offline: kept in this browser, and sent when you're back";
-export const NAME_UNSENT = "Not saved to your account yet: kept in this browser, and sent when it can be";
-
-// A name that hasn't reached the account yet, kept in this browser by
-// account (#1052) so a reload doesn't lose it: what was typed, and the name
-// it replaced, so one changed elsewhere since isn't overwritten.
-type Pending = { name: string; from: string };
-const pendingKey = (id: string) => `ctrlcenter:pending-name:${id}`;
-
-function readPending(id: string): Pending | null {
-  try {
-    const p = JSON.parse(window.localStorage.getItem(pendingKey(id)) ?? "null") as Partial<Pending> | null;
-    return p && typeof p.name === "string" && typeof p.from === "string" ? { name: p.name, from: p.from } : null;
-  } catch {
-    return null;
-  }
-}
-
-function keepPending(id: string, pending: Pending | null): void {
-  try {
-    if (pending) window.localStorage.setItem(pendingKey(id), JSON.stringify(pending));
-    else window.localStorage.removeItem(pendingKey(id));
-  } catch {
-    // Blocked storage: kept on this page only.
-  }
-}
+export const NAME_OFFLINE = "You're offline: kept in this browser, and sent when you're back.";
+export const NAME_UNSENT = "Not saved to your account yet: kept in this browser, and sent when it can be.";
 
 // An account's display name, saved to it as it's typed (#581), and where
 // that stands. One that can't reach the account is kept and sent once it
@@ -50,7 +27,7 @@ export function useDisplayName(id: string, initial: string, { refresh = true }: 
   const [name, setName] = useState(initial);
   const stored = useRef(initial);
   const { status, error, saveNow, canSaveNow } = useAutosave(name, async (next, opts) => {
-    keepPending(id, { name: next, from: stored.current });
+    keepPendingName(id, { name: next, from: stored.current });
     let res: Response;
     try {
       res = await fetch("/api/account", {
@@ -60,10 +37,18 @@ export function useDisplayName(id: string, initial: string, { refresh = true }: 
         keepalive: opts?.keepalive,
       });
     } catch {
+      nameSettled();
       throw new Error(navigator.onLine === false ? NAME_OFFLINE : NAME_UNSENT);
     }
+    // An error of the server's, or a proxy's while CtrlCenter restarts, isn't
+    // an answer: kept and sent again, as the settings are.
+    if (res.status >= 500) {
+      nameSettled();
+      throw new Error(NAME_UNSENT);
+    }
     // One the account refused isn't tried again by itself.
-    keepPending(id, null);
+    keepPendingName(id, null);
+    nameSettled();
     if (!res.ok) throw new Error(apiErrorMessage(await res.json().catch(() => null), "Couldn't save your name"));
     stored.current = next.trim();
     // The page's "Signed in as" line, and the menus, are rendered on the server.
@@ -73,12 +58,12 @@ export function useDisplayName(id: string, initial: string, { refresh = true }: 
   // A name left unsent by an earlier visit goes now, unless the account's
   // name has changed since.
   useEffect(() => {
-    const pending = readPending(id);
+    const pending = readPendingName(id);
     if (!pending) return;
     if (pending.from === initial && pending.name.trim() !== initial) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read from storage after mount
       setName(pending.name);
-    } else keepPending(id, null);
+    } else keepPendingName(id, null);
     // Once, at mount: what the server rendered is what it's checked against.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -145,6 +130,9 @@ export function useDisplayName(id: string, initial: string, { refresh = true }: 
     name,
     setName: edit,
     line,
+    // Nothing has happened to the name: the line is there to read, not to be
+    // read out, as it was at each load of My account (#1102).
+    idle: !shown && status !== "saving" && status !== "saved",
     trouble,
     status,
     settle,
@@ -154,6 +142,16 @@ export function useDisplayName(id: string, initial: string, { refresh = true }: 
     saveNow,
     canSaveNow,
   };
+}
+
+// Where the name stands, read out as it changes.
+export function NameLine({ line, idle, className }: { line: string; idle: boolean; className: string }) {
+  return (
+    <span className={className}>
+      <span role="status">{idle ? "" : line}</span>
+      {idle && line}
+    </span>
+  );
 }
 
 // An account's own profile (#581): the name it is shown by, which is its own
@@ -173,7 +171,7 @@ export default function ProfileCard({
   onUnsent?: (why: string | null) => void;
   onSaving?: (saving: boolean) => void;
 }) {
-  const { name, setName, line, trouble, unsent, saving, status, saveNow, canSaveNow } = useDisplayName(id, initial);
+  const { name, setName, line, idle, trouble, unsent, saving, status, saveNow, canSaveNow } = useDisplayName(id, initial);
   useEffect(() => {
     onUnsent?.(unsent);
   }, [onUnsent, unsent]);
@@ -191,7 +189,7 @@ export default function ProfileCard({
         onChange={(e) => setName(e.target.value)}
         // Saved as it's typed, and kept in this browser while it can't be
         // sent: a load loses nothing once it's saved, or waiting to go
-        // (reloadWhenFree.ts). Not while its save waits out its pause or is
+        // (whenFree.ts). Not while its save waits out its pause or is
         // on its way, nor once the account refused it.
         data-text-kept={unsent ? "true" : keptOnceSaved(status)}
         hint="Shown in place of your sign-in name. Leave it empty to show the sign-in name."
@@ -202,9 +200,7 @@ export default function ProfileCard({
         <span className="text-xs text-ink-40">What you type to sign in. It can&apos;t be changed.</span>
       </div>
       <div className="flex min-h-8 items-center justify-between gap-3 text-xs">
-        <span role="status" className={trouble ? "text-status-down" : "text-ink-50"}>
-          {line}
-        </span>
+        <NameLine line={line} idle={idle} className={trouble ? "text-status-down" : "text-ink-50"} />
         <button type="button" onClick={saveNow} disabled={!canSaveNow} className={buttonClasses("ghost", "sm")}>
           Save now
         </button>

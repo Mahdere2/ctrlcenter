@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { siteSearch, type SearchIndex } from "./site-search";
+import { lookPlace, siteSearch, type SearchIndex } from "./site-search";
 import { ownTargets } from "./admin-search";
 
 // The site bar's search (#640).
@@ -41,6 +41,43 @@ describe("siteSearch", () => {
     expect(apps.results[0]).toMatchObject({ kind: "app", href: "https://plex.example", newTab: true, meta: "Movies and shows" });
     const go = siteSearch("stat", index).find((g) => g.name === "Go to")!;
     expect(go.results[0]).toMatchObject({ kind: "page", href: "/status", newTab: false });
+  });
+
+  it("puts a page called just that before what only has the word elsewhere (#1146)", () => {
+    const pages = [...index.pages, { id: "reading", name: "Reading", href: "/reading" }, { id: "media", name: "Media", href: "/media" }];
+    const search = (q: string, over: Partial<SearchIndex> = {}) => siteSearch(q, { ...index, pages, ...over }).map((g) => [g.name, g.results.map((r) => `${r.label} ${r.meta ?? ""}`.trim())]);
+    // Hacker News is only in a group called Reading.
+    expect(search("Reading").slice(0, 2)).toEqual([["Go to", ["Reading Page"]], ["Bookmarks", ["Hacker News Reading"]]]);
+    // Plex by its tag, Jellyfin by its subtitle; the page before a board of its name.
+    expect(search("media").slice(0, 2)).toEqual([["Go to", ["Media Page", "Media Board"]], ["Apps", ["Plex Movies and shows", "Jellyfin Media server"]]]);
+    // Not for part of its name, nor over an app with the word in its own.
+    expect(search("readin")[0][0]).toBe("Bookmarks");
+    expect(search("reading", { apps: [{ id: "r", name: "Reading list", subtitle: "", url: "https://r.example", icon: "", tags: [] }] })[0][0]).toBe("Apps");
+  });
+
+  // #937: none of these found the theme builder.
+  it("finds your look by what it's called, and by a palette's name", () => {
+    const go = (q: string, all = true) =>
+      siteSearch(q, { ...index, pages: [...index.pages, lookPlace(all)] })
+        .find((g) => g.name === "Go to")
+        ?.results.find((r) => r.id === "page:look");
+    for (const q of ["theme builder", "Palette", "colors", "colours", "neon night", "Fjord"]) expect(go(q)?.href, q).toBe("/account?section=look");
+    expect(go("fjord")?.why).toBe("Fjord is a palette: edit your theme, then Colors.");
+    expect(go("palettes")?.why).toBeUndefined();
+    // #1302: an admin's search found these, and nobody else's did.
+    for (const q of ["font", "fonts", "density", "text size", "scene"]) expect(go(q)?.id, q).toBe("page:look");
+    // With the site's themes alone to pick from, the text's size is still theirs.
+    expect(go("text size", false)?.id).toBe("page:look");
+    // Nor is there a density to choose there.
+    for (const q of ["font", "density"]) expect(go(q, false), q).toBeUndefined();
+    // Everyday words, and the start of one, are likelier an app's or the web's.
+    for (const q of ["car", "card", "back", "text", "size", "large", "design", "icon", "com"]) expect(go(q), q).toBeUndefined();
+    // The start of a palette's name is likelier an app's.
+    for (const q of ["fjo", "san", "da", "builder plex"]) expect(go(q), q).toBeUndefined();
+    // Where only the site's themes can be picked, there are no palettes.
+    expect(go("theme", false)?.label).toBe("Theme");
+    expect(go("palette", false)).toBeUndefined();
+    expect(go("fjord", false)).toBeUndefined();
   });
 
   it("turns a bang into where it goes, your own and an app's included", () => {

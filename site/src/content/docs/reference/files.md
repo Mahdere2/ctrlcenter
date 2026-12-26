@@ -17,7 +17,7 @@ docker compose start
 
 To restore it, stop CtrlCenter, put the folder back, and start it again.
 
-**Or export from the admin.** **Admin → Backup → Export** downloads your settings, icons and wallpapers as one file. It leaves out your keys and passwords unless you tick **Include secrets**, and it doesn't hold uptime history. [More on exporting](/guide/backup/).
+**Or export from the admin.** **Admin → Backup → Export** downloads your settings, and the icons, wallpapers and fonts you uploaded, as one file. It leaves out your keys and passwords unless you tick **Include secrets**, and it doesn't hold uptime history. [More on exporting](/guide/backup/).
 
 :::caution
 `config.yaml` holds keys to your other services, your calendars' addresses, your push checks' tokens, and your accounts' two-factor secrets. They're encrypted, but `config.key` in the same folder opens them, so keep a copy of the folder as safe as a password.
@@ -33,8 +33,8 @@ To restore it, stop CtrlCenter, put the folder back, and start it again.
 | `config.v2.bak.yaml` | Your settings as they were before an upgrade from 2.x, kept in case you go back. It holds keys and passwords that aren't encrypted, your password's hash and two-factor secrets, so delete it once you're settled on 3.x: **Admin → Security**'s checklist offers to. |
 | `config.key` | The key that encrypts stored keys, passwords, push tokens, calendar addresses and two-factor secrets. Without it, you'd have to enter the keys and passwords again, and sign in with a recovery code. |
 | `session-secret` | Signs people's sessions. Without it, everyone signs in again. |
-| `status-history.db` | Uptime history |
-| `uploads/` | Icons and wallpapers you uploaded |
+| `status-history.db` | Uptime history, and when each push check's job last called |
+| `uploads/` | Icons, wallpapers and fonts you uploaded |
 | `icons/` | Saved copies of icons. They're fetched again if you delete it. |
 | `prefs/` | Each account's own look, favorites and settings |
 | `api-tokens.json`, `sessions.json`, `invites.json` | API tokens, who's signed in, and unused invite links |

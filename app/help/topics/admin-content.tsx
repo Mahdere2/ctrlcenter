@@ -87,8 +87,8 @@ export function AdminPortal() {
           <A href="/admin/general">General</A> holds what is the
           site&apos;s as a whole, a card each: the <strong>Site</strong>{" "}
           (its name and icon in the browser&apos;s tab, the address
-          CtrlCenter is opened at, and the time zone its clocks and
-          schedules keep); the <strong>Weather</strong>&apos;s place and
+          CtrlCenter is opened at, the time zone its clocks and schedules
+          keep, and whether its times read 9:00 PM or 21:00); the <strong>Weather</strong>&apos;s place and
           units, which a visitor starts from until they set their own; the{" "}
           <strong>Calendar page</strong>&apos;s holidays, in{" "}
           <A href="/help/calendar-feeds#the-calendar-page">The calendar page</A>; the{" "}
@@ -136,7 +136,10 @@ export function Apps() {
             alone, such as a router&apos;s ping or a DNS server: it&apos;s
             still checked, alerted on and listed on the status page and on
             Monitors, but no Applications card, favorite or search shows it,
-            for anyone. Its row says <em>Not on boards</em>.
+            for anyone. Its row says <em>Not on boards</em>. A{" "}
+            <strong>Push</strong> check, such as a nightly backup&apos;s,
+            needs no URL: choose Push under <strong>Monitoring</strong> and
+            leave it empty. With nothing to open, it&apos;s a check alone.
           </li>
           <li>
             <strong>Groups and tags.</strong> An app can belong to a{" "}
@@ -166,7 +169,9 @@ export function Apps() {
             choose <strong>Who sees them</strong>, take apps off boards or
             put them back on, or delete them. A delete
             asks once, naming how many, and its <strong>Undo</strong> puts
-            them all back where they were.
+            them all back where they were. The filter also finds them by who
+            sees them: type <em>everyone</em>, <em>members</em> or{" "}
+            <em>admins</em>.
           </li>
           <li>
             <strong>Manage groups</strong>, on both pages, lists every
@@ -180,10 +185,12 @@ export function Apps() {
             dashboard-icons project. The server fetches each icon once and
             keeps a copy in its data folder, so every icon in use keeps
             rendering with no internet at all — only <em>browsing</em> the
-            full set in the icon picker needs a connection. On a fully
-            offline install you can still upload your own: PNG, JPG, WebP,
-            GIF, SVG, or ICO up to 512&nbsp;KB, auto-squared so it sits
-            cleanly. The browser-tab <strong>favicon</strong> is set the
+            full set in the icon picker needs a connection. An icon too dark
+            to show on a dark card, or too pale for a light one, has a thin
+            edge there. On a fully offline install you can still upload your
+            own: PNG, JPG, WebP, GIF, SVG, or ICO up to 512&nbsp;KB,
+            auto-squared so it sits cleanly, and shown as it is. The
+            browser-tab <strong>favicon</strong> is set the
             same way.
           </li>
         </ul>
@@ -220,7 +227,7 @@ export function Apps() {
           </li>
           <li>
             <strong>Docker, through Portainer</strong>: each container
-            labelled for a dashboard, in every Docker environment Portainer
+            labeled for a dashboard, in every Docker environment Portainer
             manages. The labels are <Code>ctrlcenter.name</Code>,{" "}
             <Code>ctrlcenter.url</Code>, <Code>ctrlcenter.icon</Code>,{" "}
             <Code>ctrlcenter.group</Code> and{" "}
@@ -256,7 +263,7 @@ export function Apps() {
             isn&apos;t offered again.
           </li>
           <li>
-            A labelled container with no address in its labels is offered at
+            A labeled container with no address in its labels is offered at
             the first port it publishes, on the environment&apos;s{" "}
             <strong>Public IP</strong> as Portainer has it, else the address
             Portainer reaches it at. On a Docker host, it&apos;s the
@@ -309,7 +316,8 @@ export function Boards() {
           <li>
             On <strong>Admin → Boards &amp; widgets</strong>, press{" "}
             <strong>New board</strong>, name it (a Media board, an Infra
-            board…) and press <strong>Add board</strong>.
+            board…), choose what it starts from, and press{" "}
+            <strong>Add board</strong>.
           </li>
           <li>
             Press <strong>Board settings</strong> to rename it, give it an
@@ -339,6 +347,12 @@ export function Boards() {
           everyone instead.
         </P>
         <P>
+          A board with nothing on it yet is only the admins&apos; to see,
+          whoever it&apos;s set for: it joins everyone else&apos;s menu, and
+          opens for them, once it has a widget on show. A wall screen already
+          on it stays there, and shows what you add within a minute.
+        </P>
+        <P>
           With more than one board, the site bar&apos;s menu (the bottom
           bar&apos;s <strong>Menu</strong> on a phone) lists them under{" "}
           <strong>Boards</strong>, and
@@ -348,9 +362,52 @@ export function Boards() {
         </P>
         <P>
           Widgets are shared between boards: the same notes card can sit on
-          two of them, and editing it changes both. A new board starts
-          empty, with every widget waiting in the editor&apos;s tray;
-          deleting a board keeps its widgets.
+          two of them, and editing it changes both. Deleting a board keeps
+          its widgets, unless you tick to delete the ones on no other board.
+        </P>
+      </Part>
+      <Part title="Start a board from a template">
+        <P>
+          Under <strong>Start from</strong>, a new board can be{" "}
+          <strong>Empty</strong>, with every widget waiting in the
+          editor&apos;s tray, or come with cards made for it from what your
+          site has:
+        </P>
+        <ul className={LIST_CLASS}>
+          <li>
+            <strong>Media</strong>: a tile for each of up to six media
+            servers and download clients from your integrations, the Media
+            page&apos;s rows when that page is on, and your media apps, when
+            a group or a tag holds them.
+          </li>
+          <li>
+            <strong>Lab</strong>: every checked app with its uptime, this
+            server&apos;s figures, up to six tiles for your storage,
+            containers, network and smart home, and the group or tag of apps
+            for them. It&apos;s private until you change <strong>Who can open it</strong>.
+          </li>
+          <li>
+            <strong>Family</strong>: the next days&apos; weather, a clock, a
+            calendar, a card for notes, favorites and your apps. When your
+            apps are in groups, the groups that are mostly the lab&apos;s are
+            left out.
+          </li>
+          <li>
+            <strong>Office</strong>: a card for announcements, a clock for
+            each office (three to change to yours), a calendar, whether
+            everything is up, and your bookmarks.
+          </li>
+        </ul>
+        <P>
+          It opens in the layout editor. All but Lab are open to everyone
+          until you change that. A card with nothing to show yet,
+          such as an empty note, waits under{" "}
+          <strong>Not on the live page</strong>, which says what it needs.
+          The cards are the new board&apos;s own, so changing one changes no
+          other board. A calendar that everyone can see already, and that
+          needs no sign-in, is used on Family and Office too.
+          Integrations&apos; tiles are for admins until you choose who sees
+          each one, in its settings.
         </P>
       </Part>
       <Part title="A board as a kiosk">
@@ -380,8 +437,9 @@ export function Boards() {
             it.
           </li>
           <li>
-            To leave, hold any corner for three seconds. Every board on
-            that tablet then says which is its wall screen, and offers{" "}
+            To leave, hold any corner for three seconds. A tap on what
+            opens a page, such as the weather or the calendar, leaves too.
+            Every board on that tablet, and each of those pages, then says which is its wall screen, and offers{" "}
             <strong>Back to the wall screen</strong>; with nobody signed in
             there, it goes back by itself after ten minutes untouched.{" "}
             <strong>Forget the wall screen</strong> stops it. A kiosk opened
@@ -395,9 +453,10 @@ export function Boards() {
           bar or bottom bar and no editing. The pointer hides while it
           rests, the screen is kept awake where the browser allows it,
           what the server drew (a calendar, a feed) is drawn again every
-          minute, as on any open board, and the page reloads itself after CtrlCenter is upgraded
+          minute, as on any open board (every ten as{" "}
+          <strong>Ambient</strong>, a change to its settings too), and the page reloads itself after CtrlCenter is upgraded
           or restarted. Against burn-in, the layout drifts a few pixels now
-          and then, and the screen dims from 22:00 to 07:00, saying{" "}
+          and then, and the screen dims from 10 PM to 7 AM, saying{" "}
           <em>Dimmed for the night</em> at the top, with its paler text
           made stronger so it still reads.
         </P>
@@ -451,9 +510,12 @@ export function Boards() {
           </li>
           <li>
             <strong>The rest as panels</strong>: a feed&apos;s headlines,
-            large, each with its feed&apos;s name and its age;{" "}
+            large, each with its feed&apos;s name and its age; a card of
+            the Media page&apos;s, its titles large, each with when; the
+            sun, the moon and the next holidays, the holidays left to the
+            week and Coming up where a calendar on the board shows them;{" "}
             <strong>Coming up</strong>, the board&apos;s countdowns and its
-            calendars past this week; a notes card; and its integration
+            calendars past this week, episodes aside; a notes card; and its integration
             tiles, API cards and system stats together as large numbers with
             their names, under <strong>At a glance</strong>. One panel
             fills the width, and two or three share it. A panel&apos;s text
@@ -540,10 +602,13 @@ export function Boards() {
         <P>
           A kiosk is signed out, so an integration tile or an API card set
           to <strong>Admins only</strong>, or a tile set to{" "}
-          <strong>Members</strong>, isn&apos;t on it. With{" "}
+          <strong>Members</strong>, isn&apos;t on it, nor are the Media
+          page&apos;s cards while that page is for members. With{" "}
           <strong>Ambient</strong> chosen, the board&apos;s settings list
           what it shows of this board and what it leaves out, each with why,
-          and <strong>See the ambient view</strong> opens it.
+          and <strong>See the ambient view</strong> opens it. It draws its
+          own panels in the board&apos;s theme, so a look given to one card
+          shows only on a kiosk laid out as the board is.
         </P>
       </Part>
       <Part title="Home-page components">
@@ -582,12 +647,17 @@ export function Boards() {
           </li>
           <li>
             <strong>Reorder.</strong> Drag a card anywhere on it — on a
-            phone, press and hold it first. The page shows where everything
+            touch screen, press and hold it first. The page shows where everything
             lands before you let go, scrolls when you reach the edge, and{" "}
             <Kbd>Esc</Kbd> cancels. The move arrows and the arrow keys on a
             selected card do the same one step at a time: <Kbd>←</Kbd>{" "}
             and <Kbd>→</Kbd> one place along, <Kbd>↑</Kbd> and{" "}
-            <Kbd>↓</Kbd> to where the card above or below it is.
+            <Kbd>↓</Kbd> to where the card above or below it is. By
+            keyboard, the first <Kbd>Tab</Kbd> in the editor offers{" "}
+            <strong>Skip to the editor&apos;s tools</strong>, which goes
+            straight to <strong>Add widget</strong> and the bar. On a wide
+            screen, the first <Kbd>Tab</Kbd> on a selected card skips its
+            controls.
           </li>
           <li>
             <strong>Add a widget.</strong> <strong>Add widget</strong> in the
@@ -605,11 +675,27 @@ export function Boards() {
             instead.
           </li>
           <li>
+            <strong>Give a card its own look.</strong> Under{" "}
+            <strong>Look</strong> in a widget&apos;s settings, choose its{" "}
+            <strong>Fill</strong> (solid, glass or none), its{" "}
+            <strong>Border</strong>, its <strong>Accent</strong> (one of
+            five colors) and the size of its <strong>Heading</strong>. The
+            card on the page follows as you choose. With no fill and no
+            border you get a floating clock, with only the backdrop behind
+            it, and what&apos;s in the card stays readable. The look goes with the widget to
+            every board it&apos;s on; hiding its heading is for the board
+            you&apos;re on. <strong>As themed</strong> gives a part back to
+            the theme.
+          </li>
+          <li>
             <strong>Boards.</strong> The <strong>Board</strong> menu in the
             editor bar switches to another board&apos;s editor; renames,
             reorders or deletes this one, sets who can open it or pins a
-            theme on it; and starts a new board. Deleting a board keeps its
-            widgets.
+            theme on it; and starts a new board, empty or from a template. Deleting a board keeps its
+            widgets, unless you tick to delete the ones on no other board. On a board open to everyone,{" "}
+            <strong>View as a visitor</strong> there shows it as someone
+            who isn&apos;t signed in gets it, read-only, with{" "}
+            <strong>Done</strong> to come back.
           </li>
           <li>
             <strong>Hide or place from the tray.</strong> Drag a card onto
@@ -620,27 +706,65 @@ export function Boards() {
             <strong>Resize.</strong> Drag a card&apos;s right edge to set its{" "}
             <strong>width</strong> in columns (the columns show while you
             drag), its bottom edge to set its <strong>height</strong>, or any
-            corner for both. Heights snap to 20px steps, and back to
-            automatic when you drag near the content&apos;s own height. The
-            steppers do the same in exact steps,
-            and so do <Kbd>Shift</Kbd>+arrow keys on a selected card, as if
-            moving its right and bottom edges: <Kbd>Shift</Kbd>+
-            <Kbd>→</Kbd> wider, <Kbd>Shift</Kbd>+<Kbd>↓</Kbd> taller.
-            A <strong>Fill</strong> button widens a card to close the gap
+            corner for both; <Kbd>Esc</Kbd> while you drag puts it back.
+            Heights snap to 20px steps, to end level with a card beside it
+            (a line shows it), and back to automatic when you drag near the
+            content&apos;s own height. A height is a number, so if the card
+            beside it changes its own later, set it level again. In the
+            toolbar, <strong>¼</strong>, <strong>⅓</strong>,{" "}
+            <strong>½</strong>, <strong>⅔</strong> and <strong>Full</strong>{" "}
+            set the width in one press (on a wide screen), and the steppers
+            beside them go a step at a time. So do <Kbd>Shift</Kbd>+arrow keys on a selected card, as
+            if moving its right and bottom edges: <Kbd>Shift</Kbd>+
+            <Kbd>→</Kbd> wider, <Kbd>Shift</Kbd>+<Kbd>↓</Kbd> taller. A{" "}
+            <strong>Fill row</strong> button widens a card to close the gap
             when it doesn&apos;t reach the end of its row.
+          </li>
+          <li>
+            <strong>On a tablet held upright</strong> a board has two
+            columns: cards up to half the board wide go side by side, and
+            wider ones have the whole row, as does a card on its own
+            between two of those. There&apos;s nothing to set there, and on
+            a phone each card has the whole row.
+          </li>
+          <li>
+            <strong>Several at once.</strong> Press more cards with{" "}
+            <Kbd>Shift</Kbd> or <Kbd>Ctrl</Kbd> held (<Kbd>Cmd</Kbd> on a
+            Mac), or <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> on each from the
+            keyboard. On a touch screen, select one, then{" "}
+            <strong>More → Select more</strong>, and press the others. Drag
+            one and they all land together, side by side in the order they
+            were in; a width like <strong>½</strong>, or an edge you drag, sets
+            them all the same, <strong>+</strong> and <strong>−</strong>{" "}
+            change each from its own size, and{" "}
+            <strong>Hide</strong> hides them all. <strong>Undo</strong> takes
+            it back in one go, and <Kbd>Esc</Kbd> deselects them.
+          </li>
+          <li>
+            <strong>Duplicate a card.</strong> <strong>More → Duplicate</strong>{" "}
+            puts a copy right after it, with the same settings and size: a
+            second calendar or notes card to change. The copy is a widget of
+            its own, so changing it leaves the first alone, and{" "}
+            <strong>Undo</strong> right after takes it away. Two calendars
+            on one board list a holiday or an announcement once between
+            them. A copied API
+            card doesn&apos;t send alerts until you turn them on.
           </li>
           <li>
             <strong>Explicit height.</strong> Making a card taller than its
             content gives it presence — the greeting and header card center
             in it, restoring the classic header — while a shorter height
             keeps the heading in place and scrolls the content inside the
-            card or the app grid.
+            card or the app grid. A phone keeps the height of a card that
+            scrolls; one like the greeting is as tall there as what&apos;s
+            in it, so the editor offers it no height.
           </li>
           <li>
             <strong>The More menu</strong> in a card&apos;s toolbar adds{" "}
             <strong>space on any side</strong> (above, below, or beside a
             card sharing its row), sets <strong>cards per row</strong> for
-            the app and bookmark grids, and hides a section&apos;s heading.
+            the app and bookmark grids, hides the card&apos;s heading, and
+            puts it in a section (see <strong>Sections</strong>, below).
           </li>
           <li>
             <strong>Toolbar controls</strong> set the{" "}
@@ -654,7 +778,8 @@ export function Boards() {
           <li>
             <strong>Undo any misstep.</strong> <strong>Undo</strong> (
             <Kbd>Ctrl</Kbd>+<Kbd>Z</Kbd>) takes back the last change — a
-            whole drag counts as one — and <strong>Redo</strong> (
+            whole drag counts as one, as do quick presses of the same key
+            — and says what it took back; <strong>Redo</strong> (
             <Kbd>Ctrl</Kbd>+<Kbd>Shift</Kbd>+<Kbd>Z</Kbd> or{" "}
             <Kbd>Ctrl</Kbd>+<Kbd>Y</Kbd>) puts it back,{" "}
             <strong>Revert</strong> restores the layout you started the
@@ -664,9 +789,22 @@ export function Boards() {
           </li>
         </ul>
         <P>
-          The editor previews exactly what the live page shows, keeping cards
-          in the order you place them. Weather and the status row have their
-          own switches alongside their setup.
+          The editor lays the board out as you see it, keeping cards in the
+          order you place them. Others may see it differently: favorites are
+          each person&apos;s own, with no row on a larger screen for someone
+          who hasn&apos;t pinned any, and a card or an app that&apos;s only
+          for members or admins isn&apos;t there for a visitor. What&apos;s
+          below then moves up to fill the gap, at times in another column, so
+          check a board open to everyone with{" "}
+          <strong>View as a visitor</strong>.
+        </P>
+        <P>
+          Cards go along a row in your order, then down to the next. Each
+          starts as high as what&apos;s above it allows, but level with the
+          one beside it if they&apos;d be nearly so. If
+          three in a row come out as steps, put a card as wide as the board
+          above them, but not favorites, which not everyone has. Weather
+          and the status row have their own switches alongside their setup.
         </P>
         <P>
           Any widget can appear more than once, each with its own content:
@@ -678,11 +816,118 @@ export function Boards() {
           end of that board and opens it; each widget&apos;s{" "}
           <strong>Shown</strong> switch takes it off the board or puts it
           back; press a widget (in the list or in the picture) and its
-          settings open in place, saved as you type, with its width under{" "}
+          settings open in place, saved as you type, with a look of its own
+          under <strong>Look</strong> and its width under{" "}
           <strong>Placement</strong>; drag the rows to reorder. A
           widget&apos;s menu has <strong>Remove widget</strong>, which
           takes it away from every board with its content.
         </P>
+      </Part>
+      <Part title="Sections">
+        <ol className={STEPS_CLASS}>
+          <li>
+            Open the board and choose <strong>Edit this dashboard</strong>.
+          </li>
+          <li>
+            Select a card, or several (<Kbd>Shift</Kbd> and press the
+            others).
+          </li>
+          <li>
+            Press <strong>More</strong>, or <strong>Section</strong> with
+            several selected, then <strong>New section</strong>.
+          </li>
+          <li>
+            Type its title and press <strong>Done</strong>.
+          </li>
+        </ol>
+        <P>
+          A section is a title over some of a board&apos;s cards, such as
+          Films or The lab. Press the title on the board to fold its cards
+          away, and again to have them back. Each device remembers which you
+          left open.
+        </P>
+        <ul className={LIST_CLASS}>
+          <li>
+            <strong>Moving it.</strong> Drag it by the bar its title is in, or
+            use the arrows there, and its cards go with it. It&apos;s always
+            as wide as the board, so a card beside it moves above or below.
+          </li>
+          <li>
+            <strong>Cards in and out.</strong> Drag a card into the section
+            or out of it. From the keyboard, or for several,
+            choose where under <strong>Section</strong>, in the same menu.
+            Arrow keys move a card within its section. A section goes when
+            its last card leaves.
+          </li>
+          <li>
+            <strong>Starts closed.</strong> Turn this on and only the title
+            shows, with how many apps and cards it has and how many of the
+            apps are down, until someone opens it. On a kiosk every section
+            stays open, and an ambient view, which draws panels of its own,
+            has none.
+          </li>
+          <li>
+            <strong>Hide</strong> takes the whole section off the board, and{" "}
+            <strong>Show section</strong> in the tray puts it back.{" "}
+            <strong>Ungroup</strong> takes away the title and leaves the
+            cards.
+          </li>
+          <li>
+            <strong>On a phone.</strong> A section stays together, wherever a
+            phone&apos;s own layout has it. Its title, Starts closed and
+            Ungroup are set under <strong>Wide screen</strong>.
+          </li>
+          <li>
+            <strong>Who sees it.</strong> Anyone who can see at least one of
+            its cards sees its title.
+          </li>
+        </ul>
+      </Part>
+      <Part title="A phone's own layout">
+        <ol className={STEPS_CLASS}>
+          <li>
+            Open the board, choose <strong>Edit this dashboard</strong>, and
+            press <strong>Phone</strong> at the top. On a phone it&apos;s
+            pressed already.
+          </li>
+          <li>
+            Drag the cards into the order you want on phones.
+          </li>
+          <li>
+            Select a card and press <strong>Hide on phones</strong>, or drag
+            it to <strong>Not on phones and upright tablets</strong>, to
+            leave it out there.
+          </li>
+          <li>
+            Press <strong>Done</strong>.
+          </li>
+        </ol>
+        <P>
+          A phone shows a board in one column, in the wide screen&apos;s
+          order until you change it here. <strong>Phone</strong> shows the
+          board at a phone&apos;s width, on a computer too.
+        </P>
+        <ul className={LIST_CLASS}>
+          <li>
+            <strong>What follows it.</strong> Every screen under 1024
+            pixels wide: a phone in one column, and in two a tablet held
+            upright (all but the largest) or a browser window as narrow. A
+            kiosk doesn&apos;t: it shows the whole board in the wide
+            screen&apos;s order, however narrow it is.
+          </li>
+          <li>
+            <strong>What stays shared.</strong> A card&apos;s height, the
+            space around it, its heading and its section are the same everywhere. A card
+            you hide under <strong>Wide screen</strong> is on neither, and a
+            new card goes on both.
+          </li>
+          <li>
+            <strong>Going back.</strong> Once phones have their own order,
+            moving a card under <strong>Wide screen</strong> doesn&apos;t
+            move it there. <strong>Reset phone layout</strong> makes phones
+            follow the wide screen again.
+          </li>
+        </ul>
       </Part>
       {WIDGET_DEFS.flatMap(({ id }) => {
         const help = WIDGET_HELP[id];
@@ -736,14 +981,34 @@ export function CalendarFeeds() {
           reachable and how many upcoming events it sees.
         </P>
         <P>
-          A <em>Hide when no upcoming events</em> option drops the home
-          &ldquo;Upcoming&rdquo; card entirely when the agenda is empty.
+          Beside its own events the card shows the{" "}
+          <A href="#the-calendar-page">calendar page&apos;s</A> public
+          holidays, announcements and maintenance, and, where you switch
+          them on in its settings, countdowns, Sonarr&apos;s episodes for
+          the week and Radarr&apos;s films, each to the people that page
+          shows it to and up to a month ahead. With several calendars on a
+          board, each of them is listed once, on the first card with room
+          for it. A kiosk&apos;s ambient view has them on its week too,
+          saying what each episode, film and announcement is.
+        </P>
+        <P>
+          A card about half the board&apos;s width is a list of what&apos;s
+          next, episodes and films at most half of it while there&apos;s
+          enough else. From about two thirds it&apos;s the next seven days,
+          in two rows or, on a wide screen, side by side: four things to a
+          day, episodes and films the first left out, then the next three
+          things after them.{" "}
+          <em>Hide when no upcoming events</em> leaves the card out while
+          the calendar has none and there&apos;s nothing beside them this
+          week. If the calendar can&apos;t be read, admins still see the
+          card, saying so.
         </P>
         <P>
           Add a calendar widget per feed, for each person or each kind of
-          event, and give each a <strong>Name on the calendar page</strong>{" "}
-          (&ldquo;Family&rdquo;, &ldquo;Bins&rdquo;): left blank, it goes by
-          what the feed calls itself.
+          event, and give each a <strong>Name</strong>{" "}
+          (&ldquo;Family&rdquo;, &ldquo;Bins&rdquo;): it heads the card, and
+          the calendar page calls it that. Left blank, the card says
+          Upcoming and the page goes by what the feed calls itself.
         </P>
       </Part>
       <Part title="The calendar page">
@@ -806,18 +1071,27 @@ export function Themes() {
         <P>
           The <strong>Themes</strong> page is the gallery visitors choose
           from in their theme builder, in the order shown: a tile for each
-          theme, with its dark and light looks side by side. Click a tile
+          theme, with its dark and light looks side by side, each with a few
+          letters in its fonts. A tag says where the site wears one: as its
+          default, in light mode, by day or by night. Click a tile
           and its editor opens under that row, with a preview that follows
-          every change: <strong>Look</strong> (name, design, scene and
-          colors, for the Dark or the Light look picked in its header),{" "}
+          every change: <strong>Look</strong> (name, design, a scene picked
+          from pictures, and colors, for the Dark or the Light look picked in
+          its header, with an accent of one color or two, and
+          a <em>Palette</em> that colors both looks at once; the colors the theme
+          had stay the first of them in this browser, to go back to),{" "}
           <strong>Fonts</strong>, <strong>Fine-tune</strong> (the
-          design&apos;s sliders and a wallpaper) and{" "}
+          design&apos;s sliders, the density and a wallpaper),{" "}
+          <strong>Icons</strong> (how it draws them, in both looks) and{" "}
           <strong>Gallery</strong> (whether visitors are offered it, and
           whether it is the site default). Changes save as you make them.
           Reset a built-in to its original, duplicate a theme as a starting
-          point, add one of your own with <strong>New theme</strong>, and
+          point (from its editor, that opens the copy), add one of your own with <strong>New theme</strong>, and
           drag a tile by its handle, or use its menu, to reorder. The site
-          default follows edits to the theme it was taken from. In your own
+          follows edits to the theme it wears, as its default or as its
+          light mode look. Someone who had put that theme on themselves keeps
+          it as it was until they press it again, unless visitors can choose
+          a theme and nothing more. In your own
           theme builder, a saved theme
           can be added to the gallery from its card. <em>Visitors can
           change</em>, on Admin → Site look&apos;s <em>Theme</em> card,
@@ -829,9 +1103,39 @@ export function Themes() {
           <em>Light mode look</em> of its own or the same as the default,
           the <em>Default mode</em> (system, light or dark) and the{" "}
           <em>Density</em>. Site look&apos;s <em>Fonts</em> card sets the{" "}
-          <em>Default font</em>, one for light mode, and a{" "}
-          <em>Heading font</em> for titles and section headings, or the
-          body&apos;s; each shows in the list in its own face. Its <em>Day and
+          <em>Default font</em> and a <em>Heading font</em> for titles and
+          section headings, or the body&apos;s, each with one of its own
+          for light mode if you like; press one to see every font in its
+          own face, by kind, and search them. The same card sets how the
+          type is set: a <em>Number font</em> for the clock, stats and
+          counts, the <em>Text size</em> (small, standard or large; the
+          text alone, where the board editor&apos;s UI scale sizes
+          everything), and the headings&apos; weight, letter spacing and
+          the case of section labels. Light mode has the same until{" "}
+          <em>In light mode</em> is set to <em>Its own</em>. A theme can
+          carry all of this too: its editor&apos;s <strong>Fonts</strong>{" "}
+          are those of the Dark or the Light look picked in its header,
+          and the light look follows the dark one until it&apos;s given
+          its own. A theme without a font, or without a heading font, is
+          worn in the site&apos;s own. Its number font, text size and
+          headings go together: as <em>The site&apos;s own</em> the theme
+          is worn in the site&apos;s, and as <em>Its own</em> in what you
+          set there, standard where you set nothing, even on a site whose
+          own text is large. The site&apos;s own are Site look&apos;s, apart from
+          the ones its default theme brought: those are that theme&apos;s
+          until you change them there, and leave with it when another
+          becomes the default. The editor&apos;s <em>Fine-tune</em> has the
+          theme&apos;s <em>Density</em>, for both looks, which works the
+          same way, as do its <em>Icons</em>. How the site draws icons is in
+          Site look&apos;s <em>Icons</em> card, one set for dark and light:
+          their color (their own, two tones of the text&apos;s, or of the
+          accent), a shape behind every one or nothing, and their size. It
+          goes for the icons of apps, bookmarks and integrations on the
+          boards, in search, on the Status page and heading an
+          integration&apos;s own page; the admin&apos;s lists show them as
+          they come. Its <em>App status</em> card is{" "}
+          <A href="/help/checks#how-status-shows">how it shows that an app is up or
+          down</A>. Site look&apos;s <em>Day and
           night</em> card switches the site between two gallery themes
           by time of day: at sunrise and sunset, worked out for the weather
           location with no network, or at fixed times in the site&apos;s
@@ -841,6 +1145,70 @@ export function Themes() {
           <em>Wallpaper</em> card, <em>Uploaded wallpapers</em> lists every wallpaper uploaded to the site, says
           which theme uses it, and deletes the ones you no longer need; the
           bundled patterns ship with the app, so they are not listed there.
+        </P>
+        <P>
+          For what a theme can do with its cards and icons, look at{" "}
+          <em>Halftone</em> (printed posters, icons in two tones of gray),{" "}
+          <em>Bloom</em> (cards cut like petals, a round behind each icon)
+          and <em>Observatory</em> (marks at each card&apos;s corners, icons
+          in the accent). An update can give a built-in theme another look, as
+          it did these three in 3.9. A site that has one as its default or
+          its light mode look keeps it as it was: Site look says so under
+          that theme, with a button for the new look, which leaves the rest
+          of what you set there, icons of the site&apos;s own too, and another
+          to go back. Chosen anew, the theme has its new look. Someone who had put one on keeps it too,
+          until they press it again under Look. A board or a schedule set to it
+          changes with the update, as does the look of visitors who can
+          choose a theme and nothing more.
+        </P>
+        <P>
+          Three of the built-in themes are made for an office, and are
+          plainer than the rest: <em>Ledger</em> is squared paper in gray
+          and teal, <em>Letterhead</em> navy with serif headings,
+          and <em>Envelope</em> a warm brown paper. Each is light first,
+          with a dark side: solid cards, easy-to-read type and a background
+          that never moves, set compact to fit more on the screen. Make
+          one the <em>Default theme</em> on Site look, or pin one on a
+          board of its own, such as one started from the Office template.
+        </P>
+      </Part>
+      <Part title="Your own fonts">
+        <P>
+          Beside the fonts that come with CtrlCenter, you can use one of
+          your own. On Site look, under <em>Uploaded fonts</em>, press{" "}
+          <strong>Upload a font</strong>, choose a <Code>.woff2</Code> file
+          of up to 2 MB, and give it the name it goes by here. There can be
+          20 of them. It&apos;s
+          then ahead of the others wherever a font is chosen, for the text,
+          the headings and the numbers: in Site look&apos;s <em>Fonts</em>{" "}
+          card, in a theme&apos;s editor, and in the theme builder of
+          anyone who may make their own theme.
+        </P>
+        <P>
+          <strong>Upload only a font you&apos;re allowed to use on a
+          website</strong>, such as one under the SIL Open Font License.
+          The browser of everyone who opens a page set in it downloads the
+          file from your CtrlCenter, signed in or not, and it goes into
+          your backups.
+        </P>
+        <P>
+          A variable font has every weight in one file, from light to bold,
+          and suits the text best. One with a single weight works too: for
+          the text, the browser thickens it where words are bold, and for
+          the headings or the numbers it&apos;s shown as it&apos;s drawn.
+          Letters a font doesn&apos;t have are shown in the standard one. A font that comes as <Code>.ttf</Code>,{" "}
+          <Code>.otf</Code> or <Code>.woff</Code> has to be converted to
+          WOFF2 first; many have a WOFF2 beside it where you got them.
+        </P>
+        <P>
+          The list says what uses each font: the site&apos;s look, the
+          themes in the gallery, and how many accounts. Delete one
+          that&apos;s in use and its text
+          goes back to the standard font, and headings and numbers to the
+          text&apos;s, until you choose another. A theme you share or
+          export carries the font&apos;s name and not the font: where
+          it&apos;s brought in, that&apos;s said, and the standard one shows
+          until the font is uploaded there too, and chosen again.
         </P>
       </Part>
     </>

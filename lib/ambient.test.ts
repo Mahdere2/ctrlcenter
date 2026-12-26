@@ -14,6 +14,8 @@ import {
   inPages,
   nextTurn,
   panelColumns,
+  columnEnds,
+  groupColumns,
   panelName,
   panelPages,
   refitWeek,
@@ -32,6 +34,9 @@ import { WIDGET_DEFS } from "./widgets/defs";
 import { instanceLabels } from "./widgets/labels";
 
 // A kiosk's ambient view (#649, #847), built from the board's own parts.
+
+// A checked app a visitor sees, for a plan's status.
+const CHECKED = [{ id: "plex", group: "media", tags: [] }];
 
 const TZ = "America/Chicago";
 // Saturday, December 5, 2026, 10:00 AM in Chicago.
@@ -69,6 +74,8 @@ describe("ambientParts", () => {
     ).toEqual({
       weather: true,
       status: true,
+      // The header card has every app's.
+      statusCards: null,
       calendars: ["cal", "cal2"],
       countdowns: ["soon"],
       feeds: ["news"],
@@ -140,7 +147,7 @@ describe("what the board's settings say it shows (#847)", () => {
   const labels = instanceLabels(instances);
 
   it("lists each widget on the board as drawn or left out, with why", () => {
-    const plan = ambientPlan(rows, instances, labels, { weather: true, status: false });
+    const plan = ambientPlan(rows, instances, labels, { weather: true, status: [] });
     expect(plan.shows.map((s) => s.label)).toEqual(["Header card", "Calendar", "Local news", "House rules", "Integration", "Power", "Favorites"]);
     expect(plan.shows[0].how).toBe("The clock, large, with the weather beside it.");
     expect(plan.shows[2].how).toBe("Its headlines, large, a page at a time.");
@@ -160,7 +167,7 @@ describe("what the board's settings say it shows (#847)", () => {
 
   // #892: the settings said "Integration", where the view says "Sonarr".
   it("names an integration's tile after its service, where it's told the names", () => {
-    const plan = ambientPlan(rows, instances, labels, { weather: true, status: false }, { sonarr: "Sonarr 4K", radarr: "Radarr" });
+    const plan = ambientPlan(rows, instances, labels, { weather: true, status: [] }, { sonarr: "Sonarr 4K", radarr: "Radarr" });
     expect(plan.shows.map((s) => s.label)).toContain("Sonarr 4K");
     expect(plan.shows.map((s) => s.label)).not.toContain("Integration");
     expect(plan.leavesOut.find((o) => o.id === "mine")?.label).toBe("Radarr");
@@ -169,7 +176,7 @@ describe("what the board's settings say it shows (#847)", () => {
   // #1165: a tile for members isn't on a kiosk either, and says so.
   it("leaves out a members' tile, saying who sees it", () => {
     const media: WidgetInstance[] = [{ ...newInstance("integration", "media"), integration: "plex", visibility: "members" as const }];
-    const plan = ambientPlan([{ id: "media", type: "integration", hidden: false }], media, instanceLabels(media), { weather: true, status: false });
+    const plan = ambientPlan([{ id: "media", type: "integration", hidden: false }], media, instanceLabels(media), { weather: true, status: [] });
     // Its try-out: admins see it too, and Everyone shows a kiosk less.
     expect(plan.leavesOut[0].why).toBe("Only those signed in see it, and a kiosk is signed out. Set it to Everyone to show its counts there.");
   });
@@ -185,10 +192,26 @@ describe("what the board's settings say it shows (#847)", () => {
       twice.map((w) => ({ id: w.id, type: w.type })),
       twice,
       instanceLabels(twice),
-      { weather: true, status: true },
+      { weather: true, status: CHECKED },
       { sonarr: "Sonarr 4K" }
     );
     expect(plan.shows.map((s) => s.label)).toEqual(["Sonarr 4K", "Sonarr 4K (2)", "Sonarr 4K (3)"]);
+  });
+
+  // #1202: a kiosk is signed out, and the Media page may not be for visitors.
+  it("says why a card of the Media page's isn't drawn", () => {
+    const films = [newInstance("mediaFilms", "films")];
+    const plan = (audience?: "off" | "unfed" | "members" | "everyone") =>
+      ambientPlan([{ id: "films", type: "mediaFilms" }], films, instanceLabels(films), {
+        weather: true,
+        status: CHECKED,
+        ...(audience ? { media: { mediaAdded: "off", mediaEpisodes: "off", mediaFilms: audience } } : {}),
+      });
+    expect(plan("everyone").shows.map((s) => s.label)).toEqual(["Films coming"]);
+    expect(plan("members").leavesOut[0].why).toMatch(/signed in/);
+    expect(plan("unfed").leavesOut[0].why).toMatch(/feeds it/);
+    expect(plan("off").leavesOut[0].why).toMatch(/page is off/);
+    expect(plan().shows).toEqual([]);
   });
 
   it("passes over what the board hides", () => {
@@ -196,7 +219,7 @@ describe("what the board's settings say it shows (#847)", () => {
       rows.map((r) => ({ ...r, hidden: r.id !== "rules" })),
       instances,
       labels,
-      { weather: true, status: true }
+      { weather: true, status: CHECKED }
     );
     // What a note becomes is said (#905: "A card of its own." said
     // nothing), and so is the clock, which no card left on the board does.
@@ -205,8 +228,25 @@ describe("what the board's settings say it shows (#847)", () => {
 
   // #905: a board with only a calendar listed it, and nothing of the clock
   // that takes the top of its screen.
+  it("says why a card for the sky and the days isn't drawn", () => {
+    const sky = (parts: ("sun" | "holidays")[]) => {
+      const w = { ...newInstance("sky", "sky"), parts };
+      const plan = ambientPlan([{ id: "sky", type: "sky" }], [w], instanceLabels([w]), { weather: true, status: [], holidays: false });
+      return [...plan.shows.map((x) => `${x.label}: ${x.how}`), ...plan.leavesOut.map((x) => `${x.label}: ${x.why}`)];
+    };
+    expect(sky(["sun", "holidays"])).toEqual(["Sun & holidays: Sunrise and sunset, the moon and the next holidays, large, in a panel of their own."]);
+    expect(sky(["holidays"])).toEqual(["Holidays: No country is chosen for its holidays, on General."]);
+    // Beside a calendar that shows the holidays, only the rest of it.
+    const both = [newInstance("sky", "sky"), { ...newInstance("calendar", "cal"), url: "https://cal.test/a.ics" }];
+    const rows = [{ id: "sky", type: "sky" as const }, { id: "cal", type: "calendar" as const }];
+    expect(ambientPlan(rows, both, instanceLabels(both), { weather: true, status: [], holidays: true }).shows[0].how).toBe(
+      "Sunrise and sunset and the moon, large, in a panel of their own, with the holidays while the board's calendar has none coming up."
+    );
+    expect(sky([])).toEqual(["Sun, moon & holidays: Nothing on it is switched on."]);
+  });
+
   it("says the clock is always drawn where no card on the board does", () => {
-    const of = (types: WidgetInstance["type"][], site = { weather: true, status: true }) => {
+    const of = (types: WidgetInstance["type"][], site = { weather: true, status: CHECKED }) => {
       const list = types.map((type) => newInstance(type, type));
       return ambientPlan(
         list.map((w) => ({ id: w.id, type: w.type })),
@@ -220,7 +260,19 @@ describe("what the board's settings say it shows (#847)", () => {
     expect(of(["clock"])).toBe(false);
     expect(of(["favorites", "headerCard"])).toBe(false);
     // A weather card with the weather off is left out, and says nothing.
-    expect(of(["weather"], { weather: false, status: false })).toBe(true);
+    expect(of(["weather"], { weather: false, status: [] })).toBe(true);
+  });
+
+  // #1227: a card can be about apps a kiosk, signed out, doesn't see.
+  it("draws a status card about an app a visitor sees, and says why not of another", () => {
+    const plan = (group: string, status = CHECKED) => {
+      const card = { ...newInstance("status", "s"), filter: { group, tag: "", apps: [] } };
+      return ambientPlan([{ id: "s", type: "status" }], [card], instanceLabels([card]), { weather: true, status });
+    };
+    expect(plan("").shows).toHaveLength(1);
+    expect(plan("media").shows).toHaveLength(1);
+    expect(plan("infra").leavesOut[0].why).toMatch(/Visitors don't see/);
+    expect(plan("", []).leavesOut[0].why).toMatch(/checks are off/);
   });
 });
 
@@ -293,6 +345,18 @@ describe("ambientWeek", () => {
     expect(days[1].events).toEqual([]);
   });
 
+  // #1224: it was the site's today, over by a tablet's further east.
+  it("has an announcement that's on until it's taken down on today alone, wherever the tablet is", () => {
+    const undated = { summary: "Slow uploads", start: Date.parse("2026-12-05T00:00:00Z"), allDay: true, untilRemoved: true };
+    const since = { summary: "Water off", start: Date.parse("2026-11-20T09:00:00Z"), allDay: false, untilRemoved: true };
+    const ahead = { summary: "Moving host", start: Date.parse("2026-12-08T16:00:00Z"), allDay: false, untilRemoved: true };
+    for (const zone of [TZ, "Pacific/Auckland", "Pacific/Honolulu"]) {
+      const days = ambientWeek([undated, since, ahead], NOW, zone);
+      expect(days[0].events).toEqual([{ summary: "Water off", time: "" }, { summary: "Slow uploads", time: "" }]);
+      expect(days.slice(1).flatMap((d) => d.events).map((e) => e.summary)).toEqual(["Moving host"]);
+    }
+  });
+
   it("counts days by the calendar across a change of clocks", () => {
     // Saturday, March 13, 2027, 11:30 PM in Chicago; the clocks go forward
     // that night.
@@ -338,6 +402,28 @@ describe("ambientComingUp", () => {
     ]);
   });
 
+  // #1224: a calendar set to show the countdowns has the board's own too.
+  it("has a countdown its calendar shows as well once, on the week where it's in it", () => {
+    const events = [allDay("2026-12-12", "2026-12-13", "Domain renewal"), allDay("2026-12-12", "2026-12-13", "Party")];
+    expect(ambientComingUp(events, countdowns, NOW, TZ).map((c) => c.label)).toEqual(["Recycling", "Domain renewal", "Party"]);
+    expect(ambientComingUp([...events, allDay("2026-12-05", "2026-12-06", "Recycling")], countdowns, NOW, TZ).map((c) => c.label)).toEqual(["Domain renewal", "Party"]);
+  });
+
+  it("says what something is, on the week and in Coming up", () => {
+    const film = (day: string, detail: string) => ({ summary: "Paper Harbour", start: Date.parse(`${day}T00:00:00Z`), allDay: true, detail });
+    const events = [film("2026-12-06", "digital release"), film("2027-01-21", "physical release")];
+    expect(ambientWeek(events, NOW, TZ)[1].events).toEqual([{ summary: "Paper Harbour", time: "", detail: "digital release" }]);
+    expect(ambientComingUp(events, [], NOW, TZ)).toEqual([{ label: "Paper Harbour", days: 47, date: "Thu, Jan 21", detail: "physical release" }]);
+  });
+
+  // A Sonarr's month of episodes, say: a trip further off was gone.
+  it("keeps every countdown, however much the calendar holds", () => {
+    const busy = Array.from({ length: AMBIENT_COMING_UP + 10 }, (_, i) => at(new Date(Date.UTC(2026, 11, 13, i)).toISOString(), `Event ${i}`));
+    const list = ambientComingUp(busy, [...countdowns, { label: "Trip to Rome", date: "2027-01-20" }], NOW, TZ);
+    expect(list).toHaveLength(AMBIENT_COMING_UP);
+    expect(list.at(-1)?.label).toBe("Trip to Rome");
+  });
+
   it("is the countdowns alone on a board with no calendar, a few at most", () => {
     const many = Array.from({ length: AMBIENT_COMING_UP + 1 }, (_, i) => ({ label: `Thing ${i}`, date: new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10) }));
     const list = ambientComingUp(null, many, NOW, TZ);
@@ -375,6 +461,8 @@ describe("a headline's age", () => {
 describe("large numbers", () => {
   it("doesn't repeat a headline of one, said in the singular", () => {
     expect(tileNumber({ label: "Plex", center: "1", caption: "streams", lines: ["1 stream active", "Direct play"] }).detail).toBe("Direct play");
+    // With no line but what its ring's arc is.
+    expect(tileNumber({ label: "Plex", center: "3", caption: "streams", lines: [], arc: "1 of 3 transcoding" }).detail).toBe("1 of 3 transcoding");
   });
 
   it("takes an integration tile's headline, caption and a line that says more", () => {
@@ -384,19 +472,37 @@ describe("large numbers", () => {
       unit: "running",
       detail: "2 stopped",
     });
-    expect(tileNumber({ label: "Sonarr 4K", center: "!", caption: "offline", alert: true, lines: ["Can’t reach"] })).toEqual({
+    expect(tileNumber({ label: "Sonarr 4K", center: "!", caption: "out of reach", alert: true, lines: ["CtrlCenter can’t reach it"] })).toEqual({
       name: "Sonarr 4K",
       value: "!",
-      unit: "offline",
-      detail: "Can’t reach",
+      unit: "out of reach",
+      detail: "CtrlCenter can’t reach it",
       tone: "critical",
     });
+  });
+
+  // #1138: "5 guests running" large, "5 problems" in grey, nothing red.
+  it("says what's wrong in red beside a headline that's fine, and before what it counts", () => {
+    const proxmox = { label: "Proxmox VE", center: "5", caption: "guests running", alert: true, calm: true, lines: ["5 problems", "2 of 3 nodes online"], wrong: "5 problems" };
+    expect(tileNumber(proxmox)).toEqual({ name: "Proxmox VE", value: "5", unit: "guests running", detail: "5 problems", detailTone: "critical" });
+    const unifi = { label: "UniFi", center: "20", caption: "clients", alert: true, calm: true, lines: ["Internet up", "1 device down"], counts: "15 wifi · 5 wired", wrong: "1 device down" };
+    expect(tileNumber(unifi)).toMatchObject({ detail: "1 device down", detailTone: "critical" });
+    expect(tileNumber({ ...unifi, alert: false, calm: undefined, wrong: undefined })).toEqual({ name: "UniFi", value: "20", unit: "clients", detail: "15 wifi · 5 wired" });
+    // Red on the board, where a visitor isn't told by what.
+    expect(tileNumber({ label: "Sonarr", center: "20", caption: "this week", alert: true, calm: true, lines: ["6 upcoming"], counts: "grabbed or imported" })).toMatchObject({
+      detail: "Something needs fixing",
+      detailTone: "critical",
+    });
+    // The headline itself red: once is enough.
+    const npm = tileNumber({ label: "Proxy", center: "5", caption: "proxy hosts", alert: true, lines: ["Certificates valid", "1 host offline"], wrong: "1 host offline" });
+    expect(npm).toMatchObject({ detail: "1 host offline", tone: "critical" });
+    expect(npm.detailTone).toBeUndefined();
   });
 
   // #883: Sonarr's read "20 this week" beside "20 grabbed or imported".
   it("doesn't say a tile's headline twice", () => {
     // What the headline counts, where the tile says, without the figure.
-    expect(tileNumber({ label: "Sonarr", center: "20", caption: "this week", lines: ["20 grabbed or imported", "6 upcoming"], counts: "grabbed or imported" })).toEqual({
+    expect(tileNumber({ label: "Sonarr", center: "20", caption: "this week", lines: ["12 imported · 8 grabbed", "6 upcoming"], counts: "grabbed or imported" })).toEqual({
       name: "Sonarr",
       value: "20",
       unit: "this week",
@@ -496,6 +602,21 @@ describe("how the panels are laid out where there's room for two rows", () => {
     // On its side: over each other they'd be strips.
     expect(panelPages(2, panelColumns(2, 3, 2, 1030, 600, 20), 2)).toEqual([[2]]);
     expect(panelPages(2, panelColumns(2, 3, 2, 1850, 770, 27), 2)).toEqual([[2]]);
+  });
+
+  it("gives a list's two groups columns of their own (#1229)", () => {
+    // The sun and the moon, and three holidays: a column each, or of three
+    // columns, two for the holidays.
+    expect(groupColumns(2, 3, 2)).toEqual([1]);
+    expect(groupColumns(2, 3, 3)).toEqual([1, 2]);
+    expect(groupColumns(2, 3, 4)).toEqual([1, 2, 3]);
+    // Two pages of two: a page each.
+    expect(groupColumns(2, 3, 4, 2)).toEqual([2, 1, 3]);
+    expect(groupColumns(4, 1, 3)).toEqual([2, 1]);
+    expect(columnEnds(3, 1)).toEqual([3]);
+    expect(columnEnds(3, 2)).toEqual([2, 3]);
+    expect(columnEnds(5, 2)).toEqual([3, 5]);
+    expect(columnEnds(2, 3)).toEqual([1, 2]);
   });
 
   it("never takes more pages for a better shape", () => {

@@ -10,8 +10,9 @@
 import type { AppItem, StatusAnnouncement } from "./schema";
 import { isOutage, passingOnGateway, type AppStatus } from "./status";
 import { reasonInSentence } from "./check-failure";
-import { troubleTitle } from "./service-errors";
+import { sayError, TIMED_OUT, troubleTitle } from "./service-errors";
 import { announcementWindowLabel, visibleAnnouncements } from "./status-announcements";
+import type { TimeFormat } from "./datetime";
 import type { ChecklistRow } from "./security-checklist";
 import { GAVE_UP, TOO_MANY, type DeliveryEntry } from "./delivery-log-shape";
 import { DOCS_PLACES } from "./docs-site";
@@ -206,6 +207,7 @@ export type OverviewFacts = {
   announcements: StatusAnnouncement[];
   // The site's time zone, for the windows' wording.
   timeZone: string;
+  timeFormat?: TimeFormat;
   // What config.yaml holds that the read left out (#885): where, and why.
   unread?: { what: string; why: string }[];
 };
@@ -262,10 +264,11 @@ export function deliveryTrouble(recent: readonly DeliveryEntry[]): { level: "bad
 function troubleDetail(e: DeliveryEntry, now: number): string {
   // A test that failed a moment ago didn't fail "1 min ago".
   const ago = now - e.at < 60_000 ? "just now" : `${downFor(now - e.at)} ago`;
-  const fix = "Fix the channel, then send it a test.";
+  // One that's kept (#875; a test isn't) goes out after the test.
+  const fix = `Fix the channel, then send it a test${e.kept ? ": what it missed goes out once that gets through" : ""}.`;
+  if (e.detail.startsWith(GAVE_UP)) return `The last one was given up on ${ago}, after an hour of tries: ${sentence(e.detail.slice(GAVE_UP.length))} ${fix}`;
   if (e.outcome === "failed") return `The last one failed ${ago}: ${sentence(e.detail)} ${fix}`;
-  if (e.outcome === "dropped" && e.detail === TOO_MANY) return `Alerts were dropped ${ago}: too many were waiting to be tried again. ${fix}`;
-  if (e.outcome === "dropped") return `The last one was given up on ${ago}, after an hour of tries: ${sentence(e.detail.slice(GAVE_UP.length))} ${fix}`;
+  if (e.outcome === "dropped") return `Alerts were dropped ${ago}: too many were waiting to be tried again. ${fix}`;
   if (e.outcome === "retrying") return `The last try failed ${ago}: ${sentence(e.detail.split(";")[0])} It's tried again for up to an hour.`;
   return `An alert has waited ${downFor(Math.max(0, now - e.at))}: ${sentence(e.detail)}`;
 }
@@ -346,7 +349,8 @@ export function buildOverview(f: OverviewFacts): Overview {
       level: "bad",
       area: "integrations",
       title: troubleTitle(i.label, i.error ?? ""),
-      detail: i.error ?? "",
+      // A slow one's title already says what its error does.
+      detail: i.error === TIMED_OUT ? "It may be busy, or not running" : i.error ? sayError(i.error) : "",
       where: "Integrations",
       action: "Configure",
       href: edit("integrations", i.id),
@@ -495,7 +499,7 @@ export function buildOverview(f: OverviewFacts): Overview {
       level: "info",
       what: a.title.trim() || kind,
       detail: holds ? `${kind}: holds alerts for ${plural(a.apps.length, "app")} while it runs.` : `${kind} on the status page.`,
-      when: announcementWindowLabel(a, state, f.timeZone) || (state === "active" ? "Showing now" : "Scheduled"),
+      when: announcementWindowLabel(a, state, f.timeZone, f.timeFormat) || (state === "active" ? "Showing now" : "Scheduled"),
       window: { startsAt: a.startsAt, endsAt: a.endsAt, state },
     });
   }
@@ -544,7 +548,7 @@ export function buildOverview(f: OverviewFacts): Overview {
         : connected.length === 0
           ? "Connect a service to watch it here."
           : failing.length === 1 && troubled.length === 0
-            ? `${failing[0].label}: ${failing[0].error}`
+            ? `${failing[0].label}: ${sayError(failing[0].error!)}`
             : failing.length > 0 && troubled.length === 0
               ? `${failing.length} aren't working`
               : failing.length + troubled.length === 1

@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { readPublicConfig } from "@/lib/api-auth";
-import { resolveThemePacks } from "@/lib/theme";
+import { resolveThemeGallery, resolveThemePacks } from "@/lib/theme";
+import { siteOwnType } from "@/lib/theme-schedule";
+import { OWN_PREFS_COOKIE, readOwnPrefsCookie } from "@/lib/own-prefs-cookie";
+import { siteThemeKey } from "@/lib/site-theme";
 import { providerName } from "@/lib/oidc";
 import { sessionNeedsTwoFactor, usesEnvPassword } from "@/lib/accounts";
 import { listTokens } from "@/lib/api-tokens";
@@ -8,14 +12,13 @@ import AccountPage, { type AccountView } from "@/components/account/AccountPage"
 import SiteBar from "@/components/site-bar/SiteBar";
 import { openingSection } from "@/lib/account-page";
 import { visibleBoards } from "@/lib/nav";
-import { resolveLayout } from "@/lib/layout";
-import { boardName, monitoredApps } from "@/lib/schema";
+import { boardApps, boardName, monitoredApps } from "@/lib/schema";
 import { readMemberNotifications } from "@/lib/member-notifications";
 import { chosenZone, emailOffered, emailView } from "@/lib/member-email";
 import type { NotificationChoices } from "@/components/account/NotificationsSection";
 import { WIDGET_LABELS } from "@/lib/layout";
-import { myBoardChoices } from "@/lib/my-board";
-import { instanceLabels } from "@/lib/widgets/labels";
+import { myBoardChoices, shownOn } from "@/lib/my-board";
+import { namesOfShown } from "@/lib/widgets/names";
 
 export const dynamic = "force-dynamic";
 
@@ -64,13 +67,20 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   // to name what it hid, and the widgets My board may hold (#643): only
   // what it can open. A group the admin hid for everyone isn't one it can
   // show again, so it isn't named or counted (#660).
-  const labels = instanceLabels(config.widgets);
+  // Held for two-factor, the boards show it what they'd show a visitor.
+  const who = isAdmin ? "admin" : viewer && !sessionNeedsTwoFactor(viewer.account, viewer.session) ? "member" : "visitor";
   const boards = account ? visibleBoards(config.boards, viewer) : [];
+  // Only what the boards show it is named here (#1202: a card set for others
+  // was too), so each goes by what its card is headed: an integration's by
+  // its integration ("Plex", not "Integration 2"), a calendar's "Upcoming"
+  // (#1220).
+  const onShow = new Set(boards.flatMap((b) => shownOn(b, config, config.apps, who)).map((w) => w.id));
+  const names = await namesOfShown(config.widgets.filter((w) => onShow.has(w.id)));
   const groups = new Map<string, string>();
   for (const b of boards) {
-    for (const w of resolveLayout(b.layout.sections, config.widgets)) {
+    for (const w of shownOn(b, config, config.apps, who)) {
       const i = config.widgets.find((x) => x.id === w.id);
-      if (i?.type === "apps" && !w.hidden && !groups.has(i.id)) groups.set(i.id, i.title.trim() || "Applications");
+      if (i?.type === "apps" && !groups.has(i.id)) groups.set(i.id, i.title.trim() || "Applications");
     }
   }
 
@@ -102,31 +112,37 @@ export default async function Account({ searchParams }: { searchParams: Promise<
       <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-8 px-4 pt-10 pb-24 sm:px-8 md:pt-7">
         <AccountPage
           account={account}
+          ownHere={account !== null && readOwnPrefsCookie((await cookies()).get(OWN_PREFS_COOKIE)?.value, account.id) !== null}
           section={openingSection(query)}
-          apps={config.apps.map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, icon: a.icon }))}
+          // Not a check alone, which no board shows (#662, #775).
+          apps={boardApps(config.apps).map((a) => ({ id: a.id, name: a.name, subtitle: a.subtitle, icon: a.icon }))}
           boards={boards.map((b) => ({
             id: b.id,
             name: boardName(b),
             // What it may hide there when it's the board its / opens (#716).
-            cards: resolveLayout(b.layout.sections, config.widgets)
-              .filter((w) => w.type !== "apps" && !w.hidden)
-              .map((w) => ({ id: w.id, name: labels[w.id] ?? WIDGET_LABELS[w.type] })),
+            cards: shownOn(b, config, config.apps, who)
+              .filter((w) => w.type !== "apps")
+              .map((w) => ({ id: w.id, name: names[w.id] ?? WIDGET_LABELS[w.type] })),
           }))}
           groups={[...groups].map(([id, name]) => ({ id, name }))}
           notifications={notifications}
           widgets={
             account
-              ? // Held for two-factor, the boards show them what they'd show a visitor.
-                myBoardChoices(config, viewer, config.apps, isAdmin ? "admin" : viewer && !sessionNeedsTwoFactor(viewer.account, viewer.session) ? "member" : "visitor").map(
-                  (w) => ({ id: w.id, name: labels[w.id] ?? w.id })
-                )
+              ? myBoardChoices(config, viewer, config.apps, who).map((w) => ({ id: w.id, name: names[w.id] ?? w.id }))
               : []
           }
           theme={{
             packs: resolveThemePacks(config.themes),
+            siteTheme: siteThemeKey(settings.theme, resolveThemePacks(config.themes)),
             // What this visitor may change (#335); an admin, everything.
             policy: isAdmin ? "all" : settings.visitorTheming,
-            promote: isAdmin ? { siteMode: settings.theme.mode } : undefined,
+            // The site's own fonts and type settings go with it (#1289): a
+            // look set as the site theme stands in for them, and they're
+            // kept beside it. Against the whole gallery, since the default
+            // theme may be one hidden from visitors.
+            promote: isAdmin
+              ? { siteMode: settings.theme.mode, own: siteOwnType(settings.theme, resolveThemeGallery(config.themes).map((r) => r.pack)) }
+              : undefined,
           }}
         />
       </main>

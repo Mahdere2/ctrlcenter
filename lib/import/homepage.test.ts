@@ -206,6 +206,33 @@ describe("Homepage's files (#544)", () => {
 
   // #651: Homepage's Home Assistant widget reads the same API, with the
   // same long-lived token.
+  // #1138: a second widget at the same address was gone from the preview
+  // without a word.
+  it("brings two widgets at one address in as one integration, and says so", () => {
+    const widget = (service: string, key: string, user = "root@pam!hp") => [
+      `    - ${service}:`,
+      `        href: https://${service.toLowerCase().replace(" ", "")}.lan`,
+      "        widget:",
+      "          type: proxmox",
+      "          url: http://10.0.0.2:8006",
+      `          username: ${user}`,
+      `          password: ${key}`,
+    ];
+    const notes = (...widgets: string[][]) => {
+      const text = ["- Servers:", ...widgets.flat(), ""].join("\n");
+      const { integrations } = readImport([{ name: "services.yaml", text }], { icons }, nothing);
+      expect(integrations).toHaveLength(1);
+      return integrations[0].note;
+    };
+    expect(notes(widget("PVE 1", "k"), widget("PVE 2", "k"), widget("PVE 3", "k"))).toBe(
+      "PVE 2's widget reads this address too, so this covers it. PVE 3's widget reads this address too, so this covers it."
+    );
+    // A key of its own is left behind, so it says that.
+    expect(notes(widget("PVE 1", "k"), widget("PVE 2", "other"))).toBe("PVE 2's widget reads this address too, with another key, which isn't brought in.");
+    // One service listed twice needs no word.
+    expect(notes(widget("PVE 1", "k"), widget("PVE 1", "k"))).toBeUndefined();
+  });
+
   it("brings in a Home Assistant widget with its token", () => {
     const text = `
 - Home:

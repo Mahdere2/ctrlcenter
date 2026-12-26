@@ -60,12 +60,30 @@ export function shortDate(date: Date, timeZone: string): string {
     .toUpperCase();
 }
 
-export function timeString(date: Date, timeZone: string): string {
+// How a time of day is written (#1225): "9:00 PM" or "21:00". The site's
+// (settings.timeFormat), or the one a visitor chose in Preferences.
+export const TIME_FORMATS = ["12h", "24h"] as const;
+export type TimeFormat = (typeof TIME_FORMATS)[number];
+
+// What each is called where one is chosen.
+export const TIME_FORMAT_NAMES: Record<TimeFormat, string> = { "12h": "12-hour", "24h": "24-hour" };
+
+// Intl's options for a time of day, alone or beside a date's.
+export function timeOpts(format: TimeFormat = "12h"): Intl.DateTimeFormatOptions {
+  return format === "24h" ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : { hour: "numeric", minute: "2-digit", hourCycle: "h12" };
+}
+
+// A time of day from its hour and minute: "9:05 PM", "21:05".
+export function timeOfDay(hour: number, minute: number, format: TimeFormat = "12h"): string {
+  const mm = String(minute).padStart(2, "0");
+  return format === "24h" ? `${String(hour).padStart(2, "0")}:${mm}` : `${hour % 12 || 12}:${mm} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+// A clock's time, with its seconds unless they're left out.
+export function timeString(date: Date, timeZone: string, format: TimeFormat = "12h", seconds = true): string {
   return new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
+    ...timeOpts(format),
+    ...(seconds ? { second: "2-digit" } : {}),
     timeZone: safeZone(timeZone),
   }).format(date);
 }

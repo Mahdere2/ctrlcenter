@@ -19,7 +19,8 @@ export default async function StatusRoutePage({ pub, bar }: { pub: PublicConfig;
     name: a.name,
     icon: a.icon,
     subtitle: a.subtitle,
-    url: a.url,
+    // Shown to the admin alone (#1190).
+    url: pub.isAdmin ? a.url : null,
     group: groupName(config.groups, a.group),
   }));
 
@@ -28,7 +29,7 @@ export default async function StatusRoutePage({ pub, bar }: { pub: PublicConfig;
       {bar}
       <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-screen w-full max-w-8xl flex-col gap-8 px-6 pt-12 pb-24 sm:px-10 md:pt-7">
         <div>
-          <h1 className="mt-3 text-3xl font-bold">Status</h1>
+          <h1 className="on-page-plain mt-3 text-3xl font-bold">Status</h1>
         </div>
 
         {settings.statusChecks ? (
@@ -40,6 +41,7 @@ export default async function StatusRoutePage({ pub, bar }: { pub: PublicConfig;
             groups={config.groups.map((g) => g.name)}
             announcements={settings.statusAnnouncements}
             isAdmin={pub.isAdmin}
+            style={settings.statusStyle.page}
           />
         ) : (
           <>
@@ -49,7 +51,7 @@ export default async function StatusRoutePage({ pub, bar }: { pub: PublicConfig;
             <StatusAnnouncements announcements={settings.statusAnnouncements} />
             {/* Turning checks on is an admin's to do; a visitor is told only
                 that they're off (#632). */}
-            <p className="text-ink-60">
+            <p className="on-page text-ink-60">
               Status checks aren&apos;t turned on.
               {viewer?.isAdmin && (
                 <>
@@ -65,7 +67,7 @@ export default async function StatusRoutePage({ pub, bar }: { pub: PublicConfig;
           </>
         )}
 
-        <p className="text-sm text-ink-50">
+        <p className="on-page text-sm text-ink-50">
           Get outages and announcements in a feed reader:{" "}
           <a href="/status/feed.xml" className="underline hover:text-ink-80">
             subscribe to the status feed

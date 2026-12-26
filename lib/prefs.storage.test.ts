@@ -21,9 +21,16 @@ import {
   saveSceneFx,
   loadStatusColors,
   saveStatusColors,
+  loadIcons,
+  saveIcons,
+  loadAlong,
+  loadTypography,
+  saveTypography,
+  TYPOGRAPHY_KEY,
   TUNE_KEY,
   SCENE_FX_KEY,
   STATUS_KEY,
+  ICONS_KEY,
   THEMES_KEY,
   DESIGN_KEY,
   FAVORITES_KEY,
@@ -167,6 +174,73 @@ describe("tune, scene effects and status storage with an explicit none (#395)", 
     expect(loadStatusColors()).toEqual({ dark: "none", light: null });
     saveTune({ dark: null, light: null });
     expect(store.raw(TUNE_KEY)).toBeNull();
+  });
+});
+
+// What the safe status colors and the icons, which go on both modes with one
+// press, took the place of: beside them, where an older version reads the
+// parts as before.
+describe("what a press on both looks took the place of (#1353)", () => {
+  const status = { up: "#004400", down: "#440000", warning: "#444400", info: "#000044" };
+
+  it("is kept beside the part, a mode at a time", () => {
+    saveStatusColors({ dark: status, light: status }, { dark: "none", light: null });
+    saveIcons({ dark: { shape: "circle" }, light: { shape: "circle" } }, { dark: undefined, light: "none" });
+    expect(loadAlong()).toEqual({ status: { dark: "none", light: null }, icons: { light: "none" } });
+    expect(loadStatusColors()).toEqual({ dark: status, light: status });
+    expect(JSON.parse(store.raw(STATUS_KEY)!)).toMatchObject({ dark: status, light: status });
+    expect(loadIcons()).toEqual({ dark: { shape: "circle" }, light: { shape: "circle" } });
+  });
+
+  it("goes with the part, and drops what it can't read", () => {
+    saveStatusColors({ dark: status, light: null }, { dark: status });
+    // As a version from before this was kept writes it.
+    saveStatusColors({ dark: "none", light: null });
+    expect(loadAlong().status).toEqual({});
+    saveIcons({ dark: null, light: null }, { dark: null, light: null });
+    expect(store.raw(ICONS_KEY)).toBeNull();
+    for (const before of [3, [], { dark: "blue" }, { dark: 3, light: { up: "red" } }]) {
+      store.setItem(STATUS_KEY, JSON.stringify({ dark: status, light: null, before }));
+      store.setItem(ICONS_KEY, JSON.stringify({ dark: { shape: "circle" }, light: null, before }));
+      expect(loadAlong()).toEqual({ status: {}, icons: {} });
+    }
+  });
+});
+
+describe("type settings storage (#824)", () => {
+  it("round-trips a mode's settings, and \"none\" for standard over the site's", () => {
+    saveTypography({ dark: { textSize: "large", numberFont: "jetbrains" }, light: "none" });
+    expect(loadTypography()).toEqual({ dark: { textSize: "large", numberFont: "jetbrains" }, light: "none" });
+    expect(JSON.parse(store.raw(TYPOGRAPHY_KEY)!)).toEqual({ dark: { textSize: "large", numberFont: "jetbrains" }, light: "none" });
+  });
+
+  it("reads nothing stored as no choice, in both modes", () => {
+    expect(loadTypography()).toEqual({ dark: null, light: null });
+  });
+
+  it("drops what it doesn't know, per mode and per part", () => {
+    store.setItem(TYPOGRAPHY_KEY, JSON.stringify({ dark: { textSize: "huge", headingWeight: "bold" }, light: { numberFont: "comic" } }));
+    // A mode with nothing known in it is a mode set standard, as the
+    // no-flash script reads it, not one with no choice made.
+    expect(loadTypography()).toEqual({ dark: { headingWeight: "bold" }, light: "none" });
+    store.setItem(TYPOGRAPHY_KEY, JSON.stringify({ dark: {}, light: null }));
+    expect(loadTypography()).toEqual({ dark: "none", light: null });
+    store.setItem(TYPOGRAPHY_KEY, JSON.stringify({ dark: "large", light: 5 }));
+    expect(loadTypography()).toEqual({ dark: null, light: null });
+    store.setItem(TYPOGRAPHY_KEY, JSON.stringify("large"));
+    expect(loadTypography()).toEqual({ dark: null, light: null });
+    store.setItem(TYPOGRAPHY_KEY, "{not json");
+    expect(loadTypography()).toEqual({ dark: null, light: null });
+  });
+
+  it("clears the key for null or an all-null pair", () => {
+    saveTypography({ dark: { textSize: "small" }, light: null });
+    expect(store.raw(TYPOGRAPHY_KEY)).not.toBeNull();
+    saveTypography({ dark: null, light: null });
+    expect(store.raw(TYPOGRAPHY_KEY)).toBeNull();
+    saveTypography({ dark: "none", light: null });
+    saveTypography(null);
+    expect(store.raw(TYPOGRAPHY_KEY)).toBeNull();
   });
 });
 
@@ -352,43 +426,49 @@ describe("sanitizeCustomTheme", () => {
     expect(out?.name).toBe("Mine");
   });
 
-  it("slices an over-long name to 40 characters", () => {
-    const out = sanitizeCustomTheme({ ...validEntry, name: "x".repeat(60) });
-    expect(out?.name).toHaveLength(40);
+  it("keeps a long name whole, and cuts one past 120 characters", () => {
+    expect(sanitizeCustomTheme({ ...validEntry, name: "x".repeat(60) })?.name).toBe("x".repeat(60));
+    expect(sanitizeCustomTheme({ ...validEntry, name: "x".repeat(600) })?.name).toHaveLength(120);
   });
 });
 
 describe("parseThemesExport", () => {
   it("accepts a bare array of themes", () => {
     const out = parseThemesExport([validEntry]);
-    expect(out).toHaveLength(1);
-    expect(out[0].name).toBe("Mine");
+    expect(out.themes.map((t) => t.name)).toEqual(["Mine"]);
+    expect(out.unreadable).toBe(0);
   });
 
   it("accepts a single theme object", () => {
-    expect(parseThemesExport(validEntry)).toHaveLength(1);
+    expect(parseThemesExport(validEntry).themes).toHaveLength(1);
   });
 
   it("accepts a { themes: [...] } wrapper", () => {
-    expect(parseThemesExport({ themes: [validEntry, validEntry] })).toHaveLength(2);
+    expect(parseThemesExport({ themes: [validEntry, validEntry] }).themes).toHaveLength(2);
   });
 
-  it("returns [] for empty wrappers, garbage, and non-objects", () => {
-    expect(parseThemesExport({ themes: [] })).toEqual([]);
-    expect(parseThemesExport("nope")).toEqual([]);
-    expect(parseThemesExport(null)).toEqual([]);
-    expect(parseThemesExport(42)).toEqual([]);
+  it("has no themes for empty wrappers, garbage, and non-objects, nor any to say it left out", () => {
+    for (const input of [{ themes: [] }, "nope", null, 42, { colors: "none" }]) expect(parseThemesExport(input)).toEqual({ themes: [], unreadable: 0, unreadableNames: [], cut: [], unnamed: [], missing: {}, fonts: {} });
   });
 
-  it("drops invalid entries but keeps the valid ones", () => {
-    const out = parseThemesExport([validEntry, { name: "no colors" }]);
-    expect(out).toHaveLength(1);
+  it("drops invalid entries but keeps the valid ones, and counts what it dropped", () => {
+    const out = parseThemesExport([validEntry, { name: "no colors" }, null]);
+    expect([out.themes.length, out.unreadable]).toEqual([1, 2]);
+  });
+
+  // #1197: left out of an import of 40, which said it had 38.
+  it("takes a theme with no name, or a number for one", () => {
+    const { name: _name, ...nameless } = validEntry;
+    void _name;
+    const out = parseThemesExport([nameless, { ...validEntry, name: null }, { ...validEntry, name: 2024 }]);
+    expect(out.themes.map((t) => t.name)).toEqual(["Untitled theme", "Untitled theme", "2024"]);
+    expect(out.unreadable).toBe(0);
   });
 
   it("re-mints every id, so an import can't collide with the saved list", () => {
-    const [one] = parseThemesExport([validEntry]);
+    const [one] = parseThemesExport([validEntry]).themes;
     expect(one.id).not.toBe(validEntry.id);
-    const [a, b] = parseThemesExport([validEntry, validEntry]);
+    const [a, b] = parseThemesExport([validEntry, validEntry]).themes;
     expect(a.id).not.toBe(b.id);
   });
 });

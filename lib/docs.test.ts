@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import * as YAML from "js-yaml";
 import { DOCS, DOCS_PLACES } from "./docs-site";
-import { configSchema } from "./schema";
+import { CARD_BORDERS, CARD_FILLS, CARD_TITLES, GROUP_COLORS, cardLookSchema, configSchema } from "./schema";
 import { settingsSchema } from "./schema/settings";
 import { themeSchema } from "./schema/theme";
 import { DENSITY_IDS, DESIGN_IDS, MOTION_IDS, SCENE_IDS, SEMANTIC_KEYS, TUNE_FIELDS, WALLPAPER_FIT_IDS } from "./theme";
@@ -97,6 +97,13 @@ describe("the documentation (#856)", () => {
     const keys = Object.keys(themeSchema.shape).filter((k) => !k.endsWith("Light") && k !== "preset");
     const all = [...keys, ...DESIGN_IDS, ...SCENE_IDS, ...FONT_IDS, ...DENSITY_IDS, ...MOTION_IDS, ...WALLPAPER_FIT_IDS, ...SEMANTIC_KEYS, ...TUNE_FIELDS.map((f) => f.key)];
     expect(all.filter((k) => !names(page, k))).toEqual([]);
+  });
+
+  it("covers every part of a card's own look, and every choice of it (#831)", () => {
+    const page = reference("config");
+    const section = page.slice(page.indexOf("### A card's look"), page.indexOf("\n## Integrations"));
+    const all = [...Object.keys(cardLookSchema.shape), ...CARD_FILLS, ...CARD_BORDERS, ...GROUP_COLORS, ...CARD_TITLES];
+    expect(all.filter((k) => !names(section, k))).toEqual([]);
   });
 
   it.each(Object.entries(DOCS_PLACES))("has the place the app links to: %s", (_, href) => {

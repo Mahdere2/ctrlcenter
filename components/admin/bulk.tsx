@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { Audience, Group } from "@/lib/schema";
+import { onABoard, type Audience, type Group } from "@/lib/schema";
 import { Button, controlClasses } from "./ui";
 import { useToast } from "./Toast";
 import { useConfirm } from "./Confirm";
@@ -16,7 +16,7 @@ import { NEW_ITEM_VISIBILITY, storedAudience, visibilityOf, type Visibility } fr
 // waits for an open editor to close (#585), so nothing here has to reckon
 // with one.
 
-type Row = { id: string; name: string; private: boolean; audience?: Audience; onBoards?: boolean };
+type Row = { id: string; name: string; private: boolean; audience?: Audience; onBoards?: boolean; url?: string };
 
 // What a bulk change sends: the fields of PATCH /api/<kind>/bulk.
 export type BulkChange = { groupName?: string; addTags?: string[]; private?: boolean; audience?: Audience | null; onBoards?: boolean };
@@ -97,9 +97,15 @@ export function useBulkSelect<T extends Row>({
   }
 
   async function change(c: BulkChange) {
-    const what = count(ids.length, noun);
+    // One with no URL has nothing for a board to open (#775): it stays off,
+    // and the toast says so.
+    const bare = c.onBoards ? rows.filter((r) => r.url === "") : [];
+    const taken = rows.filter((r) => !bare.includes(r)).map((r) => r.id);
+    const stays = bare.length === 0 ? "" : `${bare.length === 1 ? `“${bare[0].name}” has` : `${bare.length} have`} no URL to open, so no board shows ${bare.length === 1 ? "it" : "them"}`;
+    if (taken.length === 0) return void toast(stays, "error");
+    const what = count(taken.length, noun);
     try {
-      const data = (await request("PATCH", { ids, ...c })) as Record<string, unknown> & { groups: Group[] };
+      const data = (await request("PATCH", { ids: taken, ...c })) as Record<string, unknown> & { groups: Group[] };
       setItems(data[kind] as T[]);
       setGroups(data.groups);
     } catch (e) {
@@ -115,7 +121,7 @@ export function useBulkSelect<T extends Row>({
           ? `Tagged ${what}`
           : c.onBoards !== undefined
             ? c.onBoards
-              ? `Put ${what} on boards`
+              ? `Put ${what} on boards${stays && `. ${stays}`}`
               : `Took ${what} off boards`
             : `Changed who sees ${what}`
     );
@@ -217,7 +223,7 @@ export function BulkBar<T extends Row>({
   const n = bulk.rows.length;
   const allTicked = shown.length > 0 && shown.every((r) => bulk.isSelected(r.id));
   // One button: off boards, unless every one ticked is off already.
-  const allOff = n > 0 && bulk.rows.every((r) => r.onBoards === false);
+  const allOff = n > 0 && !bulk.rows.some(onABoard);
   const panelId = `bulk-${kind}-visibility`;
   // Where the focus goes after a change (#934): the change clears what's
   // ticked, which turns its button off, and Apply's panel closes, so it fell
@@ -261,7 +267,7 @@ export function BulkBar<T extends Row>({
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <form
-          className="flex items-end gap-2"
+          className="flex max-w-full items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (groupRequired && !group.trim()) return;
@@ -273,10 +279,10 @@ export function BulkBar<T extends Row>({
             value={group}
             onChange={(e) => setGroup(e.target.value)}
             list={`bulk-${kind}-groups`}
-            placeholder={groupRequired ? "Group" : "Group (empty for none)"}
+            placeholder={groupRequired ? "Group" : "Group, or blank"}
             aria-label={`Group to move the selected ${noun.many} to`}
             // Wide enough for its placeholder, which was cut short (#934).
-            className={`${controlClasses} w-56 py-1.5 text-sm`}
+            className={`${controlClasses} w-60 min-w-0 py-1.5 text-sm md:not-pointer-coarse:w-56`}
           />
           <datalist id={`bulk-${kind}-groups`}>
             {groups.map((g) => (
@@ -289,7 +295,7 @@ export function BulkBar<T extends Row>({
         </form>
         {tags && (
           <form
-            className="flex items-end gap-2"
+            className="flex max-w-full items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               if (!tag.trim()) return;
@@ -347,7 +353,7 @@ export function BulkBar<T extends Row>({
             legend="Who sees them"
             value={visibility}
             onChange={setVisibility}
-            note={`Applies to each of the ${count(n, noun)} selected.`}
+            note={n === 1 ? `Applies to the ${noun.one} selected.` : `Applies to each of the ${count(n, noun)} selected.`}
           />
           <div className="flex gap-2">
             <Button

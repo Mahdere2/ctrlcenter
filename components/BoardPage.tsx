@@ -1,19 +1,23 @@
 import { notFound, redirect } from "next/navigation";
 import { headers } from "next/headers";
+import { shownElsewhere } from "./admin/boards/boardView";
 import Dashboard from "@/components/Dashboard";
 import BoardKeys from "@/components/BoardKeys";
 import { StatusProvider } from "@/components/StatusProvider";
 import { EditModeProvider } from "@/components/EditMode";
-import { resolveLayout, smallScreenTopGap } from "@/lib/layout";
+import { areasUsed, inKnownAreas } from "@/lib/areas";
+import { phoneFor, phoneWidgets, resolveLayout, smallScreenTopGap } from "@/lib/layout";
 import { anyoneSignedIn, readConfigAs, readPublicConfig, type PublicConfig } from "@/lib/api-auth";
 import { emptyNote, forOthers, visibleTo } from "@/lib/visibility";
-import { homeBoard, navPages, pickBoard, visibleBoards } from "@/lib/nav";
+import { boardsWithCards, homeBoard, navPages, pickBoard, visibleBoards } from "@/lib/nav";
 import { dashboardOf } from "@/lib/account-prefs";
 import { MY_BOARD_HREF, MY_BOARD_ID, MY_BOARD_NAME, myBoardChoices, myBoardSections } from "@/lib/my-board";
-import { boardLayoutSchema, boardName, monitoredApps, type Board } from "@/lib/schema";
+import { boardApps, boardLayoutSchema, boardName, capReached, monitoredApps, type Board } from "@/lib/schema";
+import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { loadHomeData } from "@/lib/widgets/load";
 import { ambientOffered, loadAmbient } from "@/lib/widgets/ambient-load";
-import { rowsFor } from "@/lib/board-rows";
+import { hasSomeOf, rowsFor } from "@/lib/board-rows";
+import { MEDIA_CARD_TYPES } from "@/lib/media-access";
 import { boardDefaultTheme } from "@/lib/board-theme";
 import { packKey, resolveThemeGallery } from "@/lib/theme";
 import BoardTheme from "@/components/BoardTheme";
@@ -26,7 +30,7 @@ import SetupDone from "@/components/SetupDone";
 import Link from "next/link";
 import { buttonClasses } from "@/lib/buttons";
 import { setupWaiting } from "@/lib/setup";
-import { viewAsHref } from "@/lib/what-they-see";
+import { viewAsHref, viewedAs } from "@/lib/what-they-see";
 import ViewAsFrame, { NotTheirs } from "@/components/ViewAsFrame";
 
 // One board, server-rendered (#298): the home page (`boardId` null, the first
@@ -53,7 +57,8 @@ export default async function BoardPage({
   setupDone?: boolean;
   // View as (#786): the board as this member account sees it, for the
   // signed-in admin, read-only: their boards, apps and bookmarks, without
-  // their own preferences (start board, My board, pins, what they hid).
+  // their own preferences (start board, My board, pins, what they hid). Or
+  // as a visitor (#1206), with VISITOR_ID.
   viewAs?: string;
 }) {
   // The page's script nonce, for the grid's first layout (#957).
@@ -62,10 +67,10 @@ export default async function BoardPage({
   // everything derived from the lists (search matches, per-app bangs, group
   // headings) follows from the filtered arrays for free. `isAdmin` also
   // unlocks the layout-editor UI (saves go through the gated API).
-  const pub = viewAs !== undefined ? await readConfigAs(viewAs) : await readPublicConfig(undefined, { visitor: kiosk });
+  const pub = viewAs !== undefined ? await readConfigAs(viewAs) : await readPublicConfig(undefined, { visitor: kiosk, emptyBoards: kiosk });
   if (!pub) notFound();
   const { config, isAdmin, viewer } = pub;
-  const viewing = viewAs !== undefined && viewer ? viewer.account : null;
+  const viewing = viewAs !== undefined ? viewedAs(viewer) : null;
   const { settings, apps, bookmarks } = config;
 
   // A member's own dashboard (#643): their start board opens at `/` in
@@ -86,7 +91,10 @@ export default async function BoardPage({
     };
   } else {
     const pick = pickBoard(config.boards, boardId, viewer, start);
-    if (pick.kind === "signIn") redirect("/login");
+    if (pick.kind === "signIn") {
+      if (viewing) return <NothingSharedAs site={pub} />;
+      redirect("/login");
+    }
     if (pick.kind === "nothing") return viewing ? <NothingSharedAs site={pub} /> : <NothingShared site={pub} />;
     if (pick.kind === "notFound") {
       if (viewing) return <NotTheirs pub={pub} current={`/b/${boardId}`} />;
@@ -104,23 +112,34 @@ export default async function BoardPage({
   // that's hidden (system stats on a guest render). A guest gets only what's
   // on show: the hidden rows, and the instances behind them (a notes card
   // placed only on a private board, say), never reach the page.
-  const resolved = resolveLayout(board.layout.sections, config.widgets);
+  const resolved = resolveLayout(board.layout.sections, config.widgets, board.layout.areas);
   // The rows with something for this viewer (lib/board-rows.ts): a member
   // gets the "Private Applications" widget when an app is shared with them
   // (#451), a guest never does. My board is never edited, so it has only
   // its rows on show, even for an admin.
-  const rows = rowsFor(resolved, config.widgets, apps, who);
+  const rows = rowsFor(resolved, config.widgets, apps, who, config.mediaCards);
   const widgets = mine ? rows.filter((w) => !w.hidden) : rows;
   // The cards on show that are someone else's (#1172), so a board whose
-  // cards are all for members or admins says so, not that it's empty.
+  // cards are all for members or admins says so, not that it's empty. One
+  // whose apps are all theirs is too (#1330), unless the viewer has no apps
+  // at all: the page has words of its own for that (emptyNote).
   const withheld = mine ? 0 : resolved.filter((w) => !w.hidden).length - rows.length;
+  const emptied = !mine && (boardApps(apps).length > 0 || bookmarks.length > 0) ? widgets.filter((w) => pub.emptied.includes(w.id)).length : 0;
   const othersOnly = forOthers(
-    withheld,
+    withheld + emptied,
     kiosk,
-    who === "visitor" && rowsFor(resolved, config.widgets, apps, "member").length > 0
+    who === "visitor" && rowsFor(resolved, config.widgets, apps, "member", config.mediaCards).length > 0
   );
   const onShow = new Set(widgets.map((w) => w.id));
+  // A phone's own order of them (#828), naming no card they aren't given. A
+  // kiosk is a screen on a wall, however narrow it hangs.
+  const phone = kiosk ? undefined : phoneFor(board.layout.phone, onShow);
   const editable = isAdmin && !mine && !kiosk;
+  // Its sections (#829) with a card that has something for this viewer: the
+  // title of one without says what they can't see. The editor has them all.
+  const byId = new Map(config.widgets.map((w) => [w.id, w]));
+  const withSome = editable ? widgets : widgets.filter((w) => !w.hidden && hasSomeOf(byId.get(w.id)!, apps, bookmarks));
+  const areas = areasUsed(board.layout.areas, withSome);
   const waiting = isAdmin ? setupWaiting(config) : null;
   const nav = navPages(config, viewer, start, Boolean(dashboard?.mine));
   // The site's address of this board; under View as, at its own (#948).
@@ -131,6 +150,8 @@ export default async function BoardPage({
   // The greeting is the page's heading; a board without one still names
   // itself to screen readers.
   const hasGreeting = widgets.some((w) => w.type === "greeting" && !w.hidden);
+  // Left out on phones, it leaves the heading to the board's name there.
+  const greetingOnPhones = phoneWidgets(widgets, phone).some((w) => w.type === "greeting" && !w.hidden);
 
   // The gap above the first row of widgets, tunable from the layout editor
   // (Dashboard keeps these variables live while editing). The stored value
@@ -177,12 +198,12 @@ export default async function BoardPage({
   const wallBoards =
     kiosk || viewing || mine
       ? null
-      : visibleBoards(config.boards, null).map((b) => ({
+      : visibleBoards(boardsWithCards(config.boards, config.widgets, null), null).map((b) => ({
           id: b.id,
           name: boardName(b),
           offered:
             b.kiosk === "ambient"
-              ? ambientOffered(rowsFor(resolveLayout(b.layout.sections, config.widgets), config.widgets, visitorApps, "visitor"), config.widgets, visitorApps)
+              ? ambientOffered(rowsFor(resolveLayout(b.layout.sections, config.widgets, b.layout.areas), config.widgets, visitorApps, "visitor", config.mediaCards), config.widgets, visitorApps)
               : [],
         }));
 
@@ -195,6 +216,7 @@ export default async function BoardPage({
     widgets,
     isAdmin,
     who,
+    viewer,
     now,
   });
 
@@ -217,8 +239,8 @@ export default async function BoardPage({
       {/* A board other than the first shows its name where the greeting
           would (#819: on a phone, Kitchen looked like Home without its
           greeting); the first, and a kiosk, name it to a screen reader. */}
-      {!hasGreeting && (
-        <h1 className={(!mine && board.id === config.boards[0].id) || kiosk ? "sr-only" : "text-4xl font-bold tracking-tight sm:text-5xl"}>{boardName(board)}</h1>
+      {!greetingOnPhones && (
+        <h1 className={`${(!mine && board.id === config.boards[0].id) || kiosk ? "sr-only" : "on-page-plain text-4xl font-bold tracking-tight sm:text-5xl"} ${hasGreeting ? "lg:hidden" : ""}`}>{boardName(board)}</h1>
       )}
       {/* On the admin's home page until its Got it (#761); not while a
           setup is waiting again, where it said the dashboard was ready
@@ -263,13 +285,21 @@ export default async function BoardPage({
         isHome={!mine && board.id === config.boards[0].id}
         ownHome={!viewing && here === "/"}
         boardName={boardName(board)}
-        widgets={widgets}
+        widgets={inKnownAreas(widgets, areas)}
+        phone={phone}
+        areas={areas}
+        kiosk={kiosk}
         scale={scale}
         gap={gap}
         topGap={topGap}
         data={data}
         // The editor's board menu (#303); only the admin edits.
         boards={editable ? config.boards.map(({ id, name, visibility, theme }) => ({ id, name, visibility, theme })) : []}
+        elsewhere={editable ? Object.fromEntries(config.widgets.map((w) => [w.id, shownElsewhere(w.id, config.boards, board.id)] as const).filter(([, on]) => on.length > 0)) : undefined}
+        full={editable ? Object.fromEntries(WIDGET_DEFS.map((d) => [d.id, capReached(config.widgets, d.id) ?? undefined])) : undefined}
+        // The Media page's cards aren't offered while it's off (#1202), which
+        // is the editor's to know.
+        notOffered={editable && config.mediaCards.mediaAdded === "off" ? MEDIA_CARD_TYPES : undefined}
         packs={editable ? gallery.map((p) => ({ key: packKey(p), name: p.name })) : []}
       />
       {/* A kiosk has no keyboard to jump between boards with. */}
@@ -278,7 +308,7 @@ export default async function BoardPage({
   );
 
   return (
-    <StatusProvider enabled={statusEnabled} incidents={incidents} isAdmin={isAdmin}>
+    <StatusProvider enabled={statusEnabled} incidents={incidents} who={who} style={settings.statusStyle.boards}>
       <EditModeProvider isAdmin={editable} initialEditing={editable && edit}>
         {/* Your own changes to the board, which only you see (#642): its
             menus turn Customize on too (#643). */}
@@ -307,16 +337,36 @@ export default async function BoardPage({
   );
 }
 
-// View as (#786) for an account that can open no board: what they'd be told.
+// View as (#786) for an account that can open no board, or for a visitor
+// when none is open to everyone (#1206): what they'd be told.
 function NothingSharedAs({ site }: { site: PublicConfig }) {
   return (
     <ViewAsFrame pub={site} current="/">
       <main id="main-content" tabIndex={-1} className="flex min-h-screen flex-col items-center justify-center gap-6 px-6">
         <div role="status" className="glass-card flex w-full max-w-sm flex-col gap-3 p-8">
-          <h1 className="text-2xl font-bold">Nothing to show yet</h1>
-          <p className="text-sm text-ink-80">
-            No board is shared with this account, so this is what they see when they sign in. Share a board with them, or with a group they are in, from Boards &amp; widgets.
-          </p>
+          {site.viewer ? (
+            <>
+              <h1 className="text-2xl font-bold">Nothing to show yet</h1>
+              <p className="text-sm text-ink-80">
+                No board is shared with this account, so this is what they see when they sign in. Share a board with them, or with a group they are in, from{" "}
+                <Link href="/admin/boards" className="underline underline-offset-2 hover:text-fg">
+                  Boards &amp; widgets
+                </Link>
+                .
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold">A visitor is asked to sign in</h1>
+              <p className="text-sm text-ink-80">
+                No board is open to everyone, so someone who isn&apos;t signed in gets the sign-in page. Who can open a board is set in{" "}
+                <Link href="/admin/boards" className="underline underline-offset-2 hover:text-fg">
+                  Boards &amp; widgets
+                </Link>
+                .
+              </p>
+            </>
+          )}
         </div>
       </main>
     </ViewAsFrame>

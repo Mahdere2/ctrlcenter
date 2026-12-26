@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
+import { HEADING_FACE } from "@/lib/fonts";
 import { parseInline } from "@/lib/markdown";
 import { withZone } from "@/lib/datetime";
 import { useLocalePrefs } from "./PrefsProvider";
@@ -27,7 +28,7 @@ export default function StatusAnnouncements({
   announcements: StatusAnnouncement[];
 }) {
   // Named where it isn't the site's (#747).
-  const { timezone, zoneTag } = useLocalePrefs();
+  const { timezone, zoneTag, timeFormat } = useLocalePrefs();
   const now = useNow(30_000);
 
   const visible = useMemo(
@@ -41,7 +42,7 @@ export default function StatusAnnouncements({
     <section aria-labelledby="status-announcements-heading" className="space-y-3">
       <h2
         id="status-announcements-heading"
-        className="text-xs font-semibold tracking-[0.15em] text-ink-45 uppercase"
+        className="on-page text-xs font-semibold tracking-[0.15em] text-ink-45 section-label"
       >
         Announcements
       </h2>
@@ -49,20 +50,24 @@ export default function StatusAnnouncements({
         {visible.map(({ announcement, state }) => {
           const { label, tone } = STATUS_ANNOUNCEMENT_KIND_META[announcement.kind];
           const { bg, color } = ANNOUNCEMENT_TONE_STYLES[tone];
-          const windowLabel = withZone(announcementWindowLabel(announcement, state, timezone), zoneTag);
+          const windowLabel = withZone(announcementWindowLabel(announcement, state, timezone, timeFormat), zoneTag);
           return (
             <li
               key={announcement.id}
-              className="rounded-xl border border-l-4 border-fg/10 p-4"
-              style={{ background: bg, borderLeftColor: color }}
+              // A card of the site's design, under its kind's tint and with
+              // its color down the side (#1367): a box of its own let a
+              // wallpaper through to its words, and stayed rounded among a
+              // square design's cards.
+              className="glass-card p-4 [--surface-lift:0px]"
+              style={{ "--state-line": `inset 0 0 0 100vmax ${bg}`, borderLeft: `4px solid ${color}` } as CSSProperties}
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className="text-[0.7rem] font-semibold tracking-[0.12em] uppercase"
+                  className="text-[0.7rem] font-semibold tracking-[0.12em] section-label"
                   // The tone colours are tuned for marks, not small text: on a
                   // light surface they fall below 4.5:1. Blending toward the
                   // foreground keeps the hue and reads in both schemes.
-                  style={{ color: `color-mix(in srgb, ${color} 45%, var(--fg))` }}
+                  style={{ ...HEADING_FACE, color: `color-mix(in srgb, ${color} 45%, var(--fg))` }}
                 >
                   {label}
                 </span>

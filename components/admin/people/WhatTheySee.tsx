@@ -14,8 +14,8 @@ import { plural } from "./peopleView";
 export function useSeenSource(): Parameters<typeof whatTheySee>[0] {
   const { items, draft, groupsState } = useAdmin();
   return useMemo(
-    () => ({ boards: draft.boards, apps: items.apps, bookmarks: items.bookmarks, groups: groupsState.groups }),
-    [draft.boards, items.apps, items.bookmarks, groupsState.groups]
+    () => ({ boards: draft.boards, widgets: draft.widgets, apps: items.apps, bookmarks: items.bookmarks, groups: groupsState.groups }),
+    [draft.boards, draft.widgets, items.apps, items.bookmarks, groupsState.groups]
   );
 }
 
@@ -76,7 +76,7 @@ export default function WhatTheySeeSection({
                     // 44px tall on a phone, a finger's target, and
                     // underlined, as a new account's chips, which lead
                     // nowhere yet, aren't (#958).
-                    className="inline-flex min-h-11 items-center rounded-full bg-fg/5 px-2.5 py-0.5 text-sm text-ink-90 underline decoration-fg/30 underline-offset-2 hover:bg-fg/10 hover:decoration-current md:min-h-0"
+                    className="inline-flex min-h-11 items-center rounded-full bg-fg/5 px-2.5 py-0.5 text-sm text-ink-90 underline decoration-fg/30 underline-offset-2 hover:bg-fg/10 hover:decoration-current md:not-pointer-coarse:min-h-0"
                   >
                     {b.name}
                   </Link>
@@ -98,7 +98,7 @@ export default function WhatTheySeeSection({
       <ByGroup title="Bookmarks" share={seen.bookmarks} />
       {account && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <Link href={viewAsHref(account.id)} className={`${buttonClasses("ghost", "sm")} inline-flex min-h-11 items-center md:min-h-0`}>
+          <Link href={viewAsHref(account.id)} className={`${buttonClasses("ghost", "sm")} inline-flex items-center`}>
             View as {account.label}
           </Link>
           <span className="min-w-0 flex-1 basis-56 text-xs text-ink-50">
@@ -132,7 +132,7 @@ function ByGroup({ title, share }: { title: string; share: Share }) {
           {theirs.map((g) => (
             <li key={g.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
               <span className="truncate text-ink-90">{g.name}</span>
-              <span className="text-right text-ink-80 tabular-nums">{g.shown === g.total ? `all ${g.total}` : `${g.shown} of ${g.total}`}</span>
+              <span className="text-right text-ink-80 even-figures">{g.shown === g.total ? `all ${g.total}` : `${g.shown} of ${g.total}`}</span>
               {/* What they don't get, by name (#786's try-out), and who
                   it's for instead (#958). */}
               {g.hidden.length > 0 && <span className="col-span-2 text-xs text-ink-50">Not {hiddenLine(g.hidden)}</span>}

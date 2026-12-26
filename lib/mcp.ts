@@ -98,7 +98,7 @@ const TOOLS: Tool[] = [
           return {
             name: a.name,
             group: groups.find((g) => g.id === a.group)?.name ?? null,
-            url: a.url,
+            url: a.url || null,
             state,
             ...(s?.warning ? { warning: s.warning } : {}),
             ...(s && !s.up && s.reason ? { reason: s.reason } : {}),
@@ -181,7 +181,7 @@ const TOOLS: Tool[] = [
             state: !e.enabled ? "off" : c.state,
             ...(e.error ? { error: e.error } : {}),
             headline: `${c.center} ${c.caption}`.trim(),
-            summary: c.lines.join(" · "),
+            summary: [...c.lines, ...(c.arc ? [c.arc] : [])].join(" · "),
           };
         }),
       };

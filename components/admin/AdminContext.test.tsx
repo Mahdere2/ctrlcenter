@@ -6,19 +6,21 @@ import { configSchema, integrationSchema, type AppItem, type Integration } from 
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
-  useLookPrefs: () => ({ surfaceIsLight: false }),
+  useLookPrefs: () => ({ surfaceIsLight: false, defaultFontFor: () => "jakarta", defaultHeadingFontFor: () => null, defaultTypographyFor: () => null, ownFontFor: () => "jakarta", ownHeadingFontFor: () => null, ownTypographyFor: () => null, ownDensityFor: () => "comfortable", ownIconsFor: () => null }),
 }));
 // The logo decodes its image after mount, which jsdom can't.
 vi.mock("@/components/Icon", () => ({ default: () => null }));
 // The frame reads the address for its sidebar; Security's Sessions card
 // holds a router (to sign out).
+const router = vi.hoisted(() => ({ push: () => {}, refresh: vi.fn(), replace: () => {} }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
-  useRouter: () => ({ push: () => {}, refresh: () => {}, replace: () => {} }),
+  useRouter: () => router,
   usePathname: () => "/admin/apps",
 }));
 
 const { default: AdminShell } = await import("./AdminShell");
+const { useStoredSiteBar } = await import("../site-bar/stored");
 const { default: AppsPage } = await import("./pages/AppsPage");
 const { default: BookmarksPage } = await import("./pages/BookmarksPage");
 const { default: GeneralPage } = await import("./pages/GeneralPage");
@@ -37,7 +39,7 @@ const saved: AppItem = configSchema.parse({ apps: [{ id: "a1", name: "Jellyfin",
 const qb = (patch: Partial<Integration> = {}) =>
   integrationSchema.parse({ id: "qb", type: "qbittorrent", url: "http://q", username: "u", password: "p", ...patch });
 
-function admin({ twoFactorEnabled = false, integrations = [] as Integration[], me = undefined as { twoFactor: boolean; passkeys: number; twoFactorRequired: boolean } | undefined } = {}) {
+function admin({ twoFactorEnabled = false, siteBar = undefined as ReactNode, integrations = [] as Integration[], me = undefined as { twoFactor: boolean; passkeys: number; twoFactorRequired: boolean } | undefined } = {}) {
   const frame = (page: ReactNode) => (
     <AdminShell
       initial={{
@@ -53,6 +55,7 @@ function admin({ twoFactorEnabled = false, integrations = [] as Integration[], m
         me,
       }}
       account={{ id: "admin", name: "Admin" }}
+      siteBar={siteBar}
     >
       {page}
     </AdminShell>
@@ -129,7 +132,7 @@ describe("what the admin pages share (#317, #584)", () => {
     const view = admin().open(<GeneralPage />);
     const title = screen.getByLabelText("Page title");
     // Saved as it's typed: kept once saved, so a load of the page to show
-    // another device's change loses nothing (reloadWhenFree.ts).
+    // another device's change loses nothing (whenFree.ts).
     const kept = () => title.closest("[data-text-kept]")?.getAttribute("data-text-kept");
     expect(kept()).toBe("true");
     await user.clear(title);
@@ -143,6 +146,40 @@ describe("what the admin pages share (#317, #584)", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Page title").value).toBe("Homelab");
   });
 
+  // The review of #937: Next puts back the copy the layout first read.
+  it("reads what's stored again on the way Back into Admin, and holds the page until it has", () => {
+    router.refresh.mockClear();
+    const read = (title: string) => ({
+      apps: [],
+      bookmarks: [],
+      settings: { ...config.settings, title },
+      widgets: config.widgets,
+      boards: config.boards,
+      groups: [],
+      integrations: [],
+      themes: [],
+      twoFactorEnabled: false,
+    });
+    const frame = (initial: ReturnType<typeof read>) => (
+      <AdminShell initial={initial} account={{ id: "admin", name: "Admin" }}>
+        <GeneralPage />
+      </AdminShell>
+    );
+    const title = () => screen.getByLabelText<HTMLInputElement>("Page title").value;
+    const held = () => document.getElementById("main-content")!.hasAttribute("inert");
+    const first = read("Home");
+    const view = render(frame(first));
+    expect([title(), held(), router.refresh.mock.calls.length]).toEqual(["Home", false, 0]);
+    view.unmount();
+    const back = render(frame(first));
+    expect([title(), held(), router.refresh.mock.calls.length]).toEqual(["Home", true, 1]);
+    back.rerender(frame(read("Homelab")));
+    expect([title(), held(), router.refresh.mock.calls.length]).toEqual(["Homelab", false, 1]);
+    // Read again while it's open, the page keeps what's being edited there.
+    back.rerender(frame(read("Elsewhere")));
+    expect(title()).toBe("Homelab");
+  });
+
   it("saves a theme edited just before the Themes page was left", async () => {
     const user = userEvent.setup();
     const view = admin().open(<ThemesPage />);
@@ -150,7 +187,7 @@ describe("what the admin pages share (#317, #584)", () => {
     await user.type(within(screen.getByRole("region", { name: "Edit Mariana" })).getByLabelText("Name"), " Deep");
     view.go(<AppsPage />);
     await waitFor(() => expect(puts["/api/themes"]).toHaveLength(1), { timeout: 2000 });
-    expect((puts["/api/themes"][0] as { name?: string }[]).some((e) => e.name === "Mariana Deep")).toBe(true);
+    expect((puts["/api/themes"][0] as { upsert: { name?: string }[] }).upsert.some((e) => e.name === "Mariana Deep")).toBe(true);
   });
 });
 
@@ -226,14 +263,39 @@ describe("a settings page's cards (#670)", () => {
     expect(main.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Theme",
       "Fonts",
+      "Uploaded fonts",
+      "Icons",
+      "App status",
       "Wallpaper",
       "Day and night",
       "Site bar",
     ]);
     within(main.getByRole("region", { name: "Theme" })).getByRole("combobox", { name: "Default theme" });
-    within(main.getByRole("region", { name: "Fonts" })).getByRole("combobox", { name: "Heading font" });
+    within(main.getByRole("region", { name: "Fonts" })).getByRole("button", { name: "Heading font Same as the body font" });
+    within(main.getByRole("region", { name: "Icons" })).getByRole("group", { name: "Icon color" });
     within(main.getByRole("region", { name: "Wallpaper" })).getByText("Uploaded wallpapers");
     within(main.getByRole("region", { name: "Site bar" })).getByRole("group", { name: "Search field" });
+  });
+
+  // #1269: the bar over these pages kept the old ones until a reload, as
+  // nothing draws the layout it's in again.
+  it("gives the site bar its settings once they're stored", async () => {
+    const user = userEvent.setup();
+    const Bar = () => <output data-testid="bar">{JSON.stringify(useStoredSiteBar())}</output>;
+    admin({ siteBar: <Bar /> }).open(<LookPage />);
+    const bar = () => JSON.parse(screen.getByTestId("bar").textContent!);
+    expect(bar()).toEqual({ searchField: true, searchAlign: "center", backdrop: "fade" });
+    // The bar has the search, so the sidebar's own field is away.
+    expect(screen.queryByRole("combobox", { name: "Jump to a page or setting" })).toBeNull();
+    const card = within(screen.getByRole("region", { name: "Site bar" }));
+    const choose = (group: string, name: string) => user.click(within(card.getByRole("group", { name: group })).getByRole("button", { name }));
+    await choose("Backdrop", "Toolbar");
+    // Not before it's stored: the bar is what everyone else has.
+    expect(bar()).toMatchObject({ backdrop: "fade" });
+    await waitFor(() => expect(bar()).toEqual({ searchField: true, searchAlign: "center", backdrop: "toolbar" }), { timeout: 3000 });
+    await choose("Search field", "Off");
+    await waitFor(() => expect(bar()).toMatchObject({ searchField: false }), { timeout: 3000 });
+    screen.getByRole("combobox", { name: "Jump to a page or setting" });
   });
 
   it("keeps a switched-off feature's card to its header, and opens it with the switch there", async () => {

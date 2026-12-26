@@ -58,12 +58,21 @@ const PUBLIC_ROUTES = [
   "app/api/status/route.ts",
   "app/api/status/history/route.ts",
   "app/api/status/history/[id]/route.ts",
+  // A part of the history above, for a board's status card (#1227).
+  "app/api/status/uptime/route.ts",
   // Status badges (#295): readPublicConfig decides visibility per caller.
   "app/api/status/badge/[id]/route.ts",
   // A feed story's picture on the reading page (#841): readPublicConfig
   // decides which feeds the caller can see, and the route answers only
   // for theirs.
   "app/api/feed/picture/route.ts",
+];
+
+// One handler of a file that's otherwise an admin's: the rest of the file is
+// still held to the check.
+const PUBLIC_HANDLERS = [
+  // The font a page is set in (#825); renaming and deleting it are gated.
+  "app/api/fonts/[id]/route.ts GET",
 ];
 
 // The session checks a handler may use: the plain one, the id-returning form
@@ -82,9 +91,8 @@ describe("admin authorization doesn't rely on the proxy alone", () => {
       // an unguarded sibling in the same file.
       const handlers = source.split(/^export async function /m).slice(1);
       for (const body of handlers) {
-        if (!GUARDS.some((g) => body.includes(g))) {
-          unguarded.push(`${route} ${body.slice(0, body.indexOf("("))}`);
-        }
+        const handler = `${route} ${body.slice(0, body.indexOf("("))}`;
+        if (!PUBLIC_HANDLERS.includes(handler) && !GUARDS.some((g) => body.includes(g))) unguarded.push(handler);
       }
     }
     expect(
@@ -97,7 +105,7 @@ describe("admin authorization doesn't rely on the proxy alone", () => {
 
   it("the public allowlist only names routes that exist", async () => {
     const routes = await collect(path.join(ROOT, "app", "api"), "route.ts");
-    expect(PUBLIC_ROUTES.filter((r) => !routes.includes(r))).toEqual([]);
+    expect([...PUBLIC_ROUTES, ...PUBLIC_HANDLERS.map((h) => h.split(" ")[0])].filter((r) => !routes.includes(r))).toEqual([]);
   });
 
   it("every admin page except login calls requireAdminPage", async () => {

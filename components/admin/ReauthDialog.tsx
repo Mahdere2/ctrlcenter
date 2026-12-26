@@ -127,10 +127,14 @@ export default function ReauthDialog() {
   useEffect(() => {
     if (!pending) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") settle(false);
+      if (e.key === "Escape") {
+        // Handle Escape before the dialog underneath sees it.
+        e.stopPropagation();
+        settle(false);
+      }
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
   }, [pending]);
 
   async function submit(e: FormEvent) {

@@ -1,8 +1,18 @@
 "use client";
 
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import { Panel } from "./turns";
-import { NUMBERS_NAME, ageOf, inDays, type AmbientHeadline, type AmbientNumber, type ComingUp } from "@/lib/ambient";
+import { NUMBERS_NAME, ageOf, inDays, type AmbientHeadline, type AmbientNumber, type AmbientTitle, type ComingUp } from "@/lib/ambient";
+import { mediaDetail, mediaWhen } from "@/components/media/when";
+import MoonGlyph from "@/components/calendar/MoonGlyph";
+import SunGlyph from "@/components/calendar/SunGlyph";
+import { dayKeyAt } from "@/lib/calendar";
+import { clock, dayLength } from "@/lib/calendar-page";
+import type { TimeFormat } from "@/lib/datetime";
+import type { MediaCardType } from "@/lib/media-access";
+import { MOON_PHASES } from "@/lib/moon";
+import type { SkyPart } from "@/lib/schema";
+import { holidaysAhead, nextMoonWords, skyWhere, type SkyData } from "@/lib/sky";
 import { parseMarkdown, type InlineToken, type MarkdownBlock } from "@/lib/markdown";
 
 // The ambient view's panels (#847): each of the board's other widgets in a
@@ -14,7 +24,8 @@ import { parseMarkdown, type InlineToken, type MarkdownBlock } from "@/lib/markd
 // An item of a panel's list: kept whole, with room under it.
 const item = "mb-[0.6em] break-inside-avoid";
 // What's said under an item, smaller: where it's from, how old, how far off.
-const under = "text-[max(0.76em,0.8rem)] leading-snug text-ink-60";
+const underSize = "text-[max(0.76em,0.8rem)] leading-snug";
+const under = `${underSize} text-ink-60`;
 // A panel whose source hasn't answered yet says so in its place (#892), so
 // nothing moves when it does. On a wall its box is the stage's to give; on
 // a phone, where a panel is as tall as its list, `room` keeps what the
@@ -58,6 +69,109 @@ export function NewsPanel({
   );
 }
 
+// A card of the Media page's (#1202): each title large, with when under it,
+// and which episode, or where to watch it.
+const MEDIA_SHELF = { mediaAdded: "added", mediaEpisodes: "airs", mediaFilms: "out" } as const;
+export function MediaPanel({
+  id,
+  label,
+  title,
+  type,
+  items,
+  now,
+  timezone,
+  timeFormat,
+  pending = false,
+  unread = false,
+}: {
+  id: string;
+  label: string;
+  title: string;
+  type: MediaCardType;
+  items: AmbientTitle[];
+  now: number;
+  timezone: string;
+  timeFormat: TimeFormat;
+  pending?: boolean;
+  unread?: boolean;
+}) {
+  const kind = MEDIA_SHELF[type];
+  return (
+    <Panel id={id} title={title} label={label} columns="14em" pending={items.length === 0}>
+      {items.length === 0 && (pending ? reading("the titles") : <li className={`${item} leading-snug text-ink-60`}>{unread ? "Can't be read just now" : "Nothing just now"}</li>)}
+      {items.map((t) => (
+        <li key={t.key} className={item}>
+          <p className="line-clamp-[var(--amb-lines,2)] text-[1.04em] leading-snug font-semibold [overflow-wrap:anywhere] text-ink-90">{t.name}</p>
+          <p className={`mt-[0.1em] truncate ${under}`}>
+            {/* Without a film's year beside its date: "Jan 31 · 2023". */}
+            {[mediaWhen(t, kind, now, timezone, undefined, timeFormat), kind === "out" ? t.detail : mediaDetail(t, kind), t.on?.length ? `On ${t.on.join(" and ")}` : ""].filter(Boolean).join(" · ")}
+          </p>
+        </li>
+      ))}
+    </Panel>
+  );
+}
+
+// The sky and the days (#1229): the sun's times, the moon, and the next
+// public holidays, each with how far off it is. The holidays keep together,
+// apart from the sun and the moon: beside them on a wide panel, else under
+// them or on the next page. A line under a name is as large as the least a
+// wall is read at, as there's a page to turn to instead.
+export function SkyPanel({ id, label, title, parts, sky, now, timezone, timeFormat }: { id: string; label: string; title: string; parts: readonly SkyPart[]; sky: SkyData; now: number; timezone: string; timeFormat: TimeFormat }) {
+  const today = dayKeyAt(now, timezone);
+  const sun = parts.includes("sun") ? sky.sun[today] : undefined;
+  const moon = parts.includes("moon") ? sky.moon[today] : undefined;
+  const holidays = parts.includes("holidays") ? holidaysAhead(sky.holidays, today) : [];
+  const above = sun !== undefined || moon !== undefined;
+  const name = "line-clamp-[var(--amb-lines,2)] text-[1.3em] leading-snug [overflow-wrap:anywhere] text-ink-90";
+  const detail = "mt-[0.1em] block leading-snug text-ink-60";
+  const row = (key: string, glyph: ReactNode, what: ReactNode, more: string[]) => (
+    <li key={key} className={`${item} flex items-center gap-[0.7em]`}>
+      {glyph}
+      <span className="min-w-0">
+        <span className={`${name} font-semibold`}>{what}</span>
+        <span className={detail}>{listed(more)}</span>
+      </span>
+    </li>
+  );
+  const both = above && holidays.length > 0;
+  return (
+    <Panel id={id} title={title} label={label} columns={both ? "var(--amb-halves, 16em)" : "16em"} whole={both ? "var(--amb-halves)" : undefined}>
+      {sun &&
+        row(
+          "sun",
+          <SunGlyph size="2.5em" />,
+          typeof sun === "string" ? (
+            dayLength(sun)
+          ) : (
+            <>
+              <span className="whitespace-nowrap tabular-nums">{clock(sun[0], sky.placeZone, timeFormat)}</span> to{" "}
+              <span className="whitespace-nowrap tabular-nums">{clock(sun[1], sky.placeZone, timeFormat)}</span>
+            </>
+          ),
+          [typeof sun === "string" ? "" : `${dayLength(sun)} of daylight`, skyWhere(sky, timezone, typeof sun !== "string")]
+        )}
+      {moon && row("moon", <MoonGlyph phase={moon[0]} lit={moon[1]} southern={sky.southern} size="2.5em" />, MOON_PHASES[moon[0]], [nextMoonWords(sky.moons, today, sky.placeZone)])}
+      {holidays.map((h, i) => (
+        <li key={`${h.date}-${h.name}`} className={item} data-starts={above && i === 0 ? "" : undefined}>
+          <p className={name}>{h.name}</p>
+          <p className={detail}>
+            <span className="font-semibold text-ink-90 even-figures">{inDays(h.days)}</span> · {h.when}
+          </p>
+        </li>
+      ))}
+    </Panel>
+  );
+}
+// What there is of a line's parts, with a dot between, each part kept whole.
+const listed = (parts: string[]) =>
+  parts.filter(Boolean).map((part, i) => (
+    <Fragment key={part}>
+      {i > 0 && " · "}
+      <span className="inline-block">{part}</span>
+    </Fragment>
+  ));
+
 // What's coming up: each with how far off it is, and its date. With
 // nothing in it, it's on show only while its calendar is read and for the
 // turn after (#904), and says which: `reading` is what's being read ("the
@@ -82,9 +196,12 @@ export function ComingUpPanel({
       {items.length === 0 && (pending ? reading(what, "min-h-[5.75em] wall:min-h-0") : <li className={`${item} leading-snug text-ink-60`}>Nothing after this week</li>)}
       {items.map((c, i) => (
         <li key={i} className={item}>
-          <p className="line-clamp-[var(--amb-lines,2)] leading-snug [overflow-wrap:anywhere] text-ink-90">{c.label}</p>
+          <p className="line-clamp-[var(--amb-lines,2)] leading-snug [overflow-wrap:anywhere] text-ink-90">
+            {c.label}
+            {c.detail && <span className="text-ink-60">, {c.detail}</span>}
+          </p>
           <p className={`mt-[0.1em] ${under}`}>
-            <span className="font-semibold text-ink-90 tabular-nums">{inDays(c.days)}</span> · {c.date}
+            <span className="font-semibold text-ink-90 even-figures">{inDays(c.days)}</span> · {c.date}
           </p>
         </li>
       ))}
@@ -152,7 +269,7 @@ function noteRows(blocks: MarkdownBlock[], titled: boolean) {
       case "list":
         return block.items.map((tokens, i) => (
           <p key={`${b}-${i}`} className={`${row} mb-[0.45em] flex gap-[0.6em]`}>
-            <span aria-hidden={!block.ordered} className="shrink-0 text-ink-60 tabular-nums">
+            <span aria-hidden={!block.ordered} className="shrink-0 text-ink-60 even-figures">
               {block.ordered ? `${i + 1}.` : "•"}
             </span>
             <span className="min-w-0">
@@ -208,7 +325,7 @@ export function NumbersPanel({ id, label, items }: { id: string; label: string; 
         <li key={i} className="mb-[0.7em] flex break-inside-avoid items-center gap-x-[0.7em] gap-y-[0.2em] wall:flex-col wall:items-start">
           <p className="min-w-0 flex-1 wall:flex-none">
             <span className="line-clamp-2 text-[0.95em] leading-tight font-semibold [overflow-wrap:anywhere] text-ink-90">{n.name}</span>
-            {n.detail && <span className={`line-clamp-[var(--amb-lines,2)] ${under}`}>{n.detail}</span>}
+            {n.detail && <span className={`line-clamp-[var(--amb-lines,2)] ${n.detailTone ? `${underSize} ${TONE[n.detailTone]}` : under}`}>{n.detail}</span>}
           </p>
           <p
             className={`flex max-w-[65%] min-w-0 shrink-0 flex-wrap items-baseline justify-end gap-x-[0.14em] leading-none font-semibold tabular-nums wall:order-first wall:max-w-full wall:justify-start ${sizeOf(n.value)} ${n.tone ? TONE[n.tone] : ""}`}

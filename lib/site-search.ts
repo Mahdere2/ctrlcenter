@@ -5,12 +5,30 @@
 // takes the place of the sidebar's "Jump to a setting". Pure, so the bar and
 // its tests share it.
 import { appBangMap, buildSearchUrl, engineLabel, parseBang, resolveBang, type SearchConfig } from "./search";
-import { JUMP_TARGETS, jumpMatches, jumpWhy, type JumpTarget } from "./admin-search";
+import { JUMP_TARGETS, jumpHref, jumpMatches, jumpWhy, type JumpTarget } from "./admin-search";
 import type { PaletteAction } from "./palette";
+import { BASE_THEMES } from "./theme";
 
 export type SearchApp = { id: string; name: string; subtitle: string; url: string; icon: string; tags: string[] };
 export type SearchBookmark = { id: string; name: string; url: string; icon: string; group: string };
-export type SearchPlace = { id: string; name: string; href: string; icon?: string };
+// `words`: other names people look for a page by, from their start. `asked`:
+// more of them, found by the whole search alone: "back" isn't "background"
+// yet, and as likely an app's or the web's.
+export type SearchPlace = { id: string; name: string; href: string; icon?: string; words?: string; asked?: readonly string[] };
+
+// Your look, by the names people look for it by (#937): "palette", "theme
+// builder" and a palette's own name found nothing, and the menu's Customize,
+// which sounds like it, hides and pins cards. `all`: colors can be changed
+// there, not only a theme picked. The fonts, the text's size and the density are
+// there too, which only an admin's search found (#1302): everyday words, so by
+// the whole of one.
+export const lookPlace = (all: boolean): SearchPlace => ({
+  id: "look",
+  name: all ? "Theme and colors" : "Theme",
+  href: "/account?section=look",
+  words: `look appearance themes dark light mode${all ? " theme builder palettes colours wallpaper" : ""}`,
+  asked: ["text size", "motion", "animations", ...(all ? ["font", "fonts", "typeface", "heading font", "density", "scene", "scenes", "background", "card design", "icon style"] : [])],
+});
 
 export type SearchIndex = {
   apps: SearchApp[];
@@ -63,6 +81,14 @@ const MAX_PER_GROUP = 6;
 
 const has = (q: string, ...fields: string[]) => fields.some((f) => f.toLowerCase().includes(q));
 
+// Whether a page's other words hold every word of a search, each from its
+// start, once there's enough of it to mean one: "th" isn't "theme" yet.
+const byWords = (q: string, words = "") => words !== "" && q.length > 2 && q.split(/\s+/).every((w) => ` ${words}`.includes(` ${w}`));
+
+// The palette a search names, whole: a few letters of one ("san") are more
+// likely an app's.
+const paletteNamed = (q: string) => BASE_THEMES.find((p) => p.name.toLowerCase() === q)?.name;
+
 // The first of a group's matches, and how many more there are.
 function firstOf<T>(all: T[]): { list: T[]; more?: number } {
   return all.length > MAX_PER_GROUP ? { list: all.slice(0, MAX_PER_GROUP), more: all.length - MAX_PER_GROUP } : { list: all };
@@ -74,6 +100,30 @@ function firstOf<T>(all: T[]): { list: T[]; more?: number } {
 // doesn't (#656): Enter would run whichever action came first, which the
 // search never named.
 const ACTION_VERBS = new Set(["start", "stop", "restart", "pause", "resume", "recheck", "delete", "approve", "decline", "run", "wake", "request"]);
+
+// The boards and pages a search finds.
+function placesFor(q: string, index: SearchIndex): SearchResult[] {
+  return [
+    ...index.boards.filter((b) => has(q, b.name)).map((b): SearchResult => ({ id: `board:${b.id}`, kind: "board", label: b.name, meta: "Board", href: b.href, icon: b.icon, newTab: false })),
+    ...index.pages.flatMap((p): SearchResult[] => {
+      const palette = p.words?.includes("palettes") ? paletteNamed(q) : undefined;
+      if (!has(q, p.name) && !byWords(q, p.words) && !p.asked?.includes(q) && !palette) return [];
+      return [
+        {
+          id: `page:${p.id}`,
+          kind: "page",
+          label: p.name,
+          meta: "Page",
+          ...(palette ? { why: `${palette} is a palette: edit your theme, then Colors.` } : {}),
+          href: p.href,
+          newTab: false,
+        },
+      ];
+    }),
+  ];
+}
+
+const named = (r: SearchResult, q: string): number => (r.kind === "page" && r.label.toLowerCase() === q ? 1 : 0);
 
 // The groups for a query, in the order they show; the first result of the
 // first group is what Enter opens.
@@ -126,7 +176,7 @@ export function siteSearch(query: string, index: SearchIndex, actions: readonly 
             label: t.label,
             meta: t.kind === "page" ? (t.href === "/account" ? "Your page" : "Admin page") : t.where,
             ...(why ? { why } : {}),
-            href: t.href,
+            href: jumpHref(t, query),
             ...(t.card ? { card: t.card } : {}),
             // An integration by its service's logo, not the admin's shield
             // (#875).
@@ -140,6 +190,15 @@ export function siteSearch(query: string, index: SearchIndex, actions: readonly 
     : null;
   const admin = adminGroup && adminGroup.results.length > 0 ? adminGroup : null;
   if (admin && index.admin?.first) groups.push(admin);
+
+  // A page searched for by its whole name comes before what only has the word
+  // somewhere else, its group, a tag or its address (#1146): "Reading" opened
+  // the first bookmark of a group called that. An app or a bookmark with the
+  // word in its own name still leads.
+  const exact = index.pages.some((p) => p.name.toLowerCase() === q) && !index.apps.some((a) => has(q, a.name)) && !index.bookmarks.some((b) => has(q, b.name));
+  const places = placesFor(q, index);
+  const placeGroup: SearchGroup | null = places.length ? { name: "Go to", results: exact ? [...places].sort((a, b) => named(b, q) - named(a, q)) : places } : null;
+  if (placeGroup && exact) groups.push(placeGroup);
 
   const apps = firstOf(index.apps.filter((a) => has(q, a.name, a.subtitle, a.url, ...a.tags)));
   if (apps.list.length) {
@@ -157,11 +216,7 @@ export function siteSearch(query: string, index: SearchIndex, actions: readonly 
       ...(bookmarks.more ? { more: bookmarks.more } : {}),
     });
   }
-  const places = [
-    ...index.boards.filter((b) => has(q, b.name)).map((b): SearchResult => ({ id: `board:${b.id}`, kind: "board", label: b.name, meta: "Board", href: b.href, icon: b.icon, newTab: false })),
-    ...index.pages.filter((p) => has(q, p.name)).map((p): SearchResult => ({ id: `page:${p.id}`, kind: "page", label: p.name, meta: "Page", href: p.href, newTab: false })),
-  ];
-  if (places.length) groups.push({ name: "Go to", results: places });
+  if (placeGroup && !exact) groups.push(placeGroup);
   if (admin && !index.admin?.first) groups.push(admin);
 
   // No key named on it (#706): Enter runs the highlighted row, which is the

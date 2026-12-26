@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { cellBleed, cellSizing, MAX_CELL_BLEED } from "./sizing";
+import { newInstance } from "@/lib/schema";
+import { cellBleed, cellSizing, hasHeading, MAX_CELL_BLEED, sizedOnPhones } from "./sizing";
 
 // How a grid cell takes a widget's explicit height (#353).
 describe("cellSizing", () => {
@@ -10,6 +11,14 @@ describe("cellSizing", () => {
     expect(clip).toBeUndefined();
   });
 
+  // #1226: a height tuned on a desktop left a phone's with a gap, or cut it.
+  it("gives a weather card the same on a large screen, and its content's height on a phone", () => {
+    const { className, style, scrolls } = cellSizing({ type: "weather", height: 120 });
+    expect(className).toBe("widget-sized lg:h-[var(--widget-height)]");
+    expect(style).toEqual({ "--widget-height": "120px" });
+    expect(scrolls).toBe(true);
+  });
+
   it("centers the others in the height inside a clip box that stands off the cell (#354)", () => {
     const { className, style, clip } = cellSizing({ type: "headerCard", height: 160 });
     expect(className).toContain("widget-centered");
@@ -18,6 +27,24 @@ describe("cellSizing", () => {
     expect(className).not.toContain("overflow");
     expect(style).toEqual({ "--widget-height": "160px" });
     expect(clip).toBe(true);
+  });
+
+  // #1227: a status card is a line, or a list with a heading over it.
+  it("scrolls a status card's list, and centers its line as before", () => {
+    const line = newInstance("status", "s");
+    const list = { ...line, view: "list" as const };
+    expect(cellSizing({ type: "status", height: 160 }, line)).toMatchObject({ clip: true });
+    expect(cellSizing({ type: "status", height: 160 }, list)).toEqual({ className: "widget-sized", style: { height: 160 }, scrolls: true });
+    expect([line, list, { ...line, title: "Media" }].map((w) => hasHeading("status", w))).toEqual([false, true, true]);
+    expect([hasHeading("notes"), hasHeading("clock")]).toEqual([true, false]);
+  });
+
+  // #1211: the editor offers a height on a phone only where it's kept there.
+  it("says which cards keep a height on a small screen", () => {
+    const status = newInstance("status", "s");
+    expect((["apps", "notes", "calendar"] as const).map((t) => sizedOnPhones(t))).toEqual([true, true, true]);
+    expect((["greeting", "headerCard", "weather", "sky"] as const).map((t) => sizedOnPhones(t))).toEqual([false, false, false, false]);
+    expect([sizedOnPhones("status", status), sizedOnPhones("status", { ...status, view: "list" })]).toEqual([false, true]);
   });
 
   it("leaves a cell at auto height alone", () => {

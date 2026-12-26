@@ -2,7 +2,7 @@
 // notices (see lib/schema.ts `statusAnnouncementSchema`). Kept separate from the
 // React components so the timing logic is unit-testable in isolation.
 
-import { formatInZone, formatRangeInZone, normalizeIntlSpaces } from "./datetime";
+import { formatInZone, formatRangeInZone, normalizeIntlSpaces, timeOpts, type TimeFormat } from "./datetime";
 import type {
   AnnouncementTone,
   StatusAnnouncement,
@@ -131,19 +131,12 @@ export function visibleAnnouncements(
 
 // The Intl shape every window label uses, formatted in the visitor's zone via
 // the shared zone-degrading helpers in lib/datetime.ts.
-const WINDOW_OPTS: Intl.DateTimeFormatOptions = {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-  hour12: true,
-};
+const windowOpts = (format: TimeFormat = "12h"): Intl.DateTimeFormatOptions => ({ weekday: "short", month: "short", day: "numeric", ...timeOpts(format) });
 
 // Space-normalized like the range form, so "Starts …"/"Until …" lines read
 // with the same plain spaces as "Sat, Jul 11, 8:00 – 10:00 AM".
-function formatInstant(ms: number, timeZone: string): string {
-  return normalizeIntlSpaces(formatInZone(new Date(ms), timeZone, WINDOW_OPTS));
+function formatInstant(ms: number, timeZone: string, format: TimeFormat = "12h"): string {
+  return normalizeIntlSpaces(formatInZone(new Date(ms), timeZone, windowOpts(format)));
 }
 
 // The window line an entry shows under its body, in the visitor's zone:
@@ -155,7 +148,8 @@ function formatInstant(ms: number, timeZone: string): string {
 export function announcementWindowLabel(
   a: Pick<StatusAnnouncement, "startsAt" | "endsAt">,
   state: Exclude<AnnouncementState, "expired">,
-  timeZone: string
+  timeZone: string,
+  format: TimeFormat = "12h"
 ): string {
   const { start, end } = parseWindow(a);
   if (state === "scheduled") {
@@ -164,14 +158,14 @@ export function announcementWindowLabel(
         new Date(start),
         new Date(end),
         timeZone,
-        WINDOW_OPTS
+        windowOpts(format)
       );
     }
-    if (start !== null) return `Starts ${formatInstant(start, timeZone)}`;
+    if (start !== null) return `Starts ${formatInstant(start, timeZone, format)}`;
     return "";
   }
   // active
-  if (end !== null) return `Until ${formatInstant(end, timeZone)}`;
+  if (end !== null) return `Until ${formatInstant(end, timeZone, format)}`;
   return "";
 }
 

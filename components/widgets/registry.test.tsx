@@ -1,11 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { SIZED_WIDGET_TYPES, type LayoutWidget } from "@/lib/layout";
 import { newInstance } from "@/lib/schema/instances";
 import type { AppItem, BookmarkItem, Group } from "@/lib/schema";
 import type { HomeData } from "@/lib/widgets/data";
 import CalendarWidget from "../CalendarWidget";
+import SectionTitle from "../SectionTitle";
+import { ViewAsAccount } from "../SiteHref";
 import FeedWidget from "./FeedWidget";
+import MediaWidget from "./MediaWidget";
 
 // The visitor prefs the cards read, without a PrefsProvider around them.
 vi.mock("../PrefsProvider", async (importOriginal) => ({
@@ -13,9 +16,11 @@ vi.mock("../PrefsProvider", async (importOriginal) => ({
   useFavorites: () => ({ favorites: [] as string[], toggleFavorite: () => {} }),
   useMyDashboard: () => ({ canHide: false, hiddenApps: new Set(), hiddenGroups: new Set() }),
   useLookPrefs: () => ({ surfaceIsLight: false }),
-  useLocalePrefs: () => ({ timezone: "UTC", name: "" }),
+  useLocalePrefs: () => ({ timezone: "UTC", name: "", units: "metric", siteUnits: "metric", location: { latitude: 0, longitude: 0, isDefault: true } }),
 }));
 // jsdom has no ResizeObserver (TilesBox measures its overflow with one).
+// No reading of the weather card's own: the server's stands.
+vi.mock("../usePolling", () => ({ usePolling: () => {} }));
 vi.stubGlobal(
   "ResizeObserver",
   class {
@@ -65,14 +70,19 @@ const data = {
     countdown: { ...newInstance("countdown", "countdown"), items: [{ label: "Launch", date: "2099-01-01" }] },
     worldClocks: { ...newInstance("worldClocks", "worldClocks"), items: [{ label: "UTC", timeZone: "UTC" }] },
     systemStats: newInstance("systemStats", "systemStats"),
+    sky: newInstance("sky", "sky"),
     favorites: newInstance("favorites", "favorites"),
     apps: newInstance("apps", "apps"),
     bookmarks: newInstance("bookmarks", "bookmarks"),
   },
+  statusApps: {},
   labels: {},
   nodes: {
-    calendar: <CalendarWidget events={[]} now={Date.UTC(2026, 9, 11)} enabled />,
-    feed: <FeedWidget feed={{ title: "News", items: [] }} titleOverride="" />,
+    calendar: <CalendarWidget entries={[]} now={Date.UTC(2026, 9, 11)} enabled />,
+    feed: <FeedWidget feed={{ title: "News", items: [] }} titleOverride="" readingCard="news" />,
+    mediaAdded: <MediaWidget type="mediaAdded" title="Added lately" cards={[]} />,
+    mediaEpisodes: <MediaWidget type="mediaEpisodes" title="This week’s episodes" cards={[]} />,
+    mediaFilms: <MediaWidget type="mediaFilms" title="Films coming" cards={[]} />,
   },
   systemStats: {
     systemStats: { source: "container", cpu: { percent: 12, cores: 4 }, memory: null, disks: [] },
@@ -80,6 +90,9 @@ const data = {
   integrationTiles: {},
   apiViews: {},
   initialNow: "2026-10-11T06:00:00.000Z",
+  sky: { place: "", placeZone: "UTC", southern: false, sun: { "2026-10-11": "up" }, moon: {}, moons: [], holidays: [] },
+  weatherEnabled: true,
+  initialForecast: { current: { temperature: 50, humidity: 60, code: 3, isDay: true, feelsLike: 45 }, hourly: [], daily: [], utcOffsetSeconds: 0 },
 } as unknown as HomeData;
 
 const ctx = {
@@ -116,6 +129,51 @@ describe("sized widget renderers", () => {
   });
 });
 
+// #1202's try-out: Hide heading did nothing to a card the server drew, which
+// reaches the board as markup, with no prop to turn its heading off by.
+describe("a server-drawn card's heading", () => {
+  const Drawn = () => (
+    <section>
+      <SectionTitle action={<a href="/calendar">View calendar</a>}>Upcoming</SectionTitle>
+      <div className="glass-card">Dentist</div>
+    </section>
+  );
+  const drawn = { ...ctx, data: { ...data, nodes: { cal: <Drawn /> } } } as typeof ctx;
+  const widget: LayoutWidget = { id: "cal", type: "calendar", span: 24, hidden: false };
+
+  it("goes, its link with it, while the layout hides it", () => {
+    const { rerender } = render(<>{WIDGET_RENDERERS.calendar(widget, drawn)}</>);
+    expect(screen.getByRole("heading", { name: "Upcoming" })).toBeTruthy();
+    rerender(<>{WIDGET_RENDERERS.calendar({ ...widget, hideLabel: true }, drawn)}</>);
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("Dentist")).toBeTruthy();
+  });
+});
+
+// #1147: a feed card's heading links to the reading page, as Upcoming's
+// does to the calendar; with the heading off, there's no link.
+describe("a feed card's link to the reading page", () => {
+  const feed = { title: "News", items: [{ title: "One", url: "https://example.com/a", publishedAt: null }] };
+
+  it("is in its heading, and stays under View as", () => {
+    const { unmount } = render(<FeedWidget readingCard="news" feed={feed} titleOverride="" />);
+    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/reading?card=news");
+    unmount();
+    render(
+      <ViewAsAccount account="sam">
+        <FeedWidget readingCard="news" feed={feed} titleOverride="" />
+      </ViewAsAccount>
+    );
+    expect(screen.getByRole("link", { name: "More in Reading" }).getAttribute("href")).toBe("/admin/view-as/sam/reading?card=news");
+  });
+
+  it("goes with the heading", () => {
+    render(<FeedWidget readingCard="news" feed={feed} titleOverride="" showTitle={false} />);
+    expect(screen.queryByRole("link", { name: "More in Reading" })).toBeNull();
+  });
+});
+
 // #819: on a phone a headline's link is the whole row, its padding in it,
 // and the row's own padding goes. The review of #819: an entry with no link
 // lost its padding too, and sat tight against the next.
@@ -123,6 +181,7 @@ describe("a feed's entries on a phone", () => {
   it("keeps the padding of an entry with no link", () => {
     const { container } = render(
       <FeedWidget
+        readingCard="news"
         feed={{
           title: "News",
           items: [
@@ -134,10 +193,10 @@ describe("a feed's entries on a phone", () => {
       />
     );
     const [linked, plain] = [...container.querySelectorAll("li")];
-    expect(linked.className).toContain("max-md:py-0");
-    expect(linked.querySelector("a")!.className).toContain("max-md:py-1");
+    expect(linked.className).toContain("on-phone:py-0");
+    expect(linked.querySelector("a")!.className).toContain("on-phone:py-1");
     expect(plain.querySelector("a")).toBeNull();
-    expect(plain.className).not.toContain("max-md:py-0");
+    expect(plain.className).not.toContain("on-phone:py-0");
     expect(plain.className).toContain("py-2");
   });
 });

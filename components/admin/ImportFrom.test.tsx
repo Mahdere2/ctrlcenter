@@ -56,7 +56,7 @@ describe("Bring in from another dashboard (#544)", () => {
     );
     expect(screen.getByRole("button", { name: "Read" })).toHaveProperty("disabled", true);
     // What's pasted is saved only by Read: it holds a load of the page for
-    // good (reloadWhenFree.ts), nothing marking it kept.
+    // good (whenFree.ts), nothing marking it kept.
     expect(screen.getByLabelText("Or paste a file").closest("[data-text-kept]")).toBeNull();
     await user.type(screen.getByLabelText("Or paste a file"), "- Media: x");
     await user.click(screen.getByRole("button", { name: "Read" }));
@@ -308,6 +308,95 @@ describe("Bring in from another dashboard (#544)", () => {
     expect(await screen.findByText("Everything in it is here already.")).toBeTruthy();
     expect(screen.queryByText(/Here they all come in/)).toBeNull();
     expect(screen.getByText(/^192\.168\.1\.2\/admin · Media/)).toBeTruthy();
+  });
+
+  // #1138: with only an app of the same name, at another address, it said
+  // everything was here already.
+  it("doesn't take an app of the same name elsewhere for one that's here", async () => {
+    const user = userEvent.setup();
+    previewed = {
+      ...PREVIEW,
+      files: [{ name: "config.yml", as: "Homer" }],
+      apps: [{ ...PREVIEW.apps[0], exists: true, elsewhere: true, note: "Plex here is at 10.0.0.9:32400: tick it to add this one as well." }],
+      integrations: [],
+    };
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    const row = await screen.findByRole("checkbox", { name: /Plex same name here/ });
+    expect((row as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByText(/is here already/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Nothing picked" })).toHaveProperty("disabled", true);
+    await user.click(row);
+    expect(screen.getByRole("button", { name: "Add 1 item" })).toHaveProperty("disabled", false);
+  });
+
+  // #1136: the note spoke only of the integrations' cards.
+  it.each([
+    [{ apps: 7, groups: ["Media", "Network"] }, "7 of the apps aren't on the home page: no card there shows their groups, Media and Network. Add an Applications card for them under Boards & widgets."],
+    [{ apps: 10, groups: ["A", "B", "C", "D", "E"] }, "The apps aren't on the home page: no card there shows their groups, A, B, C and 2 more. Add an Applications card for them under Boards & widgets."],
+    [{ apps: 1, groups: ["Media"] }, "One of the apps isn't on the home page: no card there shows the group Media. Add an Applications card for it under Boards & widgets."],
+    [{ apps: 2, groups: ["Media", ""] }, "2 of the apps aren't on the home page: no card there shows the group Media, or apps in no group. Add an Applications card for them under Boards & widgets."],
+  ])("says after adding which apps the home page doesn't show: %o", async (offHome, line) => {
+    sessionStorage.setItem("ctrlcenter:imported", JSON.stringify({ apps: 10, bookmarks: 0, integrations: 0, channels: 0, cards: 0, offHome, at: 1 }));
+    render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    const note = await screen.findByText(/on the home page: no card/);
+    expect(note.textContent).toBe(line);
+    expect(within(note).getByRole("link", { name: "Boards & widgets" }).getAttribute("href")).toBe("/admin/boards");
+  });
+
+  // #775: a push check hears nothing until its job calls its new address.
+  it("says how often a push check is expected, and after adding where its address is", async () => {
+    const user = userEvent.setup();
+    previewed = {
+      ...PREVIEW,
+      apps: [{ ref: "app:0", name: "Nightly backup", subtitle: "", url: "", icon: "", group: "Jobs", onBoards: false, check: { monitor: true, checkType: "push", interval: 1440 } }],
+      integrations: [],
+    };
+    const { unmount } = render(
+      <ToastProvider>
+        <ImportFrom />
+      </ToastProvider>
+    );
+    await user.type(screen.getByLabelText("Or paste a file"), "x");
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    await screen.findByText("Jobs · push check · expected every day · not on boards");
+    unmount();
+    const pushes = Array.from({ length: 10 }, (_, i) => ({ id: `job ${i}`, name: `Job ${i}` }));
+    const note = async (n: number) => {
+      sessionStorage.setItem("ctrlcenter:imported", JSON.stringify({ apps: n, bookmarks: 0, integrations: 0, channels: 0, pushes: pushes.slice(0, n), at: n }));
+      const shown = render(
+        <ToastProvider>
+          <ImportFrom />
+        </ToastProvider>
+      );
+      const said = await screen.findByText(/new address/);
+      const list = screen.getByRole("region", { name: said.textContent! });
+      return { list, said: said.textContent, unmount: shown.unmount };
+    };
+    // Without them, as when they can't be had, each one's own page has it.
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, { status: 500 })));
+    const one = await note(1);
+    expect(one.said).toBe("A push check waits for its job to call its new address:");
+    expect(within(one.list).getByRole("link", { name: "Job 0" }).getAttribute("href")).toBe("/admin/apps?edit=job%200&section=monitoring");
+    one.unmount();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(pushes.map((p, i) => ({ ...p, pushToken: `tok${i}` })))));
+    const ten = await note(10);
+    expect(ten.said).toBe("10 push checks wait for their jobs to call their new addresses:");
+    expect((await within(ten.list).findByLabelText<HTMLTextAreaElement>("Push URL for Job 4")).value).toBe(`${window.location.origin}/api/push/tok4`);
+    expect(within(ten.list).queryByLabelText("Push URL for Job 5")).toBeNull();
+    await user.click(within(ten.list).getByRole("button", { name: "Show the other 5" }));
+    within(ten.list).getByLabelText("Push URL for Job 9");
+    // As good as keys, they aren't kept with the note.
+    expect(JSON.stringify(sessionStorage)).not.toContain("tok4");
   });
 
   // #934: ticking the kind's box took the rows already here, and adding

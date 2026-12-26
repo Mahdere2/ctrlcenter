@@ -3,7 +3,7 @@
 // service CtrlCenter connects to integrations.
 import { SERVICE_META, type ServiceId } from "../services/ids";
 import { proxmoxToken } from "../services/proxmox";
-import { HTTP_CHECK, UNCHECKED, cutText, groupName, iconFor, isObject, text, webAddress, withRedirects, type ReadContext, PROXMOX_TLS_NOTE } from "./common";
+import { HTTP_CHECK, UNCHECKED, cutText, groupName, iconFor, isObject, text, webAddress, withRedirects, noteTwin, type ReadContext, PROXMOX_TLS_NOTE } from "./common";
 import { emptyItems, type ImportCheck, type ImportItems } from "./types";
 
 type Read = { as: string; items: ImportItems };
@@ -137,12 +137,13 @@ function homerCard(service: string, card: string, item: Record<string, unknown>,
   const label = SERVICE_META[known.type].label;
   const url = webAddress(item.endpoint) ?? webAddress(item.url);
   if (!url) return;
-  if (out.integrations.some((i) => i.type === known.type && i.url === url)) return;
   const given = known.key ? text(item[known.key], 500) : "";
   // Proxmox VE's token ID and secret, apart.
   const token = known.type === "proxmox" ? proxmoxToken("", given) : null;
   const key = token ? token.secret : given;
   const byKey = SERVICE_META[known.type].credentials === "apiKey";
+  const twin = out.integrations.find((i) => i.type === known.type && i.url === url);
+  if (twin) return noteTwin(twin, service, "card", byKey && key && key !== twin.apiKey ? "key" : null);
   const note =
     byKey && !key
       ? "Add its key."

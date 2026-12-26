@@ -41,7 +41,9 @@ export const pihole = defineLite({
   probe: { from: "summary", expect: "$.queries" },
   fields: [
     { label: "Blocked", from: "summary", path: "$.queries.percent_blocked", format: "percent", decimals: 1 },
-    { label: "Queries today", from: "summary", path: "$.queries.total", format: "compact" },
+    // FTL counts the last 24 hours, not since midnight (its gc.c drops what's
+    // older), as Technitium does and AdGuard Home by default (#1136).
+    { label: "Queries in 24 hours", one: "Query in 24 hours", from: "summary", path: "$.queries.total", format: "compact" },
     { label: "Clients", from: "summary", path: "$.clients.active" },
     { label: "On the blocklist", from: "summary", path: "$.gravity.domains_being_blocked", format: "compact" },
   ],

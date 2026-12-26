@@ -12,12 +12,15 @@ export { ISSUES };
 // The search box lives in its own client file, to narrow as it's typed in.
 export { HelpSearch } from "./HelpSearch";
 
+// A line of the list is 44px tall where a finger presses it (#1309).
+const TOPIC = "-mx-2.5 flex min-h-11 items-center rounded-lg px-2.5 py-1.5 md:not-pointer-coarse:min-h-0";
+
 // Every topic the viewer sees, by group, the current one marked.
 export function TopicList({ isAdmin, current }: { isAdmin: boolean; current?: string }) {
   const topics = visibleTopics(isAdmin);
   return (
     <div className="flex flex-col gap-5 text-sm">
-      <Link href="/help" className="text-ink-70 hover:text-fg">
+      <Link href="/help" className="-my-3 flex min-h-11 items-center text-ink-70 hover:text-fg md:not-pointer-coarse:my-0 md:not-pointer-coarse:min-h-0">
         All of help
       </Link>
       {HELP_GROUPS.map((g) => {
@@ -25,14 +28,14 @@ export function TopicList({ isAdmin, current }: { isAdmin: boolean; current?: st
         if (inGroup.length === 0) return null;
         return (
           <div key={g.id} className="flex flex-col gap-0.5">
-            <p className="mb-1 text-[11px] font-semibold tracking-[0.15em] text-ink-60 uppercase">{g.title}</p>
+            <p className="mb-1 text-[11px] font-semibold tracking-[0.15em] text-ink-60 section-label">{g.title}</p>
             {inGroup.map((t) =>
               t.id === current ? (
-                <span key={t.id} aria-current="page" className="-mx-2.5 rounded-lg bg-fg/10 px-2.5 py-1.5 font-semibold text-fg">
+                <span key={t.id} aria-current="page" className={`${TOPIC} bg-fg/10 font-semibold text-fg`}>
                   {t.title}
                 </span>
               ) : (
-                <Link key={t.id} href={helpHref(t.id)} className="-mx-2.5 rounded-lg px-2.5 py-1.5 text-ink-70 transition-colors hover:bg-fg/5 hover:text-fg">
+                <Link key={t.id} href={helpHref(t.id)} className={`${TOPIC} text-ink-70 transition-colors hover:bg-fg/5 hover:text-fg`}>
                   {t.title}
                 </Link>
               )
@@ -78,7 +81,7 @@ export function AdminGuideNote({ signedIn }: { signedIn: boolean }) {
 export function ProjectLinks({ isAdmin }: { isAdmin: boolean }) {
   if (!isAdmin) return null;
   return (
-    <footer className="flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-fg/10 pt-5 text-sm text-ink-60">
+    <footer className="on-page flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-fg/10 pt-5 text-sm text-ink-60">
       <p>
         Installing, upgrading and every environment variable: the{" "}
         <a href={DOCS} target="_blank" rel="noopener noreferrer" className="font-medium text-ink-85 underline underline-offset-2 hover:text-fg">

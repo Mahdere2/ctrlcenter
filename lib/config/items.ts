@@ -2,10 +2,10 @@
 // group/tag assignment (#290 split). Forms name a group by name; the stored
 // item carries the group's id (#299), created on first use.
 import type { AppItem, BookmarkItem, Group, Audience } from "../schema";
-import { cleanTags } from "../schema";
+import { NEEDS_URL, cleanTags, needsUrl } from "../schema";
 import { newPushToken } from "../push";
 import { isSealed } from "../config-crypto";
-import { mutate, readConfigInternal, NotFoundError } from "./store";
+import { mutate, readConfigInternal, InvalidItemError, NotFoundError } from "./store";
 import { resolveGroupName } from "./groups";
 
 // zod's .partial() can produce own keys with an explicit `undefined` value
@@ -66,6 +66,8 @@ export async function updateApp(id: string, input: AppUpdate): Promise<AppItem> 
     if (groupName !== undefined) next.group = resolveGroupName(config, groupName);
     // null means "back to the default": drop the key.
     for (const [k, v] of Object.entries(next)) if (v === null) delete next[k];
+    // Its address taken away, or its push check, with the other gone (#775).
+    if (needsUrl(next as AppItem)) throw new InvalidItemError(NEEDS_URL);
     config.apps[idx] = withPushToken(next as AppItem);
     return config.apps[idx];
   });

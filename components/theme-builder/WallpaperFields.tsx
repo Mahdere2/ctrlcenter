@@ -14,6 +14,7 @@ import {
 import { buttonClasses } from "@/lib/buttons";
 import { ChipGroup } from "../ChipGroup";
 import { OptionCard, OptionGrid } from "./OptionCard";
+import { Slider } from "./Slider";
 
 // The wallpaper controls (#333), shared by the theme builder's Scene tab, the
 // admin pack editor and Settings → General. In the order a choice is made: a
@@ -129,7 +130,7 @@ export function WallpaperFields({
   const bundled = BUNDLED_BACKGROUNDS.find((b) => b.src === value?.src);
   const srcId = `${idPrefix}-src`;
   return (
-    <div className={compact ? "space-y-2" : "grid gap-x-6 gap-y-3 sm:grid-cols-2"}>
+    <div className={compact ? "space-y-2" : "grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2"}>
       {/* None and the bundled backgrounds (#348): patterns shipped with the
           app, so a wallpaper needs no address or upload. The row is sized by
           its own width, not the viewport: the tile's name is its only
@@ -196,7 +197,7 @@ export function WallpaperFields({
             // What's in the box goes in on leaving it, and only if it's an
             // image's address: till then it's a draft a load of the page
             // would lose, inside settings that save themselves
-            // (reloadWhenFree.ts).
+            // (whenFree.ts).
             data-text-kept={src.trim() !== ownSrc(value) ? "false" : undefined}
             aria-invalid={srcError ? true : undefined}
             aria-describedby={srcError ? `${srcId}-error` : `${srcId}-desc`}
@@ -256,15 +257,13 @@ export function WallpaperFields({
                 {wp.blur}px
               </output>
             </div>
-            <input
+            <Slider
               id={`${idPrefix}-blur`}
-              type="range"
               min={0}
               max={MAX_WALLPAPER_BLUR}
               step={2}
               value={wp.blur}
               onChange={(e) => patch({ blur: Number(e.target.value) })}
-              className="tune-range w-full"
             />
           </div>
           <div className="space-y-1">
@@ -276,15 +275,13 @@ export function WallpaperFields({
                 {wp.dim}%
               </output>
             </div>
-            <input
+            <Slider
               id={`${idPrefix}-dim`}
-              type="range"
               min={0}
               max={100}
               step={5}
               value={wp.dim}
               onChange={(e) => patch({ dim: Number(e.target.value) })}
-              className="tune-range w-full"
             />
             {!compact && (
               <p className="text-[10px] text-ink-40">Fades the image toward the page color so cards stay readable.</p>

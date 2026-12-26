@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useEffect, useState } from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { configSchema } from "@/lib/schema";
 import { ADMIN_NAV, ADMIN_PAGES } from "@/lib/admin-nav";
+import { OPEN_AGAIN, openAgain } from "@/lib/admin-search";
 import { buildOverview, type Overview, type OverviewFacts } from "@/lib/admin-overview";
 
 vi.mock("@/components/PrefsProvider", async (original) => ({
@@ -223,6 +224,13 @@ describe("AdminShell", () => {
       expect(badge(/^Overview/)).toBe("3 to look at");
       expect(badge(/^Monitors/)).toBe("1 down");
       expect(badge(/^Integrations/)).toBe("1 error");
+      // Read out, and the number alone shown: with its word it took a line of
+      // its own on a compact page (#1308). In a phone's menu there's room.
+      const word = (nav: { getByRole: typeof screen.getByRole }) => within(nav.getByRole("link", { name: /^Integrations/ })).getByText("error").className;
+      expect(word(sidebar())).toBe("sr-only");
+      expect(within(sidebar().getByRole("link", { name: /^Monitors/ })).getByText("down").className).toBe("");
+      fireEvent.click(bar().getByRole("button", { name: /^Admin pages/ }));
+      expect(word(bar())).toBe("");
       expect(badge(/^Security/)).toBe("1 to look at");
       expect(sidebar().getByRole("link", { name: "Apps" }).querySelector("[data-nav-badge]")).toBeNull();
     });
@@ -252,6 +260,15 @@ describe("AdminShell", () => {
 
   describe("jump to a setting (#591)", () => {
     const field = () => sidebar().getByRole("combobox", { name: "Jump to a page or setting" });
+
+    // #1347: it found only where to add a theme.
+    it("finds the palette of the site's theme", async () => {
+      const user = userEvent.setup();
+      render(frame());
+      await user.type(field(), "palette");
+      const [first] = within(sidebar().getByRole("listbox", { name: "Pages and settings" })).getAllByRole("option");
+      expect(first.textContent).toBe("Palette of a themeThemes");
+    });
 
     it("swaps the pages for what it finds, and goes there on Enter", async () => {
       const user = userEvent.setup();
@@ -310,6 +327,25 @@ describe("AdminShell", () => {
       expect(sidebar().getByRole("status").textContent).toMatch(/^\d+ more\. Type more to narrow it down\.$/);
     });
 
+    // The try-out of #875's change: choosing the one that's open took the
+    // page to its top, and its editor off the screen.
+    it("brings back what's open already, rather than following a link to the same address", async () => {
+      const again = vi.fn();
+      window.addEventListener(OPEN_AGAIN, again);
+      const user = userEvent.setup();
+      render(frame());
+      sidebar().getByRole("navigation", { name: "Admin" }).addEventListener("click", (e) => e.preventDefault());
+      await user.type(field(), "time zone{Enter}");
+      expect(again).not.toHaveBeenCalled();
+      expect(openAgain("/admin/integrations?edit=sonarr")).toBe(false);
+      window.history.replaceState(null, "", "/admin/integrations?edit=sonarr");
+      expect(openAgain("/admin/integrations?edit=sonarr&field=secret")).toBe(false);
+      expect(openAgain("/admin/integrations?edit=sonarr")).toBe(true);
+      expect(again).toHaveBeenCalledTimes(1);
+      window.history.replaceState(null, "", "/");
+      window.removeEventListener(OPEN_AGAIN, again);
+    });
+
     it("takes the keyboard on /, but not from a field being typed in", async () => {
       const user = userEvent.setup();
       render(
@@ -364,7 +400,7 @@ describe("AdminShell under the site bar (#669)", () => {
       initial={{
         apps: [],
         bookmarks: [],
-        settings: config.settings,
+        settings: { ...config.settings, search: { ...config.settings.search, field: siteSearch } },
         widgets: config.widgets,
         boards: config.boards,
         groups: [],
@@ -374,7 +410,6 @@ describe("AdminShell under the site bar (#669)", () => {
       }}
       account={{ id: "sam", name: "Sam Okafor" }}
       siteBar={<Probe />}
-      siteSearch={siteSearch}
     >
       {page}
     </AdminShell>
@@ -502,5 +537,72 @@ describe("AdminShell under the site bar (#669)", () => {
     render(inSite(true, <Holding />));
     await user.click(screen.getByRole("button", { name: "Go" }));
     expect(asked).toEqual([true, false]);
+  });
+});
+
+// Back into Admin holds the page as it was until what's stored has been read
+// again (#937). What was followed meanwhile went with that copy: a setting
+// opened its page at the top, and a page left the focus on nothing (#1350).
+describe("AdminShell, gone on from while it's read again", () => {
+  const read = () => ({ apps: [], bookmarks: [], settings: config.settings, widgets: config.widgets, boards: config.boards, groups: [], integrations: [], themes: [], twoFactorEnabled: false });
+  const shell = (initial: ReturnType<typeof read>) => (
+    <AdminShell initial={initial} account={{ id: "sam", name: "Sam Okafor" }}>
+      <h1>{pathname}</h1>
+      {pathname === "/admin/general" && <section id="settings-card-site">Site</section>}
+    </AdminShell>
+  );
+  // Back to a copy that's been on the page, and gone on from.
+  async function goOn(from: string, go: (user: ReturnType<typeof userEvent.setup>) => Promise<void>) {
+    pathname = from;
+    window.history.replaceState(null, "", from);
+    const first = read();
+    render(shell(first)).unmount();
+    const view = render(shell(first));
+    expect(screen.getByRole("main").hasAttribute("inert")).toBe(true);
+    sidebar().getByRole("navigation", { name: "Admin" }).addEventListener("click", (e) => e.preventDefault());
+    await go(userEvent.setup());
+    let stored = first;
+    const steps = {
+      reread: () => view.rerender(shell((stored = read()))),
+      page: (to: string) => {
+        pathname = to;
+        window.history.replaceState(null, "", to);
+        view.rerender(shell(stored));
+      },
+    };
+    return steps;
+  }
+  const pick = async (user: ReturnType<typeof userEvent.setup>) => user.type(sidebar().getByRole("combobox"), "default time zone{Enter}");
+  const follow = async (user: ReturnType<typeof userEvent.setup>) => user.click(sidebar().getByRole("link", { name: "General" }));
+  const focused = () => document.activeElement?.id || document.activeElement?.textContent;
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+  });
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it.each([
+    ["a setting's card", pick, "settings-card-site"],
+    ["a page's heading", follow, "/admin/general"],
+  ])("lands on %s, whichever comes first", async (_what, go, on) => {
+    const one = await goOn("/admin/apps", go);
+    one.reread();
+    one.page("/admin/general");
+    await waitFor(() => expect(focused()).toBe(on));
+    cleanup();
+
+    const other = await goOn("/admin/apps", go);
+    other.page("/admin/general");
+    other.reread();
+    await waitFor(() => expect(focused()).toBe(on));
+    cleanup();
+
+    // On the page it's on already, once that one is put up anew.
+    const same = await goOn("/admin/general", go);
+    same.reread();
+    await waitFor(() => expect(focused()).toBe(on));
   });
 });

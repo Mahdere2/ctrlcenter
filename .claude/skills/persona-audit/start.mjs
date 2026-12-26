@@ -40,47 +40,17 @@ if (!fs.existsSync(path.join(STANDALONE, "server.js"))) {
   console.error("No standalone build: run `npm run build` first.");
   process.exit(2);
 }
-// Assemble the standalone output as the Dockerfile ships it, once per build.
-// An audit starts several instances at once from the same build: one copies
-// while the rest wait, then find it done (a copy each raced, and deleted
-// files from under each other).
-const buildId = fs.readFileSync(path.join(ROOT, ".next", "BUILD_ID"), "utf8").trim();
-// The marker and lock sit beside the standalone output, not in it: smoke
-// refuses a build that holds anything but the server (#404).
-const assembled = path.join(ROOT, ".next", ".persona-assembled");
-const lock = path.join(ROOT, ".next", ".persona-assembling");
-const isAssembled = () => fs.existsSync(assembled) && fs.readFileSync(assembled, "utf8") === buildId;
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const lockAge = () => {
-  try {
-    return Date.now() - fs.statSync(lock).mtimeMs;
-  } catch {
-    return 0;
-  }
-};
-while (!isAssembled()) {
-  try {
-    fs.mkdirSync(lock);
-  } catch {
-    // Another start is copying; a lock a minute old was left by a crash.
-    if (lockAge() > 60_000) fs.rmSync(lock, { recursive: true, force: true });
-    sleep(200);
-    continue;
-  }
-  try {
-    if (!isAssembled()) {
-      for (const [from, to] of [
-        [path.join(ROOT, ".next", "static"), path.join(STANDALONE, ".next", "static")],
-        [path.join(ROOT, "public"), path.join(STANDALONE, "public")],
-      ]) {
-        fs.rmSync(to, { recursive: true, force: true });
-        fs.cpSync(from, to, { recursive: true });
-      }
-      fs.writeFileSync(assembled, buildId);
-    }
-  } finally {
-    fs.rmSync(lock, { recursive: true, force: true });
-  }
+// The build as the Dockerfile ships it, in a copy of this instance's own: a
+// build made while it runs replaced the files it served, and every script and
+// stylesheet answered 500 (#1155). Taken away again when it stops.
+const app = path.join(outDir, "app");
+fs.rmSync(app, { recursive: true, force: true });
+for (const [from, to] of [
+  [STANDALONE, app],
+  [path.join(ROOT, ".next", "static"), path.join(app, ".next", "static")],
+  [path.join(ROOT, "public"), path.join(app, "public")],
+]) {
+  fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
 }
 
 const ADMIN = { username: "admin", password: "persona-admin-password" };
@@ -118,7 +88,8 @@ const weather = await startWeatherStub(timeZoneOf());
 const port = await freePort();
 const base = `http://127.0.0.1:${port}`;
 const serverLog = fs.openSync(path.join(outDir, "server.log"), "w");
-const server = spawn(process.execPath, [path.join(STANDALONE, "server.js")], {
+const server = spawn(process.execPath, [path.join(app, "server.js")], {
+  cwd: app,
   env: {
     ...process.env,
     NODE_ENV: "production",
@@ -136,6 +107,7 @@ const stop = async (code = 0) => {
   server.kill();
   await weather.close();
   await fake?.close();
+  fs.rmSync(app, { recursive: true, force: true });
   process.exit(code);
 };
 process.on("SIGINT", () => stop());

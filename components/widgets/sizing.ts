@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type { LayoutWidget } from "@/lib/layout";
-import { SIZED_WIDGET_TYPES } from "@/lib/layout";
+import { SIZED_WIDGET_TYPES, TITLED_WIDGET_TYPES } from "@/lib/layout";
+import type { PublicInstance } from "@/lib/widgets/public";
 
 // How a grid cell takes a widget's explicit height (#353), shared by the live
 // cell in Dashboard and the editor's preview box in LayoutEditor so the frame
@@ -9,7 +10,9 @@ import { SIZED_WIDGET_TYPES } from "@/lib/layout";
 // The content widgets (`sized` in lib/widgets/defs.ts) keep their heading and
 // scroll the rest inside it — the card itself, or a tile grid's own scroll box
 // (.widget-sized in globals.css). They take the height at every size: they
-// can't crop. The others center their content in it (so a sized greeting
+// can't crop. But for the weather card and the one for the sky (#1229), whose few rows are as tall as they
+// are: a height tuned beside its neighbours on a desktop left a phone's with a
+// gap or cut short, so they take one on lg+ only (#1226). The others center their content in it (so a sized greeting
 // sits centered beside the header card, restoring the classic header) on lg+
 // only, like spans: below lg cells stack full-width, contents grow taller
 // (the header card's rows stack), and a height tuned against the desktop
@@ -19,12 +22,39 @@ import { SIZED_WIDGET_TYPES } from "@/lib/layout";
 // and half the column gap beside, so the card's shadow isn't cut flat at the
 // cell edge in any engine — an inner box, not overflow-clip-margin, which
 // Safari lacks (#354).
-export type CellSizing = { className: string; style?: CSSProperties; clip?: boolean };
+// A status card is one or the other (#1227): a line, centered as it always
+// was, or a list, which scrolls.
+// `scrolls`: the cell's own box scrolls (SizedCell).
+const isStatusList = (w: PublicInstance | undefined): boolean => w?.type === "status" && w.view === "list";
 
-export function cellSizing(widget: Pick<LayoutWidget, "type" | "height">): CellSizing {
-  if (!widget.height) return { className: "" };
-  if (SIZED_WIDGET_TYPES.includes(widget.type)) {
-    return { className: "widget-sized", style: { height: widget.height } };
+// Whether a widget has a heading to hide or show: a status card where it's a
+// list, or its line has been given one.
+export function hasHeading(type: LayoutWidget["type"], instance?: PublicInstance): boolean {
+  if (type === "status") return isStatusList(instance) || (instance?.type === "status" && instance.title.trim() !== "");
+  return TITLED_WIDGET_TYPES.includes(type);
+}
+
+export type CellSizing = { className: string; style?: CSSProperties; clip?: boolean; scrolls?: boolean };
+
+// Whether a card's height is kept below lg, where its editor offers one: a
+// greeting's buttons said "120px" on a phone, and nothing moved (#1211).
+export function sizedOnPhones(type: LayoutWidget["type"], instance?: PublicInstance): boolean {
+  return type !== "weather" && type !== "sky" && (SIZED_WIDGET_TYPES.includes(type) || isStatusList(instance));
+}
+
+// `onPhone`: as below lg, on a screen that isn't: the editor's picture of a
+// phone (#828).
+export function cellSizing(widget: Pick<LayoutWidget, "type" | "height">, instance?: PublicInstance, onPhone = false): CellSizing {
+  if (!widget.height || (onPhone && !sizedOnPhones(widget.type, instance))) return { className: "" };
+  if (SIZED_WIDGET_TYPES.includes(widget.type) || isStatusList(instance)) {
+    if (!sizedOnPhones(widget.type, instance)) {
+      return {
+        className: "widget-sized lg:h-[var(--widget-height)]",
+        style: { "--widget-height": `${widget.height}px` } as CSSProperties,
+        scrolls: true,
+      };
+    }
+    return { className: "widget-sized", style: { height: widget.height }, scrolls: true };
   }
   return {
     className: "widget-centered lg:flex lg:h-[var(--widget-height)] lg:flex-col lg:justify-center",

@@ -536,17 +536,103 @@ describe("checkApp · push (#294)", () => {
     expect(await checkApp(push(), { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "No ping yet" });
   });
 
+  it("is down while its job's last call said it had failed", async () => {
+    const { recordPush, resetPushState } = await import("./push");
+    resetPushState(0);
+    recordPush("job", Date.now(), true);
+    expect(await checkApp(push(1440), { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "Its job said it failed" });
+    recordPush("job");
+    expect((await checkApp(push(1440), { intervalMinutes: 5 })).up).toBe(true);
+  });
+
+  // #775's try-out: a restart, or a longer interval, turned it green.
+  it("stays down after a restart until it's pinged, for an app that was down", async () => {
+    const { recordPush, resetPushState } = await import("./push");
+    const { recordResults } = await import("./status-history");
+    const ago = (min: number) => Date.now() - min * 60_000;
+    recordResults([{ id: "was-down", up: true, status: null, ms: 0, untimed: true }], ago(90));
+    recordResults([{ id: "was-down", up: false, status: null, ms: 0, untimed: true, reason: "Ping overdue" }], ago(60));
+    resetPushState(Date.now());
+    const job = { ...push(1440), id: "was-down" };
+    expect(await checkApp(job, { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "Ping overdue" });
+    recordPush("was-down");
+    expect(await checkApp(job, { intervalMinutes: 5 })).toMatchObject({ up: true });
+  });
+
+  it("stays down when one never pinged is given longer, before a restart and after", async () => {
+    const { recordPush, resetPushState } = await import("./push");
+    const { recordResults } = await import("./status-history");
+    const job = (interval?: number) => ({ ...push(interval), id: "never" });
+    const ago = (min: number) => Date.now() - min * 60_000;
+    resetPushState(ago(24 * 60));
+    recordResults([{ id: "never", up: false, status: null, ms: 0, untimed: true, reason: "No ping yet" }], ago(60));
+    for (const restarted of [false, true]) {
+      if (restarted) resetPushState();
+      const r = await checkApp(job(1440), { intervalMinutes: 5 });
+      expect(r).toMatchObject({ up: false, reason: "No ping yet" });
+      expect(r.pending).toBeUndefined();
+    }
+    recordPush("never");
+    expect(await checkApp(job(1440), { intervalMinutes: 5 })).toMatchObject({ up: true });
+  });
+
+  // A review of the fix: each of these came back as up, or as waiting.
+  it("stays down after a restart when its job had said it failed, or it went down in maintenance, or a day ago", async () => {
+    const { resetPushState } = await import("./push");
+    const { recordResults } = await import("./status-history");
+    const ago = (min: number) => Date.now() - min * 60_000;
+    const read = (id: string, up: boolean, at: number, held = false) =>
+      recordResults([{ id, up, status: null, ms: 0, untimed: true, ...(up ? {} : { reason: "Its job said it failed" }) }], at, new Set(held ? [id] : []));
+    read("said-so", false, ago(120));
+    read("in-maintenance", true, ago(90));
+    read("in-maintenance", false, ago(30), true);
+    // Its readings are past keeping: only the hours' tallies are left.
+    read("a-day-ago", true, ago(26 * 60));
+    read("a-day-ago", false, ago(24 * 60));
+    const { appData } = await import("./status-history/store");
+    appData("a-day-ago").readings.length = 0;
+    resetPushState();
+    const check = (id: string) => checkApp({ ...push(10080), id }, { intervalMinutes: 5 });
+    expect(await check("said-so")).toMatchObject({ up: false, reason: "Its job said it failed" });
+    // Maintenance opens no outage, so nothing kept why.
+    expect(await check("in-maintenance")).toMatchObject({ up: false, reason: "No ping yet" });
+    expect(await check("a-day-ago")).toMatchObject({ up: false, reason: "Its job said it failed" });
+    for (const id of ["said-so", "in-maintenance", "a-day-ago"]) expect((await check(id)).pending).toBeUndefined();
+  });
+
+  it("waits for its first ping when it was checked another way before, up or down", async () => {
+    const { resetPushState } = await import("./push");
+    const { noteChecks, recordResults } = await import("./status-history");
+    const { checkQuestion } = await import("./status");
+    const ago = (min: number) => Date.now() - min * 60_000;
+    for (const [id, up] of [["was-http", true], ["was-http-down", false]] as const) {
+      const app = { ...push(1440), id };
+      noteChecks([{ id, question: checkQuestion({ url: "https://job.test", checkType: "http" }) }], ago(60));
+      recordResults([{ id, up, status: null, ms: 5, reason: up ? undefined : "Timed out" }], ago(60));
+      resetPushState(ago(180));
+      // Before the poller's next round has noted the change, and after.
+      expect(await checkApp(app, { intervalMinutes: 5 })).toMatchObject({ up: false, pending: true });
+      noteChecks([{ id, question: checkQuestion(app) }], Date.now());
+      expect(await checkApp(app, { intervalMinutes: 5 })).toMatchObject({ up: false, pending: true });
+      // Down for want of a ping, it stays that way, whatever was open before.
+      recordResults([{ id, up: false, status: null, ms: 0, untimed: true, reason: "No ping yet" }], Date.now());
+      resetPushState();
+      expect(await checkApp(app, { intervalMinutes: 5 })).toMatchObject({ up: false, reason: "No ping yet" });
+    }
+  });
+
   // #766: a push app just added read Up at 0 ms when the server had started
   // within its interval, and Down at once when it hadn't.
-  it("waits for a new app's first ping, then counts it down a whole interval on", async () => {
+  it("waits for a new app's first ping, then counts it down a whole interval on, an hour at least", async () => {
     const { recordPush, resetPushState } = await import("./push");
     resetPushState(Date.now() - 24 * 60 * 60_000);
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const fresh = { ...push(), id: "new-job" };
       expect(await checkApp(fresh, { intervalMinutes: 5 })).toMatchObject({ up: false, pending: true, untimed: true });
-      vi.setSystemTime(Date.now() + 5 * 60_000);
+      vi.setSystemTime(Date.now() + 59 * 60_000);
       expect((await checkApp(fresh, { intervalMinutes: 5 })).pending).toBe(true);
+      expect((await checkApp({ ...fresh, interval: 120 }, { intervalMinutes: 5 })).pending).toBe(true);
       vi.setSystemTime(Date.now() + 2 * 60_000);
       const late = await checkApp(fresh, { intervalMinutes: 5 });
       // Down, saying nothing has pinged it (#873).

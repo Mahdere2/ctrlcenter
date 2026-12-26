@@ -33,7 +33,7 @@ With `R=repos/boostctrl/ctrlcenter` (cloud sessions reach GitHub through
    since the maintainer last looked). A pull request whose CI waits to be
    started (`action_required`) is the triage skill's first look.
 4. **The runs' reports**: every one since the maintainer last looked.
-   The daily run, the daily review and the security pass post theirs on
+   The daily run, the review run and the security pass post theirs on
    the week's tracker issue (`Tracker: …` in the week's milestone, and
    last week's too if the last look was before it), headed with the run
    and its date:
