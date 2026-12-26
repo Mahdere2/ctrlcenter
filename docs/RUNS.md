@@ -19,6 +19,13 @@ A prompt here and the one a run is started with should match word for word.
 The review skill compares them for the cloud tasks; the maintainer keeps the
 release timer's in step.
 
+A run that a usage limit or a crash stops still reads as one that worked,
+so each that always posts a report on the week's tracker has a time it
+should be there by (#1277): the daily run by 6:00 in New York (10:00 on
+Sundays), the security pass by 23:00 on Saturday, and the release run by
+noon on a Sunday it has a release to cut. `node scripts/reports.mjs` names
+one that's missing, and triage tells the maintainer.
+
 ## Triage
 
 ```text

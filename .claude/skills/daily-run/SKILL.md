@@ -115,6 +115,9 @@ runs from then, 36 hours ago by default. What to do about each, with
    within two hours): send the maintainer a push notification with the
    PushNotification tool, one line, and put it at the top of the report
    (#1012).
+   A scheduled run that ended without its report goes there too (#1277):
+   `node scripts/reports.mjs` names each since 36 hours ago, and triage
+   has already sent the notification.
 6. **The scheduled workflows**: Claims should have run in the last 36
    hours, and Cleanup and Services in the last 8 days. GitHub sometimes
    drops a schedule: start one that didn't run by hand
