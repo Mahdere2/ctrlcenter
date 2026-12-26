@@ -205,6 +205,7 @@ here.
 - **Tapping a field on an iPhone no longer zooms the page in** (#1300): a field's text is at least 16px on a touch screen, and pinching still zooms. On a phone, settings with two fields to a row, such as a world clock's, give each its own line.
 - **Fields and buttons are tall enough for a finger on a phone** (#1309): on sign-in, My account, Help and the admin's pages, and in the layout editor's bar, where some were half as tall as they should be. They stay so on a compact page.
 - **Small buttons are as tall on a tablet as on a phone** (#1340): the admin's Upload, Rename, Delete and others were 30px for a finger, and the choices in a row beside a setting no taller.
+- **Links in a card's list are tall enough for a finger on a tablet** (#1257, #1355): a feed's were 20px, and the bookmarks', the status list's and the headings' were small too. With a mouse they're as they were.
 - **A long word or address in a note stays in its card** (#1381). It ran out of it, and the page scrolled sideways.
 
 ## [3.8.0] - 2026-12-20

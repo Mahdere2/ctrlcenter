@@ -54,13 +54,14 @@ export default function FeedStory({ story, pictures }: { story: CardStory; pictu
         ))}
     </>
   );
-  // From md, as a phone's row is centred in its 44px.
-  const line = pictures ? "flex items-center gap-3 off-phone:@max-md:items-baseline" : "flex items-baseline gap-3";
+  // From md, as a phone's row is centred in its 44px, and a tablet's.
+  const line = pictures ? "flex items-center gap-3 off-phone:not-pointer-coarse:@max-md:items-baseline" : "flex items-baseline gap-3";
   return (
     // On a phone the link is the whole row, a finger's 44px at the least
-    // (#819: 20px, the title's line), with the row's padding in it. An entry
-    // with no link keeps the padding.
-    <li className={`py-2 first:pt-0 last:pb-0 ${story.url ? "on-phone:py-0" : ""}`}>
+    // (#819: 20px, the title's line), with the row's padding in it, and on
+    // any screen that's touched (#1257: an upright tablet). An entry with no
+    // link keeps the padding.
+    <li className={`py-2 first:pt-0 last:pb-0 ${story.url ? "on-phone:py-0 pointer-coarse:py-0" : ""}`}>
       {story.url ? (
         <a
           data-feed-item
@@ -70,7 +71,7 @@ export default function FeedStory({ story, pictures }: { story: CardStory; pictu
           onClick={open}
           // The middle button opens it too; the right one doesn't.
           onAuxClick={(e) => e.button === 1 && open?.()}
-          className={`${line} transition-colors hover:text-fg on-phone:min-h-11 on-phone:items-center on-phone:py-1 on-phone:in-data-[text-size=large]:py-2`}
+          className={`${line} transition-colors hover:text-fg on-phone:min-h-11 on-phone:items-center on-phone:py-1 on-phone:in-data-[text-size=large]:py-2 pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:py-1 pointer-coarse:in-data-[text-size=large]:py-2`}
         >
           {row}
         </a>
