@@ -201,6 +201,7 @@ here.
 - **Fields and buttons are tall enough for a finger on a phone** (#1309): on sign-in, My account, Help and the admin's pages, and in the layout editor's bar, where some were half as tall as they should be. They stay so on a compact page.
 - **Small buttons are as tall on a tablet as on a phone** (#1340): the admin's Upload, Rename, Delete and others were 30px for a finger, and the choices in a row beside a setting no taller.
 - **A long word or address in a note stays in its card** (#1381). It ran out of it, and the page scrolled sideways.
+- **A scene takes a new theme's colors at once** (#1371): Site look's theme changed, and the stars, petals and other moving scenes stayed in the former one's until a reload.
 
 ## [3.8.0] - 2026-12-20
 
