@@ -1,5 +1,5 @@
 import { settingsSchema, type Settings, type ThemeEntryConfig } from "./schema";
-import { DEFAULT_DENSITY, DEFAULT_THEME_NAME, THEME_PACKS, packBefore, packByRef, packDesign, packKey, packLightAccents, packScene, resolveThemeGallery, type ThemePack } from "./theme";
+import { DEFAULT_DENSITY, DEFAULT_THEME_NAME, THEME_PACKS, isRenewed, packBefore, packByRef, packDesign, packKey, packLightAccents, packScene, resolveThemeGallery, type ThemePack } from "./theme";
 import { iconsEqual, type IconStyle } from "./icon-style";
 import { lightPackType, packType, recordOwnType, siteOwnType, siteOwnTypeFrom, type OwnType } from "./theme-schedule";
 import { typographyEqual, type Typography } from "./typography";
@@ -130,6 +130,26 @@ export function withLookNow(theme: SiteLook, packs: readonly ThemePack[], which:
   if (!pack) return theme;
   const own = siteOwnType(theme, packs);
   const next: SiteLook = which === "light" ? { ...theme, designLight: packDesign(pack, false) } : { ...theme, design: pack.design, ...(own.icons ? {} : { icons: packType(own, pack).icons }) };
+  return recordOwnType(next, own, packByRef(packs, theme.preset), packByRef(packs, theme.presetLight));
+}
+
+// The other way round: the themes whose new look the site has, and that theme
+// as it was before the update, on a press. Chosen again after another, a theme
+// came back with its new cards for the whole site, and nothing said so or had
+// the earlier ones back.
+export function siteRenewed(theme: SiteLook, packs: readonly ThemePack[]): { theme?: ThemePack; light?: ThemePack } {
+  const has = (ref: string | undefined, design: string | undefined, dark: boolean) => {
+    const pack = packByRef(packs, ref);
+    return pack && isRenewed(pack) && design === packDesign(pack, dark) ? pack : undefined;
+  };
+  return { theme: has(theme.preset, theme.design, true), light: has(theme.presetLight, theme.designLight, false) };
+}
+export function withLookBefore(theme: SiteLook, packs: readonly ThemePack[], which: "theme" | "light"): SiteLook {
+  const pack = siteRenewed(theme, packs)[which];
+  const old = pack && packBefore(pack);
+  if (!old) return theme;
+  const own = siteOwnType(theme, packs);
+  const next: SiteLook = which === "light" ? { ...theme, designLight: packDesign(old, false) } : { ...theme, design: old.design, icons: packType(own, old).icons };
   return recordOwnType(next, own, packByRef(packs, theme.preset), packByRef(packs, theme.presetLight));
 }
 

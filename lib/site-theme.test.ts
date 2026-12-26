@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { settingsSchema } from "./schema";
 import { BASE_THEMES, THEME_PACKS, packBefore, packKey, type ThemePack } from "./theme";
-import { followGallery, galleryPacks, siteBefore, siteThemeKey, withDefaultTheme, withLightTheme, withLookNow } from "./site-theme";
+import { followGallery, galleryPacks, siteBefore, siteRenewed, siteThemeKey, withDefaultTheme, withLightTheme, withLookBefore, withLookNow } from "./site-theme";
 
 describe("the site's own theme (#937)", () => {
   const theme = settingsSchema.parse({}).theme;
@@ -114,6 +114,28 @@ describe("the site's copy of its theme", () => {
     const lit = edited("Bloom", { designLight: "clay" });
     const both = withLightTheme(withDefaultTheme(theme, named("Mariana"), lit), lit.find((p) => p.name === "Bloom")!, lit);
     expect(siteBefore(both, lit)).toEqual({ theme: undefined, light: undefined });
+  });
+
+  // The second try-out of #1381: Halftone, Mariana, Halftone, and the whole
+  // site had the new cards, with no way back.
+  it("goes back to what it was before the update, its own icons too", () => {
+    const old = THEME_PACKS.map((p) => packBefore(p) ?? p);
+    const was = (name: string) => old.find((p) => p.name === name)!;
+    const site = withLightTheme(withDefaultTheme(theme, was("Bloom"), old), was("Halftone"), old);
+    expect(siteRenewed(site, THEME_PACKS)).toEqual({ theme: undefined, light: undefined });
+    const now = withLookNow(withLookNow(site, THEME_PACKS, "theme"), THEME_PACKS, "light");
+    expect([siteRenewed(now, THEME_PACKS).theme?.name, siteRenewed(now, THEME_PACKS).light?.name]).toEqual(["Bloom", "Halftone"]);
+    expect(JSON.stringify(withLookBefore(withLookBefore(now, THEME_PACKS, "light"), THEME_PACKS, "theme"))).toBe(JSON.stringify(site));
+    expect(withLookBefore(site, THEME_PACKS, "theme")).toBe(site);
+    // Chosen anew, it brings its own icons over the site's, which come back.
+    const mine = { ...withDefaultTheme(theme, named("Mariana"), THEME_PACKS), icons: { size: "large" as const } };
+    const anew = withDefaultTheme(mine, named("Bloom"), THEME_PACKS);
+    expect(anew.icons).toEqual({ shape: "circle" });
+    expect(withLookBefore(anew, THEME_PACKS, "theme")).toMatchObject({ design: "aero", icons: { size: "large" } });
+    // Not one the admin gave another card since, or that no update changed.
+    const given = edited("Bloom", { design: "clay" });
+    for (const [t, packs] of [[withDefaultTheme(theme, given.find((p) => p.name === "Bloom")!, given), given], [mine, THEME_PACKS]] as const)
+      expect(siteRenewed(t, packs)).toEqual({ theme: undefined, light: undefined });
   });
 
   it("follows the theme light mode has of its own", () => {

@@ -38,11 +38,11 @@ const siteWearing = (name: string): DefaultTheme => {
 };
 
 type User = ReturnType<typeof userEvent.setup>;
-const mount = (defaultTheme = DEFAULT_THEME, account?: { id: string; name: string }) =>
+const mount = (defaultTheme = DEFAULT_THEME, account?: { id: string; name: string }, packs = THEME_PACKS) =>
   render(
-    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={defaultTheme} packs={THEME_PACKS} account={account}>
+    <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={defaultTheme} packs={packs} account={account}>
       <ConfirmProvider>
-        <ThemeBuilder packs={THEME_PACKS} />
+        <ThemeBuilder packs={packs} />
       </ConfirmProvider>
     </PrefsProvider>
   );
@@ -794,7 +794,7 @@ describe("a theme put on before an update gave it another card", () => {
     mount();
     await screen.findByText(/^Dark and light: Bloom as it was before 3\.9\. Press Bloom again for its new cards and icons, in dark and light\. /);
     expect(tile().getAttribute("aria-pressed")).toBe("true");
-    within(tile()).getByText("As it was before 3.9");
+    within(tile()).getByText("Yours is from before 3.9");
     await user.click(button("Edit Bloom"));
     screen.getByText("As it was before 3.9. Press its tile for its new cards and icons.");
     expect(screen.queryByRole("button", { name: "Undo the changes" })).toBeNull();
@@ -802,7 +802,7 @@ describe("a theme put on before an update gave it another card", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(html).toContain("design-leaf");
     screen.getByText(/^Dark and light: Bloom\. Press a theme/);
-    expect(within(tile()).queryByText("As it was before 3.9")).toBeNull();
+    expect(within(tile()).queryByText("Yours is from before 3.9")).toBeNull();
   });
 
   it("goes for another theme without a word, as it's nobody's changes", async () => {
@@ -914,7 +914,7 @@ describe("a theme put on before an update gave it another card", () => {
     await user.click(screen.getByRole("tab", { name: "Icons" }));
     await user.click(group("Shape behind icons").getByRole("button", { name: "Standard" }));
     // Drawn as the earlier one now, and named so, but changed all the same.
-    within(tile()).getByText("As it was before 3.9");
+    within(tile()).getByText("Yours is from before 3.9");
     expect(undo()).not.toBeNull();
     await user.click(site().getByRole("button", { name: /^Mariana/ }));
     ask().getByText(/Bloom with changes that aren't saved as a theme/);
@@ -933,17 +933,58 @@ describe("a theme put on before an update gave it another card", () => {
     await user.click(screen.getByRole("tab", { name: "Scene" }));
     await user.click(screen.getByRole("button", { name: /^Petals/ }));
     screen.getByText(/^Dark: Rainy with changes · Light: Rainy\./);
-    expect(within(tile()).queryByText("As it was before 3.9")).toBeNull();
+    expect(within(tile()).queryByText("Yours is from before 3.9")).toBeNull();
   });
 
-  // Both were chosen, and light stopped following the site, with nothing said.
-  it("is one look's at a time where the other follows the site", async () => {
+  // A visitor's first press left dark in one kind of card and light in the
+  // other (the second try-out of #1381).
+  it("comes in both looks where both follow the site, and says so", async () => {
     const user = userEvent.setup();
+    mount({ ...siteWearing("Bloom"), design: "aero", icons: undefined });
+    await screen.findByText(/^Dark and light: Bloom as it was before 3\.9\. Press Bloom again for its new cards and icons, in dark and light\. /);
+    await user.click(tile());
+    screen.getByText(/^Dark and light: Bloom\. /);
+  });
+
+  it("is one look's at a time where the other follows the site and this one doesn't", async () => {
+    const user = userEvent.setup();
+    wear({ activeTheme: { dark: pack("Bloom").dark, light: null }, design: { dark: "aero", light: null }, scene: { dark: pack("Bloom").scene, light: null }, tune: { dark: "none", light: null }, status: { dark: "none", light: null }, wallpaper: { dark: { src: "" }, light: null } });
     mount({ ...siteWearing("Bloom"), design: "aero", icons: undefined });
     await screen.findByText(/^Dark and light: Bloom as it was before 3\.9\. Press Bloom again for its new cards and icons\. /);
     await user.click(tile());
     screen.getByText(/^Dark: Bloom · Light: Bloom as it was before 3\.9\./);
-    expect(stored("design").light).toBeNull();
+  });
+
+  // Another theme in between, and the theme again, has the new cards: they
+  // had no way back but by hand (the second try-out of #1381).
+  it("comes back on a press from the new one, in both looks where both have it", async () => {
+    const user = userEvent.setup();
+    const back = () => screen.queryByRole("button", { name: "Use its look from before 3.9" });
+    wear();
+    mount();
+    await screen.findByText(/^Dark and light: Bloom as it was/);
+    expect(back()).toBeNull();
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    expect(back()).toBeNull();
+    await user.click(tile());
+    screen.getByText(/^Dark: Bloom · Light: Bloom as it was before 3\.9\./);
+    await user.click(back()!);
+    screen.getByText(/^Dark and light: Bloom as it was before 3\.9\./);
+    expect(html).toContain("design-aero");
+    expect(stored("activeTheme").from).toEqual({ dark: "before:Bloom" });
+    await waitFor(() => expect(document.activeElement).toBe(button("Edit Bloom")));
+    // And both at once.
+    await user.click(tile());
+    screen.getByText(/^Dark and light: Bloom\. /);
+    await user.click(back()!);
+    screen.getByText(/^Dark and light: Bloom as it was before 3\.9\./);
+    expect(stored("design")).toEqual({ dark: "aero", light: "aero" });
+  });
+
+  it("isn't offered for a theme no update changed, or one the admin gave another card since", async () => {
+    mount({ ...siteWearing("Bloom"), design: "clay" }, undefined, THEME_PACKS.map((p) => (p.name === "Bloom" ? { ...p, design: "clay" as const } : p)));
+    await screen.findByText(/^Dark and light: Bloom\. /);
+    expect(screen.queryByRole("button", { name: /before 3\.9/ })).toBeNull();
   });
 
   it("isn't, where a theme of your own has the same colors", async () => {

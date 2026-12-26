@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { render } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
-import { DESIGNS, THEME_PACKS } from "@/lib/theme";
+import { DESIGNS, THEME_PACKS, packBefore, type DesignId } from "@/lib/theme";
 import { ThemeTile } from "./ThemeTile";
 
 // A picture of a design wears it as a class, on a page in any other. What
@@ -54,4 +54,22 @@ describe("a picture of a design", () => {
     expect(css).toContain(".design-corners .glass-card:not(:where(.design-preview:not(.design-corners) *)),");
     expect(css).not.toMatch(/\.design-corners \.glass-card \{/);
   });
+});
+
+// Without a border, each card was 2px shorter than before, and with that a
+// board's cards changed places (the second try-out of #1381).
+describe("a theme an update gave another card", () => {
+  it("takes as much room for it as before", () => {
+    const border = (d: DesignId) => new RegExp(`\\n\\.design-${d},\\n\\.design-${d} \\.card-look \\{[^}]*--surface-border-width: ([^;]+);`).exec(css)?.[1];
+    const renewed = THEME_PACKS.filter((p) => packBefore(p));
+    expect(renewed.map((p) => p.name).sort()).toEqual(["Bloom", "Halftone", "Observatory"]);
+    for (const p of renewed) expect([p.name, border(p.design)]).toEqual([p.name, border(packBefore(p)!.design)]);
+  });
+});
+
+// Poster's dots made a seam across the theme editor, and Corners' marks two
+// ticks, under a strip that has more of the card below it.
+it("draws a card's foot on a band only where the band is at its foot", () => {
+  expect(css).toMatch(/\n {2}\.glass-card-solid\.within::after \{\n {4}content: none;/);
+  expect(readFileSync("components/theme-builder/ThemeEditor.tsx", "utf8")).toContain('data-changed-bar\n          className="glass-card-solid within ');
 });

@@ -817,6 +817,11 @@ export function packBefore(pack: ThemePack): EarlierPack | undefined {
   return design && design !== pack.design ? { ...pack, design, icons: undefined, earlier: true } : undefined;
 }
 
+// Whether that card is the one the theme has: not where the admin gave it
+// another since.
+export const isRenewed = (pack: ThemePack): boolean =>
+  packBefore(pack) !== undefined && pack.design === THEME_PACKS.find((p) => p.name === (pack.builtin ?? pack.name))?.design;
+
 // Whether a look that doesn't say which theme it was put on from (3.8 kept no
 // such record) had this one as it was then: always, short of its new card.
 export const hadBefore = (pack: ThemePack, design: DesignId | null, dark: boolean) => packBefore(pack) !== undefined && design !== packDesign(pack, dark);

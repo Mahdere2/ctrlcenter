@@ -424,10 +424,10 @@ export function YourSettings() {
           them finds one by name. An update can give one of the site&apos;s
           themes new cards and icons. One you had on by then stays as you
           know it, named as such (&ldquo;Bloom as it was before 3.9&rdquo;),
-          and pressing its tile again has the new ones. To have the earlier
-          cards again after that, choose them under Design: Aero for Bloom,
-          Paper for Halftone, Minimal for Observatory. Where the site lets
-          you pick a theme and nothing more, it has the new ones at once.
+          and pressing its tile again has the new ones. With those on,{" "}
+          <em>Use its look from before 3.9</em>, above the themes, goes back.
+          Where the site lets you pick a theme and nothing more, it has the
+          new ones at once.
         </P>
         <ul className={LIST_CLASS}>
           <li>

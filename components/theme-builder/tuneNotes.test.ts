@@ -37,6 +37,8 @@ describe("what a fine-tune slider does nothing to (#1335)", () => {
     expect(tuneNotes(look("dark"), look("light")).shadow).toBeUndefined();
     expect(tuneNotes(look("dark", "press"), look("light", "press")).shadow).toBe("Does nothing in Press, which has no shadow");
     expect(tuneNotes(look("dark", "press"), look("light", "glass")).shadow).toBeUndefined();
+    expect(block("poster")).toMatch(/--surface-edge: calc\(-4px \* var\(--tune-border\)\)/);
+    expect(tuneNotes(look("dark", "poster")).shadow).toBe("Does nothing in Poster, whose dark edge is Border weight's");
   });
 
   it("knows the scenes a design dims", () => {

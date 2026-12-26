@@ -1155,7 +1155,8 @@ export function Themes() {
           it did these three in 3.9. A site that has one as its default or
           its light mode look keeps it as it was: Site look says so under
           that theme, with a button for the new look, which leaves the rest
-          of what you set there, icons of the site&apos;s own too. Someone who had put one on keeps it too,
+          of what you set there, icons of the site&apos;s own too, and another
+          to go back. Chosen anew, the theme has its new look. Someone who had put one on keeps it too,
           until they press it again under Look. A board or a schedule set to it
           changes with the update, as does the look of visitors who can
           choose a theme and nothing more.

@@ -478,7 +478,7 @@ export default function ThemeEditor({
         <div
           ref={bar}
           data-changed-bar
-          className="glass-card-solid sticky bottom-[var(--stuck-line,0px)] z-[5] -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-2.5 max-md:bottom-[calc(3.625rem+max(0.375rem,env(safe-area-inset-bottom))+var(--stuck-line,0px))] sm:-mx-5 sm:px-5"
+          className="glass-card-solid within sticky bottom-[var(--stuck-line,0px)] z-[5] -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-2.5 max-md:bottom-[calc(3.625rem+max(0.375rem,env(safe-area-inset-bottom))+var(--stuck-line,0px))] sm:-mx-5 sm:px-5"
         >
           <p className="min-w-0 flex-1 basis-40 text-xs text-ink-70">
             {how}, on your pages now. {theme ? "Not saved in the theme." : "Not saved as a theme."}

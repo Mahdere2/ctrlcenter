@@ -166,6 +166,9 @@
   --surface-bg-size: auto;
   --surface-bg-position: 0 0;
   --surface-bg-repeat: repeat;
+  /* And from where: inside the border, or from its outer edge, where a design's
+     border is only room (Poster, Corners). */
+  --surface-bg-origin: padding-box;
   /* The size of a design's printed dots (Poster). A theme's tile, a card in
      miniature, has them smaller (ThemeTile). */
   --ink-dot: calc(var(--spacing) * 0.75);
@@ -1015,7 +1018,9 @@
   --surface-radius: calc(0.125rem * var(--tune-radius));
   --control-radius: calc(0.125rem * var(--tune-radius));
   --tile-round: 0.25;
-  --surface-border-width: 0px;
+  /* Clear, but there: without it each card was 2px shorter than in the design
+     Halftone had before 3.9, and a board's cards changed places. */
+  --surface-border-width: 1px;
   --surface-border: transparent;
   --surface-border-hover: transparent;
   --surface-bg: color-mix(in srgb, var(--accent-from) 6.5%, var(--background));
@@ -1026,6 +1031,7 @@
   --surface-bg-size: calc(var(--ink-dot) * 1.25) var(--ink-dot), calc(var(--ink-dot) * 1.25) var(--ink-dot), calc(var(--ink-dot) * 1.25) var(--ink-dot);
   --surface-bg-position: 0 100%, calc(var(--ink-dot) * 0.625) calc(100% - var(--ink-dot) * 0.75), 0 calc(100% - var(--ink-dot) * 1.5);
   --surface-bg-repeat: repeat-x, repeat-x, repeat-x;
+  --surface-bg-origin: border-box;
   --surface-blur: 0px;
   --wall-sharp: 1;
   --surface-edge: calc(-4px * var(--tune-border)) calc(4px * var(--tune-border)) 0 0 color-mix(in srgb, var(--accent-to) 75%, var(--background));
@@ -1099,12 +1105,16 @@
   --dot-clear: 3px;
   --surface-radius: calc(0px * var(--tune-radius));
   --control-radius: calc(0px * var(--tune-radius));
-  --surface-border-width: 0px;
+  /* Clear, as Poster's is, for a card to be as tall as in Observatory's design
+     before. */
+  --surface-border-width: 1px;
   --surface-border: transparent;
   --surface-border-hover: transparent;
   --surface-bg: color-mix(in srgb, var(--fg) 4%, transparent);
   --surface-bg-hover: color-mix(in srgb, var(--fg) 8%, transparent);
   --surface-bg-image: none;
+  /* In the corners of an announcement too, whose stripe is a border. */
+  --surface-bg-origin: border-box;
   --surface-mark: var(--scene-from);
   --surface-mark-hover: var(--scene-to);
   --surface-blur: 0px;
@@ -1929,11 +1939,11 @@
   content: none;
 }
 .design-poster .glass-card:is(.state-border, .state-glow) {
-  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--state) calc(75% * var(--fill-share)), transparent) calc(var(--spacing) * 0.425), transparent calc(var(--spacing) * 0.525)),
-    radial-gradient(circle, color-mix(in srgb, var(--state) calc(65% * var(--fill-share)), transparent) calc(var(--spacing) * 0.275), transparent calc(var(--spacing) * 0.375)),
-    radial-gradient(circle, color-mix(in srgb, var(--state) calc(55% * var(--fill-share)), transparent) calc(var(--spacing) * 0.15), transparent calc(var(--spacing) * 0.25));
-  --surface-edge: calc(-4px * var(--tune-shadow)) calc(4px * var(--tune-shadow)) 0 0 var(--state);
-  --surface-edge-hover: calc(-6px * var(--tune-shadow)) calc(6px * var(--tune-shadow)) 0 0 var(--state);
+  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--state) calc(75% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.425), transparent calc(var(--ink-dot) * 0.525)),
+    radial-gradient(circle, color-mix(in srgb, var(--state) calc(65% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.275), transparent calc(var(--ink-dot) * 0.375)),
+    radial-gradient(circle, color-mix(in srgb, var(--state) calc(55% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.15), transparent calc(var(--ink-dot) * 0.25));
+  --surface-edge: calc(-4px * var(--tune-border)) calc(4px * var(--tune-border)) 0 0 var(--state);
+  --surface-edge-hover: calc(-6px * var(--tune-border)) calc(6px * var(--tune-border)) 0 0 var(--state);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
 }
@@ -2788,6 +2798,7 @@ h3,
     background-position: var(--surface-bg-position), 0 0, 0 0, 0 0;
     background-size: var(--surface-bg-size), auto, auto, auto;
     background-repeat: var(--surface-bg-repeat), repeat, repeat, repeat;
+    background-origin: var(--surface-bg-origin);
     box-shadow: var(--state-line, 0 0 transparent), var(--surface-shadow);
     /* The frost goes with the opacity (#444): a clear card blurs nothing. */
     -webkit-backdrop-filter: blur(calc(var(--surface-blur) * var(--tune-blur) * var(--fill-share)));
@@ -2808,8 +2819,6 @@ h3,
      with no border has none. */
   .design-corners .glass-card:not(:where(.design-preview:not(.design-corners) *)),
   .design-corners .glass-card-solid::after {
-    /* In the corners of an announcement too, whose stripe is a border. */
-    background-origin: border-box;
     --mark: var(--surface-mark);
     --mark-weight: calc(2px * var(--tune-border));
     background-image:
@@ -2876,6 +2885,15 @@ h3,
   }
   .glass-card:hover > .glass-card-solid::after {
     box-shadow: var(--surface-edge-hover);
+  }
+  /* One with more of the card under it (the theme editor's) isn't at its foot:
+     Poster's dots made a seam across the card, and Corners' marks two ticks. */
+  .glass-card-solid.within::after {
+    content: none;
+  }
+  /* Level with the card's own, whose border they're drawn over. */
+  :is(.design-poster, .design-corners) .glass-card-solid::after {
+    bottom: calc(-1px * var(--tune-border));
   }
   .design-poster .glass-card-solid::after {
     background-image: var(--surface-bg-image);
