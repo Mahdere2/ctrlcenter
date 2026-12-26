@@ -1965,8 +1965,8 @@
   --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--state) calc(75% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.425), transparent calc(var(--ink-dot) * 0.525)),
     radial-gradient(circle, color-mix(in srgb, var(--state) calc(65% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.275), transparent calc(var(--ink-dot) * 0.375)),
     radial-gradient(circle, color-mix(in srgb, var(--state) calc(55% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.15), transparent calc(var(--ink-dot) * 0.25));
-  --surface-edge: calc(-4px * var(--tune-border)) calc(4px * var(--tune-border)) 0 0 var(--state);
-  --surface-edge-hover: calc(-6px * var(--tune-border)) calc(6px * var(--tune-border)) 0 0 var(--state);
+  --surface-edge: calc(-1 * var(--out)) var(--out) 0 0 var(--state);
+  --surface-edge-hover: calc(-1 * var(--out-hover)) var(--out-hover) 0 0 var(--state);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
 }

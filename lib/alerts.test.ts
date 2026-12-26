@@ -2551,6 +2551,17 @@ describe("trying failed deliveries again (#565)", () => {
     expect((await pendingDeliveries()).map((p) => p.tries)).toEqual([3]);
     await next.retryDeliveries(off, 5, Date.now() + (4 * 60 + 5) * MIN, "UTC", [ch]);
     expect(await pendingDeliveries()).toEqual([]);
+    // One the first round queues of its own doesn't stand for the stop.
+    await mail("Backup is down");
+    vi.resetModules();
+    const third = await import("./alerts");
+    const start = Date.now() + 3 * 60 * MIN;
+    await third.countStops(5, start);
+    await third.emailMember(ch, { title: "Backup is back up" }, { at: start, timeZone: "UTC", timeFormat: "12h", siteTitle: "Home" });
+    await third.retryDeliveries(off, 5, start, "UTC", [ch]);
+    expect((await pendingDeliveries()).map((p) => p.title)).toEqual(["Backup is down", "Backup is back up"]);
+    await third.retryDeliveries(off, 5, start + 2 * 60 * MIN, "UTC", [ch]);
+    expect(await pendingDeliveries()).toEqual([]);
     // One from the day before is late for an email.
     await mail("Old news");
     fetchMock.mockClear();

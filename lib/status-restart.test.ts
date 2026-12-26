@@ -863,6 +863,34 @@ describe("a push check, on a server that stops", () => {
     expect(await reads()).toBe("No ping yet");
   });
 
+  it("waits for its first ping from when it's checked again, after being switched off", async () => {
+    for (const off of [() => (apps = [backup({ monitor: false })]), () => (settings = { ...settings, statusChecks: false })]) {
+      apps = [backup()];
+      await start();
+      await run(3);
+      off();
+      await run(3);
+      await stopFor(3 * DAY);
+      apps = [backup()];
+      settings = { ...settings, statusChecks: true };
+      await run(55);
+      expect(await reads()).toBe("waiting");
+      await stop();
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir);
+    }
+  });
+
+  it("isn't left waiting for its first ping by a clock that's put back", async () => {
+    apps = [backup()];
+    pass(30 * DAY);
+    await start();
+    await run(3);
+    vi.setSystemTime((now -= 30 * DAY));
+    await run(24 * 60 + 70);
+    expect(await reads()).toBe("No ping yet");
+  });
+
   it("waits for its first ping when it's checked another way in between, and is forgotten with its app", async () => {
     const kept = () => {
       const db = new DatabaseSync(path.join(dir, "status-history.db"));

@@ -162,7 +162,7 @@ export default function PeopleManager({
   useEffect(() => {
     if (!initialEdit || !listing || reopened.current) return;
     reopened.current = true;
-    if (!target) editor.requestOpen({ kind: "item", id: initialEdit }, initialSection ? { section: initialSection } : {});
+    if (!target) editor.requestOpen({ kind: "item", id: initialEdit }, { section: initialSection, linked: true });
   }, [initialEdit, initialSection, listing, target, editor]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a read of the sessions and tokens when an editor opens

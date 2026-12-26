@@ -14,8 +14,8 @@ import {
 import { mapLimit } from "./concurrency";
 import { publishChecks } from "./status-latest";
 import { checkMinutes, monitoredApps, type AppItem } from "./schema";
-import { lastPushAt, notePushes, pushFailed } from "./push";
-import { forgetUnchecked, processAlerts, retryDeliveries } from "./alerts";
+import { endWaits, lastPushAt, notePushes, pushFailed } from "./push";
+import { countStops, forgetUnchecked, processAlerts, retryDeliveries } from "./alerts";
 import { notifyMembers } from "./member-alerts";
 import { announceToMembers } from "./member-announcements";
 import { memberEmailChannels } from "./member-email";
@@ -64,11 +64,23 @@ export async function tick(): Promise<void> {
   if (running) return;
   running = true;
   try {
+    await countStop();
     await round();
     await announce();
     await retryPending();
   } finally {
     running = false;
+  }
+}
+
+// Before anything new is queued: how long CtrlCenter was off goes by the last
+// thing that happened before it stopped (#1373).
+async function countStop(): Promise<void> {
+  try {
+    const { settings } = await readConfigInternal();
+    await countStops(settings.statusInterval ?? 5);
+  } catch (e) {
+    log.warn("alert queue's stop pass failed", { reason: errorReason(e) });
   }
 }
 
@@ -115,7 +127,10 @@ async function round(): Promise<void> {
     // history (see pruneHistory below), so switching one back on resumes it.
     const apps = monitoredApps(allApps);
     // What a channel missed about an app goes with its check (#875).
-    await forgetUnchecked(new Set(settings.statusChecks ? apps.map((a) => a.id) : []));
+    const checkedIds = new Set(settings.statusChecks ? apps.map((a) => a.id) : []);
+    await forgetUnchecked(checkedIds);
+    const unwatched = endWaits(checkedIds);
+    if (unwatched.length > 0) await savePushes(unwatched);
     if (!settings.statusChecks || apps.length === 0) return;
     const globalMinutes = settings.statusInterval ?? 5;
     const now = Date.now();

@@ -1336,8 +1336,15 @@ function replaceKept(event: AlertEvent, subject: AlertSubject, channel?: string)
 // A member's email is tried for an hour and then gone, and a stop longer than
 // that took it, untried (#1373). So the first round after a start leaves the
 // stop out of that hour: what's past the time its last try, or its first, was
-// due again. Not for one that's a day old, which is late for an email.
-function countStops(now: number, intervalMs: number): void {
+// due again. Not for one that's a day old, which is late for an email. Once a
+// start, before the round queues anything of its own: by one of those, it had
+// been off no time at all.
+let countedStops = false;
+export async function countStops(intervalMinutes: number, now = Date.now()): Promise<void> {
+  if (countedStops) return;
+  await loadAlertState();
+  countedStops = true;
+  const intervalMs = Math.max(1, intervalMinutes) * 60_000;
   const book = pendingBook();
   const last = new Map<string, number>();
   for (const p of book.values()) if (!p.kept && !keeps(p.channel)) last.set(p.channel, Math.max(last.get(p.channel) ?? 0, p.lastTry, p.firstAt));
@@ -1358,7 +1365,6 @@ function countStops(now: number, intervalMs: number): void {
 // keep their order. A channel removed or switched off meanwhile takes its
 // queue with it. Never throws.
 let retrying = false;
-let countedStops = false;
 export async function retryDeliveries(
   config: AlertConfig,
   intervalMinutes: number,
@@ -1372,8 +1378,7 @@ export async function retryDeliveries(
   try {
     await loadAlertState();
     const intervalMs = Math.max(1, intervalMinutes) * 60_000;
-    if (!countedStops) countStops(now, intervalMs);
-    countedStops = true;
+    await countStops(intervalMinutes, now);
     const live = new Map([...activeChannels(config), ...extra].map((ch) => [ch.id, ch]));
     const drop = (key: string) => {
       const book = pendingBook();

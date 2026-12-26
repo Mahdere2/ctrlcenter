@@ -172,13 +172,29 @@ export function pushReadings(
 // and got no answer, so it has `least` from the start.
 export function firstCallDue(appId: string, wait: number, least: number, now = Date.now()): number {
   const call = state.calls.get(appId);
-  const first = call?.first ?? now;
-  if (call?.first === undefined) {
+  // One noted by a clock that has been put back since began now: it would
+  // have waited until the clock got there again.
+  const noted = call?.first !== undefined && call.first <= now;
+  const first = noted ? call.first! : now;
+  if (!noted) {
     state.calls.set(appId, { ...call, first });
     state.fresh.add(appId);
   }
   const started = startedAt();
   return first < started ? Math.max(first + wait, started + least) : first + wait;
+}
+
+// An app that isn't checked now isn't waiting for its first call either: the
+// wait begins once it's checked again. Returns the ids changed.
+export function endWaits(checked: ReadonlySet<string>): string[] {
+  const changed: string[] = [];
+  for (const [id, call] of state.calls) {
+    if (call.first === undefined || checked.has(id)) continue;
+    state.calls.set(id, { ...call, first: undefined });
+    state.fresh.delete(id);
+    changed.push(id);
+  }
+  return changed;
 }
 
 // A fresh push token: 144 random bits, URL-safe.

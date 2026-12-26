@@ -346,6 +346,26 @@ describe("useItemEditor, a link followed on its own page", () => {
     }
   });
 
+  // Edit in a row's menu holds no row still, and is no link.
+  it("starts in the first field when it's opened on the page, and on the editor from a link", async () => {
+    const editor = document.createElement("section");
+    editor.dataset.inplaceEditor = "";
+    editor.tabIndex = -1;
+    editor.innerHTML = `<div data-editor-pane><input id="name"></div>`;
+    editor.scrollIntoView = () => {};
+    document.body.append(editor);
+    try {
+      const { hook, follow } = setup("/admin/apps");
+      act(() => hook.result.current.requestOpen({ kind: "item", id: "plex" }));
+      await frame();
+      expect(document.activeElement?.id).toBe("name");
+      await follow("/admin/apps?edit=sonarr");
+      expect(document.activeElement).toBe(editor);
+    } finally {
+      editor.remove();
+    }
+  });
+
   // The row's own entry and the link's named the same item: Close went back
   // to the first, which opened it again.
   it("closes at once after a link to the one a row had opened", async () => {
