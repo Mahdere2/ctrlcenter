@@ -860,7 +860,8 @@ Object.assign(RECIPES, {
     image: "ghcr.io/linuxserver/healthchecks:latest",
     port: 8000,
     ready: "/",
-    env: { SITE_ROOT: "http://127.0.0.1:8000", SUPERUSER_EMAIL: "ctrlcenter@example.com", SUPERUSER_PASSWORD: PASS },
+    // Its image listens on IPv6, which a cloud session doesn't have.
+    env: { GUNICORN_CMD_ARGS: "--bind 0.0.0.0:8000", SITE_ROOT: "http://127.0.0.1:8000", SUPERUSER_EMAIL: "ctrlcenter@example.com", SUPERUSER_PASSWORD: PASS },
     setup: healthchecksSetup,
   },
   gatus: {
