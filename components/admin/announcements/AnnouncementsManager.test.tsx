@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { configSchema } from "@/lib/schema";
 
 // The admin's zone; one test moves them to Berlin, away from the site.
-const UTC = { timezone: "UTC", browserTimezone: "UTC", siteTimezone: "UTC", zoneTag: "" };
+const UTC = { timezone: "UTC", browserTimezone: "UTC", siteTimezone: "UTC", zoneTag: "", timeFormat: "12h" };
 const locale = vi.hoisted(() => ({ value: {} as Record<string, string> }));
 vi.mock("@/components/PrefsProvider", async (original) => ({
   ...(await original<typeof import("@/components/PrefsProvider")>()),
@@ -113,6 +113,18 @@ describe("Announcements: broken windows (#391)", () => {
     await user.click(screen.getByRole("button", { name: "Edit Tonight" }));
     await user.click(screen.getByRole("tab", { name: /^Schedule/ }));
     expect(screen.queryByText(/ends before it starts|can't be read/)).toBeNull();
+  });
+});
+
+// The examples said "10–11pm" to an admin whose clock is 24-hour (#1260).
+describe("Announcements: the examples' hours", () => {
+  it.each([
+    ["12h", "10–11pm"],
+    ["24h", "22:00–23:00"],
+  ])("are on the admin's own clock: %s", (timeFormat, hours) => {
+    locale.value = { ...UTC, timeFormat };
+    renderAnnouncements([], {}, "banner");
+    expect(screen.getByLabelText("Message").getAttribute("placeholder")).toContain(`** ${hours} —`);
   });
 });
 

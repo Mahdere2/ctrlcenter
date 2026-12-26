@@ -3,6 +3,7 @@
 // Pure: the route (app/status/feed.xml) gathers the data.
 import { timeOpts, type TimeFormat } from "./datetime";
 import type { OutageEntry } from "./status";
+import { inlineText } from "./markdown";
 import type { StatusAnnouncement } from "./schema";
 import { STATUS_ANNOUNCEMENT_KIND_META } from "./status-announcements";
 
@@ -101,7 +102,7 @@ function announcementEntry(origin: string, a: StatusAnnouncement, fallback: numb
     title: `${label}: ${a.title.trim() || "(untitled)"}`,
     updated: start ?? end ?? fallback,
     link: `${origin}/status`,
-    content: [a.body.trim(), window].filter(Boolean).join("\n\n"),
+    content: [inlineText(a.body.trim()), window].filter(Boolean).join("\n\n"),
   };
 }
 

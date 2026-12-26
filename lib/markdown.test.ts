@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { parseInline, parseMarkdown } from "./markdown";
+import { inlineText, parseInline, parseMarkdown } from "./markdown";
+
+describe("inlineText", () => {
+  it("leaves out the marks and keeps a link's address", () => {
+    expect(inlineText("**a _b_** and `c`, 3 * 4 * 5")).toBe("a b and c, 3 * 4 * 5");
+    expect(inlineText("[**status**](https://s.test) [https://s.test](https://s.test)")).toBe("status (https://s.test) https://s.test");
+    // One that isn't a link here isn't one there.
+    expect(inlineText("[x](javascript:alert(1))")).toBe("[x](javascript:alert(1))");
+  });
+});
 
 describe("parseInline", () => {
   it("passes plain text through as one token", () => {

@@ -17,6 +17,7 @@ import {
   relativeTime,
   downDuration,
   instantLabel,
+  rangeLabel,
   SplitBar,
   changedBars,
 } from "./StatusTimeline";
@@ -184,12 +185,14 @@ function OutageRow({
     <li ref={row} className="space-y-1 py-2.5 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <span className="text-sm text-ink-80">
-          {instantLabel(outage.startMs, timeZone, ongoing ? zoneTag : "", timeFormat)}
-          {" – "}
-          {ongoing ? (
-            <span className="text-status-down">ongoing</span>
+          {outage.endMs === null ? (
+            <>
+              {instantLabel(outage.startMs, timeZone, zoneTag, timeFormat)}
+              {" – "}
+              <span className="text-status-down">ongoing</span>
+            </>
           ) : (
-            instantLabel(outage.endMs!, timeZone, zoneTag, timeFormat)
+            rangeLabel(outage.startMs, outage.endMs, timeZone, zoneTag, timeFormat)
           )}
           {/* Hour-granular entries derived from old buckets say so instead of
               implying to-the-minute knowledge the data doesn't have. */}

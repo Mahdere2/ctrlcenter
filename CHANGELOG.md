@@ -77,6 +77,7 @@ here.
 - **The admin's search opens what you looked for** (#875): "Sonarr API key" lands on the key, not the top of Sonarr's settings, and choosing an integration or a channel opens it when you're already on its page. On a phone, what it lands on stays clear of the bottom bar.
 - **The Status page says when it has no apps to show** (#1101), as to a visitor when they're all for members: it said *Checking services…* for good.
 - **The Status page says when apps were checked** (#1343): "Updated 2m ago" stayed put when you pressed Refresh, which reads the last check rather than making one.
+- **An outage names its day once** (#1260): "Dec 22, 9:35 – 10:01 PM" on its app's status page. The status feed gives an announcement's words without the asterisks of its Markdown.
 - **A board's long name no longer widens Boards & widgets on a phone** (#1101).
 - **Settings stay in step between your devices** (#1102, #1108, #1110): a page left open shows another device's change within a minute, without loading again, pins from two devices are all kept, and a change not saved yet, or not kept, is marked on your avatar and named in My account.
 - **Long app names fit among a phone's favorites** (#1102), and My board no longer offers a group you've hidden.

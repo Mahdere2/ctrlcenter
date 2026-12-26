@@ -16,7 +16,7 @@ import {
   type StatusUptime,
   type UptimeBar,
 } from "@/lib/status";
-import { formatInZone, timeOpts, withZone, type TimeFormat } from "@/lib/datetime";
+import { formatInZone, formatRangeInZone, timeOpts, withZone, type TimeFormat } from "@/lib/datetime";
 import { stateOf, type State } from "@/lib/status-style";
 import { addressPort, checkPort } from "@/lib/check-port";
 import { useViewerZone } from "./PrefsProvider";
@@ -105,6 +105,12 @@ export function instantLabel(from: number, timeZone: string, tag = "", format: T
     formatInZone(new Date(from), timeZone, { month: "short", day: "numeric", ...timeOpts(format) }),
     tag
   );
+}
+
+// From one instant to another, the day said once when it's the same:
+// "Dec 22, 21:35 – 22:01" (#1260). The zone as instantLabel names it.
+export function rangeLabel(from: number, to: number, timeZone: string, tag = "", format: TimeFormat = "12h"): string {
+  return withZone(formatRangeInZone(new Date(from), new Date(to), timeZone, { month: "short", day: "numeric", ...timeOpts(format) }), tag);
 }
 
 // Since when what's down has been, after a status summary's words (#819):

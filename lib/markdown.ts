@@ -79,6 +79,22 @@ export function parseInline(src: string): InlineToken[] {
   return out;
 }
 
+// The same line where nothing can be formatted, as in the status feed (#1260):
+// its marks left out, and a link's address after its words, since there's
+// nothing to press.
+export function inlineText(src: string): string {
+  const text = (tokens: InlineToken[]): string =>
+    tokens
+      .map((t) => {
+        if (t.kind === "break") return " ";
+        if (t.kind === "text" || t.kind === "code") return t.text;
+        const words = text(t.children);
+        return t.kind === "link" && words !== t.href ? `${words} (${t.href})` : words;
+      })
+      .join("");
+  return text(parseInline(src));
+}
+
 // Consecutive lines of one block, joined with explicit line breaks.
 function linesWithBreaks(lines: string[]): InlineToken[] {
   const out: InlineToken[] = [];
