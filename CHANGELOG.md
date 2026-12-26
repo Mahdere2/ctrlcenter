@@ -137,6 +137,7 @@ here.
 - **A scrolling group of apps keeps its distance from the next heading** (#1319): in Glass, Aero, Frost and Gradient, a row cut off at the end ran right up against it.
 - **A wide font or a 320px phone cuts less** (#1267): the status page's 90d, the calendar's day number, a palette's name, an integration's figure and an app's name stay whole or end in an ellipsis, the weather page's bars line up, and Reading's date keeps clear of its story count.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
+- **A long board no longer jumps as it opens** (#1311): on a slow connection or a busy machine, its cards could be drawn before they were in their places.
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
 - **A folded group of apps on a phone says when one of them is down** (#1221), "7 apps · 1 down", or in maintenance, and so does a closed section of a board. Folded away, nothing showed it.

@@ -53,7 +53,7 @@ import { FOLDS_KEY, foldKey, setFold, useFolds } from "./areaFolds";
 // visitors never download the editors.
 const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
 import { PackFirst, useGridLayout } from "./useGridLayout";
-import { prepackScript } from "./packGrid";
+import { PREPACKED_SCRIPT, prepackScript } from "./packGrid";
 import { useAnnouncer } from "./useAnnouncer";
 import { useCopies } from "./useCopies";
 import { inArea, useLayoutEditor, type Device } from "./useLayoutEditor";
@@ -1478,6 +1478,13 @@ export default function Dashboard({
           )}
         </div>
       )}
+      {/* The grid's first layout, as its cards arrive, so they're painted
+          where they'll stay rather than in source order until this has loaded
+          (#957). Before the grid, which can be painted with only some of them
+          in (#1311), and told once they all are. They run only from the
+          server's page: React doesn't run a script it renders, so a later
+          render is inert. */}
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap, !kiosk && (layout.areas?.length ?? 0) > 0 ? FOLDS_KEY : undefined, own ? displayFlow.map((i) => liveIds.indexOf(i.cards[0].widget.id)).sort((a, b) => a - b) : undefined) }} />
       {phoneView ? (
         // A phone, with what it leaves out beside it, in reach however far
         // down the board is scrolled. A card's settings, when they're open,
@@ -1497,11 +1504,7 @@ export default function Dashboard({
       ) : (
         grid
       )}
-      {/* The grid's first layout, as soon as its cards are in the page, so
-          they're painted where they'll stay rather than in source order
-          until this has loaded (#957). It runs only from the server's page:
-          React doesn't run a script it renders, so a later render is inert. */}
-      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap, !kiosk && (layout.areas?.length ?? 0) > 0 ? FOLDS_KEY : undefined) }} />
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: PREPACKED_SCRIPT }} />
 
       {/* A phone with every card left out (#828) was a blank page. */}
       {!editing && noneOnPhone && (
