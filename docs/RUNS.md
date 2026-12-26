@@ -26,6 +26,9 @@ Sundays), the security pass by 23:00 on Saturday, and the release run by
 noon on a Sunday it has a release to cut. `node scripts/reports.mjs` names
 one that's missing, and triage tells the maintainer.
 
+Sunday's daily run opens its report with the week's scorecard (#1276), from
+`node scripts/scorecard.mjs`: what was planned and shipped, and what came in.
+
 ## Triage
 
 ```text

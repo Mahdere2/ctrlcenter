@@ -343,6 +343,9 @@ On a Sunday in America/New_York, start no new work. Instead:
 5. Move what's still open in this week's milestone to the next one.
 6. Run `scripts/release.sh X.Y.Z --dry-run --at "<the same time>"` with the
    version the release skill would pick, and put its plan in the report.
+7. Put the week's scorecard at the top of the report, as
+   `node scripts/scorecard.mjs` prints it (#1276). Run it before moving
+   anything (5), so it counts what the week had.
 
 ## 6. Report
 

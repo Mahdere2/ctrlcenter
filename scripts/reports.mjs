@@ -44,20 +44,20 @@ export function inNewYork(day, hour) {
   return [4, 5].map((h) => utc + h * HOUR).find((at) => wall(at) === utc) ?? utc + 5 * HOUR;
 }
 
-// The reports due in the 36 hours before `now` that no comment of ours is
-// headed as. `releases` is DIRECTION.md's plan: the release run has nothing
+// The reports due in the `span` before `now` (36 hours, by default) that no
+// comment of ours is headed as. `releases` is DIRECTION.md's plan: the release run has nothing
 // it must say on a day with none for it to cut.
-export function missing(comments, releases, now) {
+export function missing(comments, releases, now, span = BACK) {
   const out = [];
   const today = Date.parse(`${new Date(now).toISOString().slice(0, 10)}T00:00:00Z`);
-  for (const back of [2, 1, 0]) {
+  for (let back = Math.ceil(span / (24 * HOUR)); back >= 0; back--) {
     const at = new Date(today - back * 24 * HOUR);
     const day = at.toISOString().slice(0, 10);
     for (const run of RUNS) {
       if (!run.days.includes(at.getUTCDay())) continue;
       if (run.planned && !releases.some((r) => r.day === day && !r.byHand)) continue;
       const due = inNewYork(day, run.by);
-      if (due > now || due < now - BACK) continue;
+      if (due > now || due < now - span) continue;
       const from = inNewYork(day, run.from);
       const heading = new RegExp(String.raw`^\s*#*\s*\**${run.name}\b`, "i");
       if (comments.some((c) => c.user?.login === "boostctrl" && heading.test(c.body) && Date.parse(c.created_at) >= from)) continue;
@@ -68,7 +68,7 @@ export function missing(comments, releases, now) {
 }
 
 // Every comment on the repository since then, whichever tracker it's on.
-function commentsSince(at) {
+export function commentsSince(at) {
   const out = [];
   for (let page = 1; ; page++) {
     const batch = gh(`${REPO}/issues/comments?since=${new Date(at).toISOString()}&per_page=100&page=${page}`);
