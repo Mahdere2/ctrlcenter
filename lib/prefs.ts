@@ -27,6 +27,7 @@ import {
   type Tune,
   cutName,
 } from "./theme";
+import { keptPlace } from "./weather";
 import { DEFAULT_FONT, MAX_FONT_NAME, fontsIn, isFontId, isUploadedFontId, type FontId, type UploadedFont } from "./fonts";
 import { iconsEqual, sanitizeIcons, type IconStyle } from "./icon-style";
 import { TEXT_SIZE_IDS, sanitizeTypography, typographyEqual, type TextSize, type Typography } from "./typography";
@@ -112,7 +113,7 @@ export function sanitizePrefs(input: unknown): VisitorPrefs {
       longitude: loc.longitude,
       source,
       ...(typeof loc.label === "string" && loc.label
-        ? { label: loc.label.slice(0, 80) }
+        ? { label: keptPlace(loc.label) }
         : {}),
     };
   }

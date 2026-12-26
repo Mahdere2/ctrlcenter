@@ -155,8 +155,8 @@ describe("the words for a row", () => {
 describe("a weather card's line", () => {
   const card = (patch: object) => ({ ...newInstance("weather", "sky"), ...patch });
   it("says what it has ahead, and nothing more of one with the weather now", () => {
-    expect(weatherAhead(card({ show: "hours", hours: 12 }))).toBe("next 12 hours");
-    expect(weatherAhead(card({ show: "days", days: 7 }))).toBe("7 days");
+    expect(weatherAhead(card({ show: "hours", hours: 12 }))).toBe("next 12 hours, and 5 days where wide");
+    expect(weatherAhead(card({ show: "days", days: 7 }))).toBe("7 days, and the next 6 hours where wide");
     expect(weatherAhead(card({}))).toBeNull();
     expect(weatherAhead(newInstance("notes", "n"))).toBeNull();
     const row = { id: "sky", type: "weather" as const, span: 8, hidden: false };

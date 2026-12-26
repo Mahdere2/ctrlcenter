@@ -109,10 +109,12 @@ export const forWhom = (w: { type: string; visibility?: string } | undefined): s
   w && (w.type === "integration" || w.type === "api") ? (FOR[(w.visibility ?? "admin") as keyof typeof FOR] ?? "for admins") : null;
 
 // What a weather card has with the weather now (#1226), which tells two of
-// them apart: "next 12 hours".
+// them apart: "next 12 hours, and 5 days where wide", as a wide one has room
+// for both.
 export function weatherAhead(w: WidgetInstance | undefined): string | null {
   if (w?.type !== "weather" || w.show === "now") return null;
-  return w.show === "hours" ? `next ${w.hours} hours` : `${w.days} days`;
+  const [hours, days] = [`next ${w.hours} hours`, `${w.days} days`];
+  return w.show === "hours" ? `${hours}, and ${days} where wide` : `${days}, and the ${hours} where wide`;
 }
 
 // And a status card, where it's more than its line (#1227): "list", over

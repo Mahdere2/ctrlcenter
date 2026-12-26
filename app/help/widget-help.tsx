@@ -44,8 +44,9 @@ export const WIDGET_HELP: Partial<Record<WidgetType, { title: string; body: Reac
           snow, or 3, 5 or 7 days from today, each with its high and low.
           Where the card is wide (two thirds of the board on a large screen,
           or the whole width of most tablets) it has room for the hours and
-          the days, and shows both. The header card keeps to the weather
-          now. A kiosk&apos;s <strong>Ambient view</strong> has the weather
+          the days, and shows both. The hours are by the place&apos;s clock,
+          so the time there is beside its name where that isn&apos;t yours.
+          The header card keeps to the weather now. A kiosk&apos;s <strong>Ambient view</strong> has the weather
           now beside its clock and each day&apos;s in its week, whichever
           the card shows.
         </P>
