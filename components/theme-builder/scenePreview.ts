@@ -9,8 +9,8 @@ const SPECKS = {
 
 // Vellum's: its fibres, white ones for a dark page and black for a light one.
 const FIBRES = {
-  white: paperTile({ size: 120, seed: 5, fibres: 20, ink: { color: "white", opacity: 0.42 } }),
-  black: paperTile({ size: 120, seed: 8, fibres: 16, ink: { color: "black", opacity: 0.22 } }),
+  white: paperTile({ size: 120, seed: 5, fibres: 20, ink: { color: "white", opacity: 0.2 } }),
+  black: paperTile({ size: 120, seed: 8, fibres: 16, ink: { color: "black", opacity: 0.12 } }),
 };
 
 // The accent pair a swatch is painted in, plus the helpers every swatch
@@ -23,6 +23,18 @@ type Swatch = {
   mix: (c: string, pct: number) => string;
 };
 
+// One comet in a box of `w` by `h` px, `x` and `y` of the way across and down:
+// the head 3px in from its bottom left, and the tail from its top right corner
+// as far as the head, in a box that much smaller.
+function comet(color: string, mix: Swatch["mix"], w: number, h: number, x: number, y: number): string {
+  const [tw, th] = [w - 3, h - 3];
+  const angle = 180 + (Math.atan2(tw, th) * 180) / Math.PI;
+  return [
+    `radial-gradient(circle at 3px ${th}px, ${color} 1.25px, ${mix(color, 35)} 1.75px, transparent 3px) ${x * 100}% ${y * 100}% / ${w}px ${h}px no-repeat`,
+    `conic-gradient(from ${(angle - 3).toFixed(1)}deg at 100% 0, transparent, ${mix(color, 75)} 2.5deg 3.5deg, transparent 6deg) calc(${x * 100}% + ${(3 * (1 - x)).toFixed(2)}px) calc(${y * 100}% - ${(3 * y).toFixed(2)}px) / ${tw}px ${th}px no-repeat`,
+  ].join(", ");
+}
+
 // A small representative gradient for each scene's picker swatch, recolored
 // live by the active accent. Typed over every SceneId, so a scene without a
 // swatch fails `npm run typecheck` instead of silently borrowing another's.
@@ -30,7 +42,15 @@ const SCENE_SWATCHES: Record<SceneId, (s: Swatch) => string> = {
   none: ({ bg }) => bg,
   aurora: ({ from, to, bg }) =>
     `radial-gradient(60% 70% at 30% 20%, ${from}, transparent 60%), radial-gradient(60% 70% at 75% 80%, ${to}, transparent 60%), ${bg}`,
-  abyss: ({ from, bg }) => `radial-gradient(120% 90% at 50% -10%, ${from}, transparent 60%), ${bg}`,
+  // The light from above, and the snow that drifts down through it.
+  abyss: ({ from, bg, mix }) =>
+    [
+      ...[[12, 62, 85], [27, 34, 60], [38, 80, 70], [53, 55, 90], [68, 84, 60], [77, 42, 75], [91, 68, 85]].map(
+        ([x, y, pct], i) => `radial-gradient(${i % 2 ? "1px 1px" : "1.5px 1.5px"} at ${x}% ${y}%, ${mix(from, pct)} 60%, transparent)`
+      ),
+      `radial-gradient(120% 90% at 50% -10%, ${from}, transparent 60%)`,
+      bg,
+    ].join(", "),
   nebula: ({ from, to, bg }) =>
     `radial-gradient(45% 55% at 22% 28%, ${from}, transparent 60%), radial-gradient(50% 60% at 75% 68%, ${to}, transparent 60%), radial-gradient(40% 50% at 55% 45%, ${from}, transparent 65%), radial-gradient(35% 45% at 40% 80%, ${to}, transparent 65%), ${bg}`,
   grid: ({ from, bg, mix }) =>
@@ -67,8 +87,16 @@ const SCENE_SWATCHES: Record<SceneId, (s: Swatch) => string> = {
     `conic-gradient(from 205deg at 30% 42%, ${mix(from, 60)} 0 55deg, transparent 55deg), conic-gradient(from 20deg at 68% 64%, ${mix(to, 50)} 0 48deg, transparent 48deg), conic-gradient(from 120deg at 84% 22%, ${mix(from, 40)} 0 60deg, transparent 60deg), ${bg}`,
   petals: ({ from, to, bg, mix }) =>
     `radial-gradient(5px 3px at 22% 30%, ${from} 70%, transparent), radial-gradient(4px 2.5px at 46% 62%, ${mix(from, 75)} 70%, transparent), radial-gradient(5px 3px at 68% 26%, ${to} 70%, transparent), radial-gradient(4px 2.5px at 84% 70%, ${mix(from, 70)} 70%, transparent), radial-gradient(4.5px 3px at 32% 82%, ${mix(to, 70)} 70%, transparent), radial-gradient(4px 2.5px at 58% 44%, ${mix(from, 60)} 70%, transparent), ${bg}`,
+  // Each a head and the tail behind it, up to the right, in a box of its own
+  // that holds all of both (#1371): the tail is a wedge from its far end, and
+  // fades toward it.
   comets: ({ from, to, bg, mix }) =>
-    `radial-gradient(2.5px 2.5px at 30% 38%, ${from}, transparent), linear-gradient(150deg, transparent 30%, ${mix(from, 65)} 36%, transparent 39%) no-repeat 0 0 / 62% 76%, radial-gradient(2px 2px at 72% 64%, ${to}, transparent), linear-gradient(150deg, transparent 56%, ${mix(to, 50)} 62%, transparent 65%) no-repeat 40% 100% / 60% 100%, ${bg}`,
+    [
+      comet(from, mix, 26, 16, 0.22, 0.35),
+      comet(to, mix, 20, 12, 0.76, 0.82),
+      comet(from, mix, 14, 9, 0.88, 0.12),
+      bg,
+    ].join(", "),
   topography: ({ from, to, bg, mix }) =>
     `repeating-radial-gradient(circle at 30% 45%, ${mix(from, 55)} 0 1px, transparent 1px 7px), repeating-radial-gradient(circle at 80% 70%, ${mix(to, 45)} 0 1px, transparent 1px 7px), ${bg}`,
   snow: ({ from, to, bg, mix }) =>

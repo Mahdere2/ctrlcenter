@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { settingsSchema } from "./schema";
 import { BASE_THEMES, THEME_PACKS, packBefore, packKey, type ThemePack } from "./theme";
-import { followGallery, galleryPacks, siteBefore, siteRenewed, siteThemeKey, withDefaultTheme, withLightTheme, withLookBefore, withLookNow } from "./site-theme";
+import { followGallery, galleryPacks, siteBefore, siteRenewed, siteThemeKey, siteThemeTile, withDefaultTheme, withLightTheme, withLookBefore, withLookNow } from "./site-theme";
 
 describe("the site's own theme (#937)", () => {
   const theme = settingsSchema.parse({}).theme;
@@ -86,9 +86,12 @@ describe("the site's copy of its theme", () => {
     const site = { ...withLightTheme(withDefaultTheme(theme, was("Bloom"), old), was("Halftone"), old), mode: "light" as const };
     const before = siteBefore(site, THEME_PACKS);
     expect([before.theme?.name, before.light?.name]).toEqual(["Bloom", "Halftone"]);
+    // What its tile is tagged by (#1371).
+    expect(siteThemeTile(site, THEME_PACKS)).toEqual({ key: "Bloom", before: true });
     // Each on its own, light mode's staying what it is.
     const dark = withLookNow(site, THEME_PACKS, "theme");
     expect(dark).toMatchObject({ design: "leaf", icons: { shape: "circle" }, designLight: "paper", presetLight: "Halftone", mode: "light" });
+    expect(siteThemeTile(dark, THEME_PACKS)).toEqual({ key: "Bloom", before: false });
     expect(siteBefore(dark, THEME_PACKS)).toEqual({ theme: undefined, light: before.light });
     const both = withLookNow(dark, THEME_PACKS, "light");
     expect(both).toMatchObject({ design: "leaf", designLight: "poster" });

@@ -11,7 +11,9 @@ import { scenePreview } from "./scenePreview";
 export type SceneInk = { from: string; to: string; bg?: string };
 
 export function SceneSwatch({ id, ink, className = "h-10 w-full" }: { id: SceneId; ink: SceneInk; className?: string }) {
-  return <span className={`block overflow-hidden rounded-md ring-1 ring-fg/10 ${className}`} style={{ background: scenePreview(id, ink.from, ink.to, ink.bg) }} aria-hidden />;
+  // The picture is all background, which a system's high contrast takes away
+  // (#1371): it keeps its colors, being what's chosen between.
+  return <span className={`block overflow-hidden rounded-md ring-1 ring-fg/10 forced-color-adjust-none ${className}`} style={{ background: scenePreview(id, ink.from, ink.to, ink.bg) }} aria-hidden />;
 }
 
 // The scenes as tiles, a labelled row per family so the set can be scanned by
@@ -50,7 +52,7 @@ export function SceneTiles({
           <span id={labelId} className="text-xs font-medium text-ink-70">
             {row.name}
           </span>
-          <span className="text-[10px] text-ink-40">{row.description}</span>
+          <span className="text-xs text-ink-40 md:text-[length:calc(11px*var(--text-grow))]">{row.description}</span>
         </div>
         {labelledBy ? (
           <div role="group" aria-labelledby={labelId} className={columns}>

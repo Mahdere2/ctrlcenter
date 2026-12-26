@@ -23,6 +23,9 @@ import { typographyEqual, withTypography, type Typography } from "@/lib/typograp
 import { IconFields, LookIcons } from "@/components/theme-builder/IconFields";
 import { HeadingFields, OwnTextSizeNote, TextSizeField } from "@/components/theme-builder/TypeFields";
 import { WallpaperFields } from "@/components/theme-builder/WallpaperFields";
+import { scenePreview } from "@/components/theme-builder/scenePreview";
+import { isHidden } from "@/components/theme-builder/tuneNotes";
+import { deepenForLight } from "@/components/scenes/color";
 import { WallpaperLibrary } from "./WallpaperLibrary";
 import { FontLibrary } from "./FontLibrary";
 import StatusStyleCard from "./StatusStyleCard";
@@ -343,20 +346,24 @@ export default function GeneralSection({
           />
         </ControlRow>
 
-        {/* Preview of the default look's dark + light surfaces with the accent. */}
-        <div className="grid grid-cols-2 gap-2">
+        {/* The default look's page in each mode: its scene over its color, as
+            a theme's preview draws it. It was a glow in the accent whatever
+            the scene, or with none (#1371). */}
+        <div data-look-strips className="grid grid-cols-2 gap-2">
           {(["dark", "light"] as const).map((m) => {
-            const bg =
-              m === "light"
-                ? theme.backgroundLight ?? "#eceef3"
-                : theme.background ?? "#06070d";
-            const accent = (m === "light" && theme.accentFromLight) || theme.accentFrom;
+            const light = m === "light";
+            const bg = light ? theme.backgroundLight ?? "#eceef3" : theme.background ?? "#06070d";
+            const [from, to] = light
+              ? [theme.accentFromLight ?? theme.accentFrom, theme.accentToLight ?? theme.accentTo].map((c) => `rgb(${deepenForLight(c)})`)
+              : [theme.accentFrom, theme.accentTo];
+            const scene = (light && theme.sceneLight) || theme.scene;
+            const hidden = isHidden((light && theme.designLight) || theme.design, scene, (light ? theme.tuneLight ?? theme.tune : theme.tune)?.glow);
             return (
               <div
                 key={m}
                 className="flex h-12 items-end justify-start overflow-hidden rounded-lg p-1.5 ring-1 ring-fg/10"
                 style={{
-                  background: `radial-gradient(120% 100% at 50% -10%, ${accent}, transparent 60%), ${bg}`,
+                  background: scenePreview(hidden ? "none" : scene, from, to, bg),
                 }}
               >
                 <span className="rounded bg-black/60 px-1 text-[9px] text-white capitalize">

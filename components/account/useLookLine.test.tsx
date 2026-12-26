@@ -103,7 +103,7 @@ describe("My account's line about the look (#637)", () => {
     // In a palette's, by the card and scene it had: those say nothing of the
     // theme they're on.
     const { dark, light } = BASE_THEMES.find((p) => p.name === "Pewter")!;
-    expect(await line({ ...was, activeTheme: { dark, light } })).toBe("Bloom in Pewter colors, light");
+    expect(await line({ ...was, activeTheme: { dark, light } })).toBe("Bloom from before 3.9 in Pewter colors, light");
     expect(await line({ ...was, activeTheme: { dark, light }, scene: both("rain") })).toBe("Your own look, light");
   });
 

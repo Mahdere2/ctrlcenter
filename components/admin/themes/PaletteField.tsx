@@ -7,6 +7,7 @@ import type { ModeColors } from "@/lib/theme";
 import { Hint, fieldLabelClasses } from "../ui";
 import { keepOwnColors, useOwnColors, withOwnColors } from "./ownColors";
 import { asWorn, paletteWith, sameColors as same } from "./paletteColors";
+import { TilesPanel } from "./TilesPanel";
 import type { Mode } from "./themeDraft";
 
 // The colors of a site theme from one of the builder's palettes (#937): its
@@ -92,7 +93,7 @@ export function PaletteField({
         Sets the colors of both looks, dark and light. Change any of them below.{note && ` ${note}`}
       </Hint>
       {open && (
-        <div id={`${id}-tiles`} className="mt-1 rounded-lg border border-fg/10 p-3">
+        <TilesPanel id={`${id}-tiles`} className="mt-1">
           <PaletteTiles
             id={id}
             labelledBy={`${id}-label`}
@@ -118,7 +119,7 @@ export function PaletteField({
               )
             }
           />
-        </div>
+        </TilesPanel>
       )}
     </div>
   );

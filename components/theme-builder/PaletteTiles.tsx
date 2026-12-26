@@ -73,7 +73,7 @@ export function PaletteTiles({
             <span id={`${id}-palettes-${row.id}`} className="text-sm font-semibold text-ink-70" style={HEADING_FACE}>
               {row.name}
             </span>
-            <span className="text-[10px] text-ink-40">{words?.[row.id] ?? row.description}</span>
+            <span className="text-xs text-ink-40 md:text-[length:calc(11px*var(--text-grow))]">{words?.[row.id] ?? row.description}</span>
           </div>
           <div className="grid grid-cols-2 gap-2 @[16rem]:grid-cols-3 @[30rem]:grid-cols-5 @[44rem]:grid-cols-7">
             {row.palettes.map((t) => (

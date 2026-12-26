@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -5,6 +6,7 @@ import { PrefsProvider, useLookPrefs, useShowSiteLook } from "@/components/Prefs
 import { configSchema, type Settings, type ThemeEntryConfig } from "@/lib/schema";
 import { THEME_PACKS, packKey } from "@/lib/theme";
 import { withDefaultTheme } from "@/lib/site-theme";
+import { effectRgbFor } from "@/components/scenes/color";
 import { siteLookOf } from "./siteLook";
 
 // #937: the layout that draws the site's look isn't drawn again on a move
@@ -24,11 +26,26 @@ function Probe({ next }: { next: ReturnType<typeof siteLookOf> }) {
   );
 }
 
+// As a scene on a canvas does it: it reads the colors that are painted, each
+// time its accent changes.
+let drawnIn: string[] = [];
+function Canvas() {
+  const { activeAccent } = useLookPrefs();
+  useEffect(() => {
+    drawnIn.push(effectRgbFor(false, "--accent-from"));
+  }, [activeAccent.from]);
+  return null;
+}
+
 describe("a site look that was just stored", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    drawnIn = [];
+  });
 
   const tree = (served: ReturnType<typeof siteLookOf>, next: ReturnType<typeof siteLookOf>) => (
     <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} {...served}>
+      <Canvas />
       <Probe next={next} />
     </PrefsProvider>
   );
@@ -47,6 +64,16 @@ describe("a site look that was just stored", () => {
     expect(worn()).toBe(as("Terminal"));
     rerender(tree(siteLookOf(wearing("Outrun"), []), next));
     expect(worn()).toBe(as("Outrun"));
+  });
+
+  // #1371: petals and stars kept the former theme's colors until the page was
+  // loaded again.
+  it("is painted before a scene reads its colors to draw in", async () => {
+    render(tree(siteLookOf(wearing("Mariana"), []), siteLookOf(wearing("Terminal"), [])));
+    await userEvent.click(screen.getByRole("button"));
+    const accent = pack("Terminal").dark.accentFrom;
+    const rgb = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16)).join(", ");
+    expect(drawnIn.at(-1)).toBe(rgb);
   });
 
   it("goes by the day and night schedule, and offers visitors the gallery's themes", () => {

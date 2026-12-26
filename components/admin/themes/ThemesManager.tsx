@@ -16,6 +16,7 @@ import {
   packScene,
   packTypography,
   resolveThemeGallery,
+  roleBefore,
   type ColorSet,
   type Density,
   type DesignId,
@@ -105,8 +106,13 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const typeOf = useWornType();
   const toast = useToast();
   const gallery = useMemo(() => resolveThemeGallery(entries), [entries]);
-  // Which look the open editor edits and previews.
-  const [mode, setMode] = useState<Mode>("dark");
+  // Which look the open editor edits and previews: as the page is when one is
+  // first opened (#1371), where it was always dark, and the one last chosen
+  // from there on. It stays put should the device's mode change meanwhile, as
+  // what's changed next would be the other look.
+  const page = useLookPrefs();
+  const [chosenMode, setMode] = useState<Mode | null>(null);
+  const mode = chosenMode ?? "dark";
   const [dragKey, setDragKey] = useState<string | null>(null);
 
   // The theme the site's default look was taken from, if it still is one.
@@ -124,15 +130,15 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
   const schedule = site.settings.themeSchedule;
   const dayPack = schedule.enabled ? packByRef(themePacks, schedule.day) : undefined;
   const nightPack = schedule.enabled ? packByRef(themePacks, schedule.night) : undefined;
-  const now = useLookPrefs().themeSchedule?.phase;
+  const now = page.themeSchedule?.phase;
   // What the site uses a theme as, for its tile's tags and its editor.
   function rolesOf(pack: ThemePack): string[] {
     const is = (p: ThemePack | undefined) => !!p && packKey(p) === packKey(pack);
     const by = { day: is(dayPack ?? defaultPack), night: is(nightPack ?? defaultPack) };
     const tag = (name: string, on: boolean) => (on ? `${name}, on now` : name);
     return [
-      ...(isDefault(pack) ? ["Site default"] : []),
-      ...(isLight(pack) ? ["Light mode look"] : []),
+      ...(isDefault(pack) ? [before.theme ? roleBefore("Site default") : "Site default"] : []),
+      ...(isLight(pack) ? [before.light ? roleBefore("Light mode") : "Light mode look"] : []),
       // One for both is on now whichever it is, the default too (#1371).
       ...(!schedule.enabled
         ? []
@@ -142,7 +148,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     ];
   }
 
-  const failed = (e: unknown, what: string) => toast(e instanceof Error ? e.message : what, "error");
+  const failed = (e: unknown, what: string) => toast(`${what}.${e instanceof Error ? ` ${e.message}` : ""}`, "error");
 
   const othersThan = (key: string) => gallery.filter((r) => r.key !== key).map((r) => r.pack.name);
   const accent = useAccentStyle();
@@ -190,6 +196,7 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     openNow.current = openKey;
   }, [openKey]);
   const editing = target !== null;
+  if (editing && chosenMode === null && page.hydrated) setMode(page.resolvedMode);
   const open = (next: Target, anchor?: Element | null) => editor.requestOpen(next, { anchor });
 
   const move = (key: string, to: number) => void commit((list) => withMove(list, key, to)).catch((e) => failed(e, "Couldn't save the order"));
