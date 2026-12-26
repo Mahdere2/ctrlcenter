@@ -1038,11 +1038,15 @@
   --surface-bg-origin: border-box;
   --surface-blur: 0px;
   --wall-sharp: 1;
-  --surface-edge: calc(-4px * var(--tune-border)) calc(4px * var(--tune-border)) 0 0 color-mix(in srgb, var(--accent-to) 75%, var(--background));
-  --surface-edge-hover: calc(-6px * var(--tune-border)) calc(6px * var(--tune-border)) 0 0 var(--accent-to);
+  /* Its weight counts for less past the design's own: at 300% the edge was
+     12px out, all but at the next card (#1371). */
+  --out: min(4px * var(--tune-border), 2px + 2px * var(--tune-border));
+  --out-hover: min(6px * var(--tune-border), 4px + 2px * var(--tune-border));
+  --surface-edge: calc(-1 * var(--out)) var(--out) 0 0 color-mix(in srgb, var(--accent-to) 75%, var(--background));
+  --surface-edge-hover: calc(-1 * var(--out-hover)) var(--out-hover) 0 0 var(--accent-to);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
-  --surface-foot: calc(4px * var(--tune-border));
+  --surface-foot: var(--out);
   --glass-share: 0.55;
   --surface-clear: 0;
   --solid-under: transparent;
@@ -1809,11 +1813,20 @@
   background: color-mix(in srgb, var(--fg) calc(10% * (1 - var(--icon-shaped, 0) - var(--icon-bare, 0))), transparent);
 }
 
+/* A film's or an episode's poster: 0.75rem round, and as square as the design's
+   controls where those are squarer (#1371). Leaf's corners aren't one length. */
+.poster-frame {
+  border-radius: min(0.75rem, calc(var(--control-radius) * 1.5));
+}
+.design-leaf .poster-frame {
+  border-radius: var(--control-radius);
+}
 /* A status word on a card the scene glows behind, or a wallpaper (#1351): taken
    toward the text's own color as quiet text is, by --ink-lit, but only a part of
    the way, or down's red would end up pink in dark and maroon in light. The
    page's color round the letters does the rest: an edge that can't be seen where
-   nothing glows. */
+   nothing glows. It's for what comes through the card, so one with a fill of its
+   own has none, where it was a halo of another color than the card's (#1371). */
 :root,
 .design-preview {
   --status-lift-most: 16%;
@@ -1828,7 +1841,11 @@
   --status-lift: calc(var(--status-lift-most) * min(1, var(--ink-lit)));
 }
 .glass-card :is([class*="text-status-"], .state-word) {
-  --status-edge: color-mix(in srgb, var(--background) calc(100% * min(1, 1.5 * var(--ink-lit))), transparent);
+  --status-edge: color-mix(
+    in srgb,
+    var(--background) calc(100% * min(1, 1.5 * var(--ink-lit)) * var(--lit-through) / max(var(--lit), 0.001)),
+    transparent
+  );
   text-shadow:
     0 0 2px var(--status-edge),
     0 0 2px var(--status-edge),
@@ -2678,6 +2695,11 @@ h3,
 .heading-lora {
   --font-heading: var(--font-lora);
 }
+/* Lora's one-width figures come with a wider space, which "in 20 days" on a
+   wall screen showed as a gap (#1371). */
+.font-lora .even-figures {
+  word-spacing: -0.07em;
+}
 .font-merriweather {
   --font-sans: var(--font-merriweather);
 }
@@ -2811,12 +2833,16 @@ h3,
     backdrop-filter: blur(calc(var(--surface-blur) * var(--tune-blur) * var(--fill-share)));
     transition: all 0.3s ease;
   }
-  .glass-card:hover {
-    --refill: color-mix(in srgb, var(--surface-bg-hover) calc(100% * var(--fill-share) * var(--veil)), transparent);
-    transform: translateY(var(--surface-lift));
-    border-color: var(--surface-border-hover);
-    background-color: color-mix(in srgb, var(--surface-bg-hover) calc(100% * var(--fill-share)), transparent);
-    box-shadow: var(--state-line, 0 0 transparent), var(--surface-shadow-hover);
+  /* Under a pointer, not after a tap: on a phone the card last touched kept its
+     hover color until the next one was (#1371). As Tailwind's `hover:` is. */
+  @media (hover: hover) {
+    .glass-card:hover {
+      --refill: color-mix(in srgb, var(--surface-bg-hover) calc(100% * var(--fill-share) * var(--veil)), transparent);
+      transform: translateY(var(--surface-lift));
+      border-color: var(--surface-border-hover);
+      background-color: color-mix(in srgb, var(--surface-bg-hover) calc(100% * var(--fill-share)), transparent);
+      box-shadow: var(--state-line, 0 0 transparent), var(--surface-shadow-hover);
+    }
   }
   /* Corners' marks (#834): an L in each corner, each one picture over whatever
      else the card is drawn with. Only this design's cards have them: in a
@@ -2840,9 +2866,11 @@ h3,
     background-size: var(--mark-size) var(--mark-size), var(--mark-size) var(--mark-size), var(--mark-size) var(--mark-size), var(--mark-size) var(--mark-size), auto, auto, auto;
     background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, repeat, repeat;
   }
-  .design-corners .glass-card:hover,
-  .design-corners .glass-card:hover > .glass-card-solid::after {
-    --mark: var(--surface-mark-hover);
+  @media (hover: hover) {
+    .design-corners .glass-card:hover,
+    .design-corners .glass-card:hover > .glass-card-solid::after {
+      --mark: var(--surface-mark-hover);
+    }
   }
   /* Poster's dots lie along a card's foot, and in one that scrolls its rows ran
      under them. */
@@ -2872,8 +2900,10 @@ h3,
         color-mix(in srgb, var(--surface-bg) calc(100% * var(--fill-share)), transparent)
       );
   }
-  .glass-card:hover > .glass-card-solid {
-    --surface-bg: var(--surface-bg-hover);
+  @media (hover: hover) {
+    .glass-card:hover > .glass-card-solid {
+      --surface-bg: var(--surface-bg-hover);
+    }
   }
   /* The band covers the card's foot, so what a design draws along it (Press's
      rule, Bevel's dark edge, Corners' lower marks, Poster's dots) is drawn on
@@ -2889,8 +2919,10 @@ h3,
     box-shadow: var(--surface-edge);
     pointer-events: none;
   }
-  .glass-card:hover > .glass-card-solid::after {
-    box-shadow: var(--surface-edge-hover);
+  @media (hover: hover) {
+    .glass-card:hover > .glass-card-solid::after {
+      box-shadow: var(--surface-edge-hover);
+    }
   }
   /* One with more of the card under it (the theme editor's, or the save line
      while it's held at the window's foot) isn't at the card's: Poster's dots
@@ -3036,7 +3068,8 @@ h3,
      exactly that tall and its content sits in a box that stands off the cell
      by the row gap above and below (--cell-bleed) and half the column gap
      beside, with matching negative margins so the cell's own box is unmoved,
-     and clips there. The card's shadow survives past the cell edge in every
+     and clips there, above and below alone: beside the card it cut the wider
+     shadows to a straight edge (#1250). The card's shadow survives past the cell edge in every
      engine — Safari has overflow: clip but not overflow-clip-margin, which is
      why the clip is an inner box and not a margin on the cell. Below lg the
      cell has no height and the box is a plain wrapper. */
@@ -3050,7 +3083,7 @@ h3,
       margin: calc(-1 * var(--cell-bleed, 2rem)) -1rem;
       padding: var(--cell-bleed, 2rem) 1rem;
       overflow: hidden;
-      overflow: clip;
+      overflow: visible clip;
     }
   }
   /* Drawn from the scene colors rather than the raw accent: on the light
