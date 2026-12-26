@@ -202,6 +202,10 @@ here.
 - **Small buttons are as tall on a tablet as on a phone** (#1340): the admin's Upload, Rename, Delete and others were 30px for a finger, and the choices in a row beside a setting no taller.
 - **A long word or address in a note stays in its card** (#1381). It ran out of it, and the page scrolled sideways.
 
+### Security
+
+- **Next.js and Nodemailer have their latest security fixes** (#1378), among them ones for requests that could slow or stop a server you host yourself, and for email addresses that two programs could read differently.
+
 ## [3.8.0] - 2026-12-20
 
 ### Added
