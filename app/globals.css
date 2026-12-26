@@ -1040,13 +1040,11 @@
   --wall-sharp: 1;
   /* Its weight counts for less past the design's own: at 300% the edge was
      12px out, all but at the next card (#1371). */
-  --out: min(4px * var(--tune-border), 2px + 2px * var(--tune-border));
-  --out-hover: min(6px * var(--tune-border), 4px + 2px * var(--tune-border));
-  --surface-edge: calc(-1 * var(--out)) var(--out) 0 0 color-mix(in srgb, var(--accent-to) 75%, var(--background));
-  --surface-edge-hover: calc(-1 * var(--out-hover)) var(--out-hover) 0 0 var(--accent-to);
+  --surface-edge: calc(-4px * min(var(--tune-border), (1 + var(--tune-border)) / 2)) calc(4px * min(var(--tune-border), (1 + var(--tune-border)) / 2)) 0 0 color-mix(in srgb, var(--accent-to) 75%, var(--background));
+  --surface-edge-hover: calc(-6px * min(var(--tune-border), (2 + var(--tune-border)) / 3)) calc(6px * min(var(--tune-border), (2 + var(--tune-border)) / 3)) 0 0 var(--accent-to);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
-  --surface-foot: var(--out);
+  --surface-foot: calc(4px * min(var(--tune-border), (1 + var(--tune-border)) / 2));
   --glass-share: 0.55;
   --surface-clear: 0;
   --solid-under: transparent;
@@ -1965,8 +1963,8 @@
   --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--state) calc(75% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.425), transparent calc(var(--ink-dot) * 0.525)),
     radial-gradient(circle, color-mix(in srgb, var(--state) calc(65% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.275), transparent calc(var(--ink-dot) * 0.375)),
     radial-gradient(circle, color-mix(in srgb, var(--state) calc(55% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.15), transparent calc(var(--ink-dot) * 0.25));
-  --surface-edge: calc(-1 * var(--out)) var(--out) 0 0 var(--state);
-  --surface-edge-hover: calc(-1 * var(--out-hover)) var(--out-hover) 0 0 var(--state);
+  --surface-edge: calc(-4px * min(var(--tune-border), (1 + var(--tune-border)) / 2)) calc(4px * min(var(--tune-border), (1 + var(--tune-border)) / 2)) 0 0 var(--state);
+  --surface-edge-hover: calc(-6px * min(var(--tune-border), (2 + var(--tune-border)) / 3)) calc(6px * min(var(--tune-border), (2 + var(--tune-border)) / 3)) 0 0 var(--state);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
 }
