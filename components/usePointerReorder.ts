@@ -160,14 +160,28 @@ export function usePointerReorder({
   // select or toggle anything.
   const suppressClick = useRef(false);
   const cleanupRef = useRef<(() => void) | null>(null);
-  // The page's height goes back to its own a moment after a drag.
+  // The page's height goes back to its own a moment after a drag, or at once
+  // when the editor closes in that moment.
   const settling = useRef(0);
   const beside = useRef<HTMLElement | null>(null);
   const callbacks = useRef({ onMove, onMoveArea, onHide, onPlace });
   useEffect(() => {
     callbacks.current = { onMove, onMoveArea, onHide, onPlace };
   });
-  useEffect(() => () => cleanupRef.current?.(), []);
+  const settle = useCallback(() => {
+    if (!settling.current) return;
+    window.clearTimeout(settling.current);
+    settling.current = 0;
+    document.body.style.removeProperty("min-height");
+    beside.current?.style.removeProperty("min-height");
+  }, []);
+  useEffect(
+    () => () => {
+      cleanupRef.current?.();
+      settle();
+    },
+    [settle]
+  );
   // While a touch drag is live, keep the browser from scrolling under it.
   // The listener has to be in place before the touch starts — the browser
   // decides then whether it may scroll without asking — so it stays on for
@@ -319,6 +333,7 @@ export function usePointerReorder({
         // section most of all (#1325): the page stays as long as what's in
         // sight needs, or it would scroll back from under the pointer.
         window.clearTimeout(settling.current);
+        settling.current = 0;
         document.body.style.setProperty("min-height", `${Math.ceil(window.scrollY + window.innerHeight)}px`);
         // Nor does the tray beside a phone's view, which goes no further down
         // than that does: with the card held over it out of there, it slid
@@ -433,11 +448,7 @@ export function usePointerReorder({
         document.body.style.removeProperty("-webkit-user-select");
         document.documentElement.style.removeProperty("overflow-anchor");
         // Once the cards are back at their own heights, and packed.
-        if (active)
-          settling.current = window.setTimeout(() => {
-            document.body.style.removeProperty("min-height");
-            beside.current?.style.removeProperty("min-height");
-          }, SETTLE_MS);
+        if (active) settling.current = window.setTimeout(settle, SETTLE_MS);
         cleanupRef.current = null;
         update(null);
       };
@@ -454,7 +465,7 @@ export function usePointerReorder({
       window.addEventListener("keydown", key, true);
       if (touch) timer = window.setTimeout(activate, LONG_PRESS_MS);
     },
-    [retarget, update, dragging]
+    [retarget, settle, update, dragging]
   );
 
   // For the card's click handler: whether this click ends a drag (and so

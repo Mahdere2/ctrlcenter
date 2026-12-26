@@ -50,6 +50,26 @@ describe("a mouse drag", () => {
     await waitFor(() => expect(document.body.style.minHeight).toBe(""));
     grid.remove();
   });
+
+  // The half second it takes outlived the editor, and a test's own page.
+  it("lets the page's height go at once when the editor closes on a drop, or mid-drag", () => {
+    for (const drop of [true, false]) {
+      const grid = document.createElement("div");
+      const card = document.createElement("div");
+      card.setAttribute("data-widget-id", "a");
+      grid.append(card);
+      document.body.append(grid);
+      const { result, unmount } = renderHook(() => usePointerReorder({ enabled: true, gridRef: { current: grid }, onMove: () => {} }));
+      const at = { clientX: 10, clientY: 10 };
+      act(() => result.current.begin({ button: 0, pointerId: 1, pointerType: "mouse", ...at, target: card, currentTarget: card } as unknown as React.PointerEvent<HTMLElement>, "a", 0));
+      act(() => void window.dispatchEvent(Object.assign(new MouseEvent("pointermove", { clientX: 10, clientY: 80 }), { pointerId: 1 })));
+      if (drop) act(() => void window.dispatchEvent(Object.assign(new MouseEvent("pointerup", { clientX: 10, clientY: 80 }), { pointerId: 1 })));
+      expect(document.body.style.minHeight).not.toBe("");
+      unmount();
+      expect(document.body.style.minHeight).toBe("");
+      grid.remove();
+    }
+  });
 });
 
 // #828: one column on a wide screen, with the tray beside it.
