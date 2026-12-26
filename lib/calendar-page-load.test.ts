@@ -491,13 +491,13 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     const local = byDay("America/Chicago");
     expect(local.get("2026-12-19")).toMatchObject([
       { title: "Other Show", detail: "S02E01 · Pilot" },
-      { title: "Shōgun", start: Date.parse("2026-12-19T18:00:00Z"), detail: "3 episodes · S01E05–E07" },
+      { title: "Shōgun", start: Date.parse("2026-12-19T18:00:00Z"), detail: "3 episodes · S01E05–\u2060E07" },
     ]);
     expect(local.get("2026-12-20")).toMatchObject([{ title: "Shōgun", detail: "S01E08 · The Abyss of Life" }]);
     // In UTC the same episodes fall on two days, two on each.
     const utc = byDay("UTC");
-    expect(utc.get("2026-12-19")?.map((e) => e.detail)).toEqual(["S02E01 · Pilot", "2 episodes · S01E05–E06"]);
-    expect(utc.get("2026-12-20")?.map((e) => e.detail)).toEqual(["2 episodes · S01E07–E08"]);
+    expect(utc.get("2026-12-19")?.map((e) => e.detail)).toEqual(["S02E01 · Pilot", "2 episodes · S01E05–\u2060E06"]);
+    expect(utc.get("2026-12-20")?.map((e) => e.detail)).toEqual(["2 episodes · S01E07–\u2060E08"]);
   });
 
   it("keeps a day's episodes ahead until the last has aired", async () => {
@@ -510,7 +510,7 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     });
     const data = await loadCalendarPage({ viewer: null }, NOW);
     const [row] = entriesByDay(data.entries, data.sources, "UTC", data.from, data.to).get("2026-12-19")!;
-    expect(row).toMatchObject({ detail: "2 episodes · S02E05–E06", start: Date.parse("2026-12-19T18:00:00Z") });
+    expect(row).toMatchObject({ detail: "2 episodes · S02E05–\u2060E06", start: Date.parse("2026-12-19T18:00:00Z") });
     expect(entryOver(row, Date.parse("2026-12-19T18:01:00Z"), "UTC")).toBe(false);
     expect(entryOver(row, Date.parse("2026-12-19T21:00:00Z"), "UTC")).toBe(true);
   });
