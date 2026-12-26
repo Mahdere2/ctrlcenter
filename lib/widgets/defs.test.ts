@@ -25,6 +25,10 @@ describe("widget registry", () => {
   it("gives a calendar's own reason: no address, or nothing coming up", () => {
     expect(emptyReason("calendar", { statusEnabled: false, address: false })).toBe("No calendar address yet: add it in its settings.");
     expect(emptyReason("calendar", { statusEnabled: false, address: true })).toBe("Nothing’s coming up, and it’s set to hide then.");
+    // Nor is anything known of one that's slow (#1374).
+    expect(emptyReason("calendar", { statusEnabled: false, address: true, unanswered: true })).toBe(
+      "It hadn’t answered when this page opened, and it’s set to hide when nothing’s coming up."
+    );
   });
 
   it("has an instance schema for every widget type, and no other (#297)", () => {

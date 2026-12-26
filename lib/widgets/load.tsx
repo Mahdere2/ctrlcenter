@@ -160,6 +160,7 @@ const LOADERS: Loader[] = [
     const t = ctx.now.getTime();
     const zone = isValidTimeZone(ctx.settings.timezone) ? ctx.settings.timezone : "UTC";
     const nodes: Record<string, ReactNode> = {};
+    const unanswered: string[] = [];
     const place = (id: string) => ctx.widgets.findIndex((w) => w.id === id);
     const calendars = shownOf(ctx, "calendar")
       .filter((cal) => cal.url.trim() !== "")
@@ -217,7 +218,7 @@ const LOADERS: Loader[] = [
         />
       );
       if (answer.late) {
-        if (hides) return;
+        if (hides) return void unanswered.push(cal.id);
         const showTitle = showsTitle(ctx, cal.id);
         nodes[cal.id] = (
           <Suspense
@@ -251,7 +252,7 @@ const LOADERS: Loader[] = [
       if (month || row.hidden) return;
       for (const e of cardShows(value.entries, value.sources, t, zone, cal.count, row.span)) if (e.source !== CARD_SOURCE.id) listed.add(keyOf(e));
     });
-    return { nodes };
+    return { nodes, ...(ctx.isAdmin && unanswered.length > 0 ? { unanswered } : {}) };
   },
 
   // One rendered card per active feed widget (enabled with at least one URL);

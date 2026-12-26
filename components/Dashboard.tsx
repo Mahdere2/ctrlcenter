@@ -391,7 +391,7 @@ export default function Dashboard({
   const emptyReason = ({ id, type }: LayoutWidget): string => {
     // The admin's instances are whole.
     const set = data.instances[id];
-    return widgetEmptyReason(type, { statusEnabled, address: set !== undefined && "url" in set && String(set.url).trim() !== "" });
+    return widgetEmptyReason(type, { statusEnabled, address: set !== undefined && "url" in set && String(set.url).trim() !== "", unanswered: data.unanswered?.includes(id) });
   };
 
   // Every widget with its rendered node. Only the visible cells — not hidden,

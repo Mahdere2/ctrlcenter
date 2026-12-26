@@ -259,9 +259,11 @@ describe("Dashboard's editor, a calendar that isn't on show", () => {
   it.each([
     ["https://calendar.test/a.ics", "Shown when it has content. Nothing’s coming up, and it’s set to hide then."],
     ["", "Shown when it has content. No calendar address yet: add it in its settings."],
-  ])("says why, its address being %j", async (url, why) => {
+    // #1374: one that's slow isn't known to be empty.
+    ["https://calendar.test/a.ics", "Shown when it has content. It hadn’t answered when this page opened, and it’s set to hide when nothing’s coming up.", ["cal"]],
+  ])("says why, its address being %j", async (url, why, unanswered: string[] | undefined = undefined) => {
     const user = userEvent.setup();
-    const data = { ...DATA, instances: { cal: { type: "calendar", url } }, labels: { cal: "Calendar" }, names: { cal: "Upcoming" } } as unknown as HomeData;
+    const data = { ...DATA, instances: { cal: { type: "calendar", url } }, labels: { cal: "Calendar" }, names: { cal: "Upcoming" }, unanswered } as unknown as HomeData;
     render(
       <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
         <EditModeProvider isAdmin>
