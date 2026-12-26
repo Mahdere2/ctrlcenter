@@ -34,7 +34,7 @@ export default function DesignTab({ d }: { d: ThemeDraft }) {
               <span id={`tb-designs-${row.id}`} className="text-sm font-semibold text-ink-70" style={HEADING_FACE}>
                 {row.name}
               </span>
-              <span className="text-[10px] text-ink-40">{row.description}</span>
+              <span className="text-xs text-ink-40 md:text-[length:calc(11px*var(--text-grow))]">{row.description}</span>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {row.designs.map((d) => (
