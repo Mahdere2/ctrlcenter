@@ -203,6 +203,7 @@ here.
 - **A long word or address in a note stays in its card** (#1381). It ran out of it, and the page scrolled sideways.
 - **A scene takes a new theme's colors at once** (#1371): Site look's theme changed, and the stars, petals and other moving scenes stayed in the former one's until a reload.
 - **The admin's theme editor opens on Light where the page is light** (#1371), not always on Dark. Its preview's section label is gray, as on a board, and a change that couldn't be saved says to try again.
+- **Site look's Dark and Light strips show the scene the site has** (#1371), where they were a glow in the accent whatever it was.
 
 ## [3.8.0] - 2026-12-20
 
