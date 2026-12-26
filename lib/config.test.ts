@@ -536,6 +536,43 @@ describe("what the read can't take (#885)", () => {
     expect(await fs.readFile(configPath, "utf8")).toContain("density: compact");
   });
 
+  // #1261: both were read as none, and nothing said why.
+  it("says when a card's title is too long or the holidays' country isn't one it knows, and keeps them", async () => {
+    const long = "Everything we have at home, in the garage and up at the cabin too";
+    await fs.writeFile(
+      configPath,
+      [
+        "schemaVersion: 3",
+        "settings:",
+        "  title: Home",
+        "  calendarPage: { holidays: usa }",
+        "widgets:",
+        ...["apps", "bookmarks", "status", "sky", "api", "notes"].map((type) => `  - { id: ${type}, type: ${type}, title: "${long}" }`),
+        "  - { id: blank, type: apps, title: }",
+        "",
+      ].join("\n"),
+      "utf8"
+    );
+    const { widgets, settings } = await config.readConfigInternal();
+    expect(settings.calendarPage.holidays).toBe("");
+    expect(widgets.find((w) => w.id === "sky")).toMatchObject({ title: "" });
+    // A note's title has no such limit.
+    expect(widgets.find((w) => w.id === "notes")).toMatchObject({ title: long });
+    const unread = (await config.unreadConfigEntries()).map((e) => ({ what: e.what, why: e.why }));
+    expect(unread).toEqual([
+      { what: "settings.calendarPage.holidays", why: "it isn't one of au, ca, ie, nz, za, uk, us" },
+      ...["apps", "bookmarks", "status", "sky", "api"].map((id) => ({ what: `card "${id}".title`, why: expect.stringMatching(/60/) })),
+    ]);
+    await config.updateSettings(settingsInput({ title: "Renamed" }));
+    const after = await fs.readFile(configPath, "utf8");
+    expect(after).toContain("title: Renamed");
+    expect(after).toContain("holidays: usa");
+    expect(after.split(long)).toHaveLength(7);
+    // Chosen in the app, it's the app's.
+    await config.updateSettings(settingsInput({ title: "Renamed", calendarPage: { holidays: "us" } }));
+    expect(await fs.readFile(configPath, "utf8")).toContain("holidays: us }");
+  });
+
   it("says which part of a card's look it doesn't know, reads that part as the theme's, and keeps it (#831)", async () => {
     await fs.writeFile(
       configPath,
