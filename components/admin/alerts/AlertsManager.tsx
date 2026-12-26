@@ -59,7 +59,7 @@ const withChannels = (change: (list: Channels) => Channels) => (s: Settings): Se
   alerts: { ...s.alerts, channels: change(s.alerts.channels) },
 });
 
-export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
+export default function AlertsManager({ initialEdit, initialSection, initialAdd }: { initialEdit?: string; initialSection?: string; initialAdd?: string }) {
   const { draft: d, monitored, refreshOverview } = useAdmin();
   const { alerts, storeSettings, alertTypeLabel, alertUrlPlaceholder } = d;
   const channels = alerts.channels;
@@ -79,6 +79,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
   const editor = useItemEditor<AlertChannel>({
     basePath: "/admin/alerts",
     initialEdit,
+    initialSection,
     // ?add= (#735): a new channel's editor opens.
     initialAdd: initialAdd ? {} : undefined,
     draftOf: (target) => (target.kind === "new" ? blankChannel(newThemeId()) : (channels.find((c) => c.id === target.id) ?? null)),
@@ -155,7 +156,7 @@ export default function AlertsManager({ initialEdit, initialAdd }: { initialEdit
         deleteLabel="Remove channel"
         state={state}
         adding={editor.adding}
-        section={editor.section || "destination"}
+        section={["events", "quiet", ...(isNew ? [] : ["deliveries"])].includes(editor.section) ? editor.section : "destination"}
         onSection={editor.setSection}
         onClose={editor.requestClose}
         onSaveNow={editor.saveNow}

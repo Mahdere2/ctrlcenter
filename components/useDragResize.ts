@@ -92,6 +92,28 @@ export function levelHeights(frame: HTMLElement): number[] {
   return [...new Set(heights)];
 }
 
+// The width, in columns, that takes all the empty space to a card's right
+// (#1259): up to the next card there, or the board's edge. By the places the
+// board gave its cards (packGrid): it packs them up the columns, and going by
+// their order as if each row wrapped left space beside a card, or saw none.
+// One that's beside it for no more than the 48px packGrid levels a row by isn't
+// in the way, as it's as good as over or under it, unless it starts level: a
+// greeting's whole height is no more than that.
+export function fillSpan(frame: HTMLElement): number {
+  const TRACKS = 48 / 4;
+  const placed = (el: HTMLElement) => {
+    const [col, row] = [Number(el.style.gridColumnStart), Number(el.style.gridRowStart)];
+    const [span, rows] = [getComputedStyle(el).gridColumnEnd, el.style.gridRowEnd].map((s) => Number(/span (\d+)/.exec(s)?.[1]));
+    return { col, row, end: col + span, foot: row + rows };
+  };
+  const at = placed(frame);
+  const beside = [...((frame.parentElement?.children ?? []) as HTMLCollectionOf<HTMLElement>)].flatMap((el) => {
+    const other = placed(el);
+    return el !== frame && other.col >= at.end && Math.min(at.foot, other.foot) - Math.max(at.row, other.row) > (other.row === at.row ? 0 : TRACKS) ? [other.col] : [];
+  });
+  return Math.min(GRID_COLUMNS + 1, ...beside) - at.col;
+}
+
 // The content's own height, measured by lifting the explicit height for a
 // moment (synchronously, so nothing paints in between).
 export function naturalHeight(el: HTMLElement): number {

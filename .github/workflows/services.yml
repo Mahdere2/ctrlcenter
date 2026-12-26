@@ -25,6 +25,7 @@ concurrency:
 jobs:
   list:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       services: ${{ steps.list.outputs.services }}
     steps:
@@ -45,6 +46,7 @@ jobs:
   check:
     needs: list
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       # A few at a time: registries limit pulls from GitHub's shared runners.
@@ -72,6 +74,7 @@ jobs:
   # deprecated fails here. The schema is downloaded as the job runs.
   unraid:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,6 +95,7 @@ jobs:
   # fails here. The schema is downloaded as the job runs.
   proxmox:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

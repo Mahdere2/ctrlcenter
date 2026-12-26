@@ -64,7 +64,8 @@ const rows = () => [...document.querySelectorAll<HTMLElement>("[data-row]")].map
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
 const editorOf = (name: string) => screen.getByRole("region", { name });
 
-function mount(edit?: string) {
+function mount(edit?: string, at = edit ? `/admin/people?edit=${edit}` : "/admin/people") {
+  window.history.replaceState(null, "", at);
   return render(
     <AdminShell
       initial={{
@@ -193,6 +194,20 @@ describe("Accounts: an account's editor (#590)", () => {
       ])
     );
     expect(window.location.search).toBe("?edit=sam");
+  });
+
+  // #1374: Back brings the page as it was first asked for.
+  it("stays closed on Back to a page a link opened it on, once it's been closed", async () => {
+    const user = userEvent.setup();
+    const { unmount } = mount("sam");
+    const editor = await screen.findByRole("region", { name: "Edit Sam" });
+    await user.click(within(editor).getAllByRole("button", { name: "Close" }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Edit Sam" })).toBeNull());
+    unmount();
+    window.history.replaceState(null, "", "/admin/people");
+    mount("sam", "/admin/people");
+    await screen.findByRole("button", { name: "Edit Sam" });
+    expect(screen.queryByRole("region", { name: "Edit Sam" })).toBeNull();
   });
 
   it("says what they see, and offers to view it as them (#786)", async () => {

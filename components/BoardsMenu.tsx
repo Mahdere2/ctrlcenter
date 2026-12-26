@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BOARD_TEMPLATES, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
+import { BOARD_TEMPLATES, blurbOf, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
 import { createBoard, deleteBoardAndCards, saveBoards } from "./admin/settingsApi";
 import { useConfirm } from "./admin/Confirm";
 import { useFocusTrap } from "./admin/useFocusTrap";
@@ -16,7 +16,7 @@ import { MaxLengthNote } from "./admin/ui";
 import { diffList } from "@/lib/list-patch";
 import { buttonClasses } from "@/lib/buttons";
 import ViewAsVisitor from "./ViewAsVisitor";
-import { alsoTheirCards } from "./admin/boards/boardView";
+import { CARDS_GO_TOO, alsoTheirCards, deleteBoardTitle } from "./admin/boards/boardView";
 import type { SaveState } from "./admin/useAutosave";
 
 export type EditorBoard = {
@@ -55,6 +55,7 @@ export default function BoardsMenu({
   onLeave,
   onSwitch,
   own = [],
+  mediaPage = true,
 }: {
   boards: EditorBoard[];
   currentId: string;
@@ -69,6 +70,8 @@ export default function BoardsMenu({
   onSwitch?: () => void;
   // The cards on this board and no other, which can go with it (#827).
   own?: readonly string[];
+  // Whether the Media page is on, which the Media template adds its rows of.
+  mediaPage?: boolean;
 }) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -170,14 +173,13 @@ export default function BoardsMenu({
   async function remove() {
     const next = boards.filter((b) => b.id !== currentId);
     let cardsToo = false;
+    const homeNext = index === 0 ? ` ${nameOf(next[0])} becomes the home page.` : "";
     const ok = await confirm({
-      title: `Delete the ${nameOf(current)} board?`,
-      message:
-        "Its arrangement goes; its widgets stay, on any other boards they're on and in Admin → Boards & widgets." +
-        (index === 0 ? ` ${nameOf(next[0])} becomes the home page.` : ""),
+      title: deleteBoardTitle(nameOf(current)),
+      message: `Its arrangement goes; its widgets stay, on any other boards they're on and in Admin → Boards & widgets.${homeNext}`,
       confirmLabel: "Delete board",
       danger: true,
-      ...(own.length > 0 ? { also: { label: alsoTheirCards(own.length), set: (on: boolean) => (cardsToo = on) } } : {}),
+      ...(own.length > 0 ? { also: { label: alsoTheirCards(own.length), message: `${CARDS_GO_TOO}${homeNext}`, set: (on: boolean) => (cardsToo = on) } } : {}),
     });
     if (!ok) return;
     if (cardsToo) {
@@ -443,7 +445,7 @@ export default function BoardsMenu({
                   ))}
                 </select>
                 <p id="editor-new-board-blurb" className="text-xs text-ink-55">
-                  {templateOf(template).blurb}
+                  {blurbOf(template, mediaPage)}
                 </p>
                 <label
                   htmlFor="editor-new-board"

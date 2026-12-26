@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { boardsWithCards } from "@/lib/nav";
 import { MAX_BOARDS, MAX_BOARD_NAME, MEMBERS, boardApps, boardName, capReached, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
 import { ambientPlan } from "@/lib/ambient";
-import { BOARD_TEMPLATES, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
+import { BOARD_TEMPLATES, blurbOf, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
 import { defaultSpanFor, withoutWidgets, type LayoutWidget, type WidgetType } from "@/lib/layout";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { isMediaCard, mediaCardAudiences } from "@/lib/media-access";
@@ -32,7 +32,7 @@ import CardLookSettings, { lookSummary } from "../settings/widgets/CardLookSetti
 import { applyInstancePatch, type InstancePatch } from "../settings/instancePatch";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
-import { useItemEditor } from "../editor/useItemEditor";
+import { editInAddress, useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
 import { WIDTHS, boardRows, landing, rowLine, shownElsewhere, typeLabel, statusShows, visibilityOf, weatherAhead, widthLabel, withHeading, withPlace, withShown, withSpan } from "./boardView";
 
@@ -63,13 +63,24 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
   const confirm = useConfirm();
   const router = useRouter();
 
+  const rowOn = (id: string, widget: string) => boards.some((b) => b.id === id && b.layout.sections.some((r) => r.widget === widget && !r.hidden));
+  const showing = (widget: string) => boards.find((b) => rowOn(b.id, widget));
   // The board named in the address; else, for a link to one widget, the
   // first board that shows it; else the home board.
   const [boardId, setBoardId] = useState(() => {
     if (initialBoard && boards.some((b) => b.id === initialBoard)) return initialBoard;
-    const showing = initialEdit ? boards.find((b) => b.layout.sections.some((r) => r.widget === initialEdit && !r.hidden)) : undefined;
-    return (showing ?? boards[0]).id;
+    return ((initialEdit && showing(initialEdit)) || boards[0]).id;
   });
+  // Back to this page, the address names the widget last open on it, not the
+  // one the page was first opened for (#1374): on a board that has it.
+  useLayoutEffect(() => {
+    const named = initialEdit && editInAddress();
+    if (!named || named === initialEdit || rowOn(boardId, named)) return;
+    const on = showing(named);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- once, as the page opens
+    if (on) setBoardId(on.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the page opens
+  }, []);
   const boardIndex = Math.max(0, boards.findIndex((b) => b.id === boardId));
   const board = boards[boardIndex];
   const name = boardName(board);
@@ -539,7 +550,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           <p id={templateNote} className="basis-full text-xs text-ink-50">
             {template === "empty"
               ? "It starts empty: show widgets on it from the list below. Widgets are shared, so the same notes card can sit on two boards."
-              : `${templateOf(template).blurb} It opens in the layout editor. Its cards are its own, and your other boards stay as they are.`}
+              : `${blurbOf(template, d.settings.media.enabled)} It opens in the layout editor. Its cards are its own, and your other boards stay as they are.`}
             {(template === "media" || template === "lab") && d.integrations.length === 0 && " No service is connected yet, so its first tile waits for one (Integrations)."}
           </p>
           {makeError && (

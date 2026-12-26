@@ -1,3 +1,4 @@
+import { serializeForScript } from "@/lib/serialize";
 import { applyFolds } from "./areaFolds";
 import { LARGE_QUERY, TABLET_QUERY } from "./useIsLarge";
 
@@ -207,19 +208,102 @@ export const gridCells = (grid: HTMLElement): HTMLElement[] => [
   ...Array.from(grid.querySelectorAll<HTMLElement>("[data-area-grid] > *")),
 ];
 
-// The inline script that runs `packGrid` on the grid just before it, on a
-// tablet's screen or larger, and again as its cells resize (a slow card
-// streaming in, the fonts arriving) until useGridLayout takes over and stops
-// it. Before that, on any screen, `foldKey` has it open and fold the
-// sections as this device left them (#829, components/areaFolds.ts).
-export function prepackScript(gap: number, foldKey?: string): string {
-  return (
-    `(function(){var g=document.currentScript&&document.currentScript.previousElementSibling;if(!g)return;` +
-    (foldKey === undefined ? "" : `try{(${applyFolds.toString()})(g,localStorage.getItem(${JSON.stringify(foldKey)}))}catch(e){}`) +
-    `if(typeof ResizeObserver!=="function"||!matchMedia("${TABLET_QUERY}").matches)return;` +
-    `var p=(${packGrid.toString()}),f=0,run=function(){p(g,${JSON.stringify(gap)},true,!matchMedia("${LARGE_QUERY}").matches)};` +
-    `try{run()}catch(e){return}` +
-    `var ro=new ResizeObserver(function(){cancelAnimationFrame(f);f=requestAnimationFrame(run)});` +
-    `ro.observe(g);var c=g.querySelectorAll(":scope > *, [data-area-grid] > *");for(var i=0;i<c.length;i++)ro.observe(c[i]);g.__prepack=ro})()`
-  );
+// What the script before the grid leaves on it: for the one after it to say the
+// grid is whole, and for useGridLayout to stop it.
+export type Prepacked = HTMLElement & { __prepack?: { whole(): void; disconnect(): void } };
+
+// Runs `pack` on the grid that comes after `script` as its cards arrive. A page
+// comes in pieces, and the browser may paint after any of them: run once, from
+// a script after the grid, it left the cards already in to be painted in source
+// order, and then jump (#1311). What has arrived is laid out before each paint
+// instead, and a card's place goes by those before it, so it stays there. One
+// that changes size later (a slow card streaming in, the fonts arriving) is
+// laid out too, until useGridLayout takes over. `fold` has the sections as this
+// device left them (#829, areaFolds.ts), on any screen.
+//
+// `order`: the places on a wide screen, where phones have an order of their own
+// (#828) and the page comes in that one. There a card may arrive after those it
+// goes before, which aren't shown until it's in.
+//
+// Run as text, as packGrid is, so nothing in it is from outside it either.
+function prepack(script: Element | null, pack: (grid: HTMLElement) => void, fold: ((grid: HTMLElement) => void) | null, order: number[] | null, tablet: string, large: string): void {
+  if (!script || !script.parentNode) return;
+  const packs = typeof ResizeObserver === "function" && matchMedia(tablet).matches;
+  const waits = packs && order !== null && matchMedia(large).matches;
+  if (!packs && !fold) return;
+  let grid: Prepacked | null = null;
+  let frame = 0;
+  let watched = 0;
+  const cards = () => Array.from(grid!.children) as HTMLElement[];
+  const show = () => cards().forEach((c) => c.style.removeProperty("visibility"));
+  // Leaves out those with one before them still to come; the last one in may
+  // not be all there. By the order written on each: once it had been asked for
+  // its style, a card that changes slowly would fade out rather than not be
+  // shown.
+  const hold = () => {
+    const at = cards().map((c) => Number(c.style.getPropertyValue("--wide-order")));
+    const there = at.slice(0, -1);
+    const next = order!.find((n) => there.indexOf(n) < 0);
+    cards().forEach((c, i) => {
+      if (next !== undefined && at[i] >= next) c.style.visibility = "hidden";
+      else c.style.removeProperty("visibility");
+    });
+  };
+  const run = () => {
+    try {
+      if (fold) fold(grid!);
+    } catch {}
+    if (!sizes) return;
+    try {
+      pack(grid!);
+    } catch {}
+    const cells = grid!.querySelectorAll(":scope > *, [data-area-grid] > *");
+    for (; watched < cells.length; watched++) sizes.observe(cells[watched]);
+  };
+  // Once before the next paint, however much changes until then.
+  const soon = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(run);
+  };
+  const sizes = packs ? new ResizeObserver(soon) : null;
+  let whole = false;
+  const arrivals = new MutationObserver(() => {
+    if (!grid) {
+      grid = script.nextElementSibling as Prepacked | null;
+      if (!grid) return;
+      grid.__prepack = {
+        whole() {
+          whole = true;
+          run();
+          show();
+        },
+        disconnect() {
+          arrivals.disconnect();
+          if (sizes) sizes.disconnect();
+          cancelAnimationFrame(frame);
+          show();
+        },
+      };
+      if (sizes) sizes.observe(grid);
+      arrivals.disconnect();
+      arrivals.observe(grid, { childList: true, subtree: true });
+    }
+    if (waits && !whole) hold();
+    soon();
+  });
+  arrivals.observe(script.parentNode, { childList: true });
+  // A page cut short has no script after the grid: what came of it is shown.
+  if (waits)
+    document.addEventListener("DOMContentLoaded", () => {
+      whole = true;
+      if (grid) show();
+    });
 }
+
+// The inline scripts for just before the grid and just after it.
+export function prepackScript(gap: number, foldKey?: string, order?: number[]): string {
+  const pack = `function(g){(${packGrid.toString()})(g,${serializeForScript(gap)},true,!matchMedia("${LARGE_QUERY}").matches)}`;
+  const fold = foldKey === undefined ? "null" : `function(g){(${applyFolds.toString()})(g,localStorage.getItem(${serializeForScript(foldKey)}))}`;
+  return `(${prepack.toString()})(document.currentScript,${pack},${fold},${serializeForScript(order ?? null)},"${TABLET_QUERY}","${LARGE_QUERY}")`;
+}
+export const PREPACKED_SCRIPT = `(function(){var g=document.currentScript&&document.currentScript.previousElementSibling;g&&g.__prepack&&g.__prepack.whole()})()`;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect } from "react";
-import { gridCells, packGrid } from "./packGrid";
+import { gridCells, packGrid, type Prepacked } from "./packGrid";
 import { LARGE_QUERY, TABLET_QUERY } from "./useIsLarge";
 
 const packHere = (grid: HTMLElement, gap: number, linear: boolean) =>
@@ -68,7 +68,7 @@ export function useGridLayout(
 
     const layout = () => packHere(grid, gap, linear);
     // The inline script's passes before this took over (#957) stop here.
-    (grid as HTMLElement & { __prepack?: ResizeObserver }).__prepack?.disconnect();
+    (grid as Prepacked).__prepack?.disconnect();
 
     const schedule = () => {
       cancelAnimationFrame(frame);

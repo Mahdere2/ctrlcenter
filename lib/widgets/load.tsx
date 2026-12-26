@@ -17,8 +17,9 @@ import FeedWidget from "@/components/widgets/FeedWidget";
 import MediaWidget, { MediaWidgetOff } from "@/components/widgets/MediaWidget";
 import SectionTitle from "@/components/SectionTitle";
 import { asCalendar, lastReadFailed, readCalendar, readCalendarRange } from "../calendar-fetch";
-import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
+import { FEED_COLORS, LATER_LISTED, aheadRows, entryOver, entrySpan, eventEntries, listPicks, weekPicks, type CalendarEntry, type CalendarSource } from "../calendar-page";
 import { readCalendarExtras } from "../calendar-page-load";
+import { dayKeyAt } from "../calendar";
 import { fetchFeeds, knownFeedTitle } from "../feed";
 import { pictureSrc } from "../feed-picture";
 import { cardForecast, fetchForecast, fetchWeather } from "../weather";
@@ -160,14 +161,25 @@ const LOADERS: Loader[] = [
     const t = ctx.now.getTime();
     const zone = isValidTimeZone(ctx.settings.timezone) ? ctx.settings.timezone : "UTC";
     const nodes: Record<string, ReactNode> = {};
+    const unanswered: string[] = [];
     const place = (id: string) => ctx.widgets.findIndex((w) => w.id === id);
-    const calendars = shownOf(ctx, "calendar")
-      .filter((cal) => cal.url.trim() !== "")
+    // One with no address yet has no events of its own, and is there while
+    // what it shows beside them has something (#1294): holidays and
+    // announcements need no address. What a calendar with one on the board
+    // shows is that one's: the stock card, never set up, would have a second
+    // "Upcoming" there, and take the holidays from the first.
+    const addressed = (cal: InstanceOf<"calendar">) => cal.url.trim() !== "";
+    const onShow = shownOf(ctx, "calendar");
+    const theirs = new Set(onShow.filter((cal) => addressed(cal) && !ctx.widgets[place(cal.id)].hidden).flatMap((cal) => cal.sources));
+    const calendars = onShow
+      .map((cal) => (addressed(cal) ? cal : { ...cal, sources: cal.sources.filter((s) => !theirs.has(s)) }))
+      .filter((cal) => addressed(cal) || cal.sources.length > 0)
       .sort((a, b) => place(a.id) - place(b.id));
     const answers = await Promise.all(
       calendars.map(async (cal) => {
         const month = cal.homeView === "month";
         const own = (async () => {
+          if (!addressed(cal)) return [];
           const auth = await getCalendarAuth(cal.id);
           // null: the calendar couldn't be read, which the card says (#954).
           return asCalendar(cal.id, () => (month ? readCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth) : readCalendar(cal.url, CARD_EVENTS, auth)));
@@ -184,7 +196,7 @@ const LOADERS: Loader[] = [
         // One set to hide when empty stays hidden while it's slow, as it may
         // have nothing to show (#955), but not from the admin when it couldn't
         // be read the last time (#1322).
-        const hides = answer.late && cal.hideWhenEmpty && !(ctx.isAdmin && (await asCalendar(cal.id, async () => lastReadFailed(cal.url, await getCalendarAuth(cal.id)))));
+        const hides = answer.late && (cal.hideWhenEmpty || !addressed(cal)) && !(ctx.isAdmin && addressed(cal) && (await asCalendar(cal.id, async () => lastReadFailed(cal.url, await getCalendarAuth(cal.id)))));
         return { read, answer, hides };
       })
     );
@@ -217,7 +229,7 @@ const LOADERS: Loader[] = [
         />
       );
       if (answer.late) {
-        if (hides) return;
+        if (hides) return void unanswered.push(cal.id);
         const showTitle = showsTitle(ctx, cal.id);
         nodes[cal.id] = (
           <Suspense
@@ -246,12 +258,21 @@ const LOADERS: Loader[] = [
       // empty: the admin, who can put it right, is told (#1322).
       const counts = (e: CalendarEntry) => e.source === CARD_SOURCE.id || (e.start < t + 7 * DAY && !entryOver(e, t, zone));
       if (cal.hideWhenEmpty && !value.entries.some(counts) && !(ctx.isAdmin && value.unreadable)) return;
+      // With no address, one has nothing but these: not a holiday that's past,
+      // in the days read behind for other zones and for a month's view.
+      const thisMonth = dayKeyAt(t, zone).slice(0, 7);
+      const drawn = (e: CalendarEntry) => {
+        if (!month) return !entryOver(e, t, zone);
+        const [first, last] = entrySpan(e, zone, t).map((day) => day.slice(0, 7));
+        return first <= thisMonth && thisMonth <= last;
+      };
+      if (!addressed(cal) && !value.entries.some(drawn) && !value.sources.some((s) => s.unread || s.late)) return;
       nodes[cal.id] = card(value);
       const row = ctx.widgets[place(cal.id)];
       if (month || row.hidden) return;
       for (const e of cardShows(value.entries, value.sources, t, zone, cal.count, row.span)) if (e.source !== CARD_SOURCE.id) listed.add(keyOf(e));
     });
-    return { nodes };
+    return { nodes, ...(ctx.isAdmin && unanswered.length > 0 ? { unanswered } : {}) };
   },
 
   // One rendered card per active feed widget (enabled with at least one URL);

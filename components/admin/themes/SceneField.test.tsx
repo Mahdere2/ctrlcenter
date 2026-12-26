@@ -110,5 +110,7 @@ describe("a site theme's scene", () => {
     await user.click(field());
     expect(tiles()[0].querySelector<HTMLElement>("[aria-hidden]")!.getAttribute("style")).not.toBe(light);
     expect(light).not.toContain("var(--background)");
+    // And with the system's high contrast on, which left it blank (#1371).
+    expect(none.className).toContain("forced-color-adjust-none");
   });
 });

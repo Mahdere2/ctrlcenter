@@ -66,6 +66,16 @@ describe("buildStatusFeed (#295)", () => {
     expect(undated).toContain(`<updated>${new Date(NOW - 60 * MIN).toISOString()}</updated>`);
   });
 
+  // A feed reader shows the text as it comes: "Wi-Fi is **down**" (#1260).
+  it("gives an announcement's words without its Markdown, and a link's address", () => {
+    const body = "Wi-Fi is **down** for an hour.\nSee [the plan](https://wiki.test/plan) or `ping nas`.";
+    const xml = buildStatusFeed({
+      ...base,
+      announcements: [{ id: "a1", kind: "info", title: "Router swap", body, startsAt: "", endsAt: "", apps: [] }],
+    });
+    expect(xml).toContain('<content type="text">Wi-Fi is down for an hour.\nSee the plan (https://wiki.test/plan) or ping nas.</content>');
+  });
+
   it("keeps the newest entries", () => {
     const outages = Array.from({ length: MAX_FEED_ENTRIES + 5 }, (_, i) => ({
       app,

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { gridCells, packGrid, prepackScript } from "./packGrid";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PREPACKED_SCRIPT, gridCells, packGrid, prepackScript, type Prepacked } from "./packGrid";
 
 // A grid of cells whose measured heights are given (jsdom lays nothing out).
 function gridOf(heights: number[], space: Record<number, Record<string, string>> = {}) {
@@ -235,19 +235,24 @@ describe("a section's cards (#829)", () => {
 });
 
 describe("the grid's first layout, as an inline script (#957)", () => {
-  const run = (grid: HTMLElement, gap: number, foldKey?: string) => {
+  const run = (code: string, put: (script: HTMLElement) => void) => {
     const script = document.createElement("script");
-    grid.after(script);
+    put(script);
     Object.defineProperty(document, "currentScript", { value: script, configurable: true });
     try {
-      new Function(prepackScript(gap, foldKey))();
+      new Function(code)();
     } finally {
       Object.defineProperty(document, "currentScript", { value: null, configurable: true });
     }
   };
-
-  it("lays out the grid before it on a large screen, and leaves its observer for the hook to stop", () => {
-    const observed: Element[] = [];
+  let frames: Map<number, () => void>;
+  let observed: Element[];
+  beforeEach(() => {
+    frames = new Map();
+    observed = [];
+    let last = 0;
+    vi.stubGlobal("requestAnimationFrame", (f: () => void) => (frames.set(++last, f), last));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     vi.stubGlobal(
       "ResizeObserver",
@@ -255,22 +260,123 @@ describe("the grid's first layout, as an inline script (#957)", () => {
         observe(el: Element) {
           observed.push(el);
         }
-        disconnect() {}
+        disconnect() {
+          observed = [];
+        }
       }
     );
-    const grid = gridOf([100, 40]);
-    run(grid, 32);
+  });
+  // The page in pieces: `piece` puts some of it in, and what's painted then is
+  // what a frame's callbacks have left. `whole` is the script after the grid.
+  function board(...args: Parameters<typeof prepackScript>) {
+    const grid = gridOf([]);
+    run(prepackScript(...args), (script) => grid.before(script));
+    // As it's parsed: the script is run before there's a grid.
+    grid.remove();
+    return {
+      grid,
+      piece: async (put: () => void) => {
+        put();
+        if (!grid.isConnected) document.body.append(grid);
+        await Promise.resolve();
+        const due = [...frames.values()];
+        frames.clear();
+        due.forEach((f) => f());
+      },
+      whole: async () => {
+        await Promise.resolve();
+        run(PREPACKED_SCRIPT, (script) => grid.after(script));
+      },
+    };
+  }
+  const cellOf = (height: number, order?: number) => {
+    const cell = gridOf([height]).children[0] as HTMLElement;
+    cell.parentElement!.remove();
+    if (order !== undefined) cell.style.setProperty("--wide-order", String(order));
+    return cell;
+  };
+  const places = (grid: HTMLElement) => (Array.from(grid.children) as HTMLElement[]).map((c) => [c.style.gridColumnStart, c.style.gridRowStart]);
+
+  it("lays out the grid after it on a large screen, and leaves its observer for the hook to stop", async () => {
+    const { grid, piece, whole } = board(32);
+    await piece(() => grid.append(cellOf(100), cellOf(40)));
+    await whole();
     expect((grid.children[0] as HTMLElement).style.gridRowEnd).toBe("span 33");
-    expect(observed).toHaveLength(3);
-    expect((grid as unknown as { __prepack?: unknown }).__prepack).toBeDefined();
+    expect(observed).toEqual([grid, ...grid.children]);
+    (grid as Prepacked).__prepack!.disconnect();
+    expect(observed).toEqual([]);
+    grid.append(cellOf(40));
+    await Promise.resolve();
+    expect(frames.size).toBe(0);
   });
 
-  it("has the sections as this device left them, on any screen (#829)", () => {
+  // Painted with some of its cards in and none of them packed, a long board
+  // jumped once the rest and the script after them were there.
+  it("lays out what has arrived before each paint, where it stays (#1311)", async () => {
+    vi.stubGlobal("getComputedStyle", () => ({ order: "0", gridColumnEnd: "span 12" }));
+    const { grid, piece, whole } = board(32);
+    await piece(() => grid.append(cellOf(400), cellOf(100)));
+    expect(places(grid)).toEqual([["1", "1"], ["13", "1"]]);
+    const first = places(grid);
+    await piece(() => grid.append(cellOf(100), cellOf(100)));
+    expect(places(grid)).toEqual([...first, ["13", "34"], ["13", "67"]]);
+    const all = places(grid);
+    await whole();
+    expect(places(grid)).toEqual(all);
+    expect(observed).toEqual([grid, ...grid.children]);
+  });
+
+  it("lays out a card again when more of it arrives", async () => {
+    const { grid, piece } = board(32);
+    const card = cellOf(20);
+    await piece(() => grid.append(card));
+    expect(card.style.gridRowEnd).toBe("span 13");
+    card.getBoundingClientRect = () => ({ height: 100 }) as DOMRect;
+    await piece(() => card.append(document.createElement("p")));
+    expect(card.style.gridRowEnd).toBe("span 33");
+  });
+
+  // The page's own order is then the phone's (#828).
+  it("shows a wide screen's cards once those before them are in, where phones have their own order", async () => {
+    const shown = () => (Array.from(grid.children) as HTMLElement[]).map((c) => c.style.visibility !== "hidden");
+    const { grid, piece, whole } = board(32, undefined, [0, 1, 2, 5]);
+    // The last one in may be only half there.
+    await piece(() => grid.append(cellOf(40, 0)));
+    expect(shown()).toEqual([false]);
+    await piece(() => grid.append(cellOf(40, 5), cellOf(40, 2)));
+    expect(shown()).toEqual([true, false, false]);
+    await piece(() => grid.append(cellOf(40, 1)));
+    expect(shown()).toEqual([true, false, false, false]);
+    await whole();
+    expect(shown()).toEqual([true, true, true, true]);
+  });
+
+  it("can't be closed early by a value written into it", () => {
+    expect(prepackScript(32, "</script><b>")).not.toContain("</script>");
+  });
+
+  it("shows what came of a page cut short", async () => {
+    const { grid, piece } = board(32, undefined, [0, 1, 2]);
+    await piece(() => grid.append(cellOf(40, 2), cellOf(40, 0)));
+    expect((grid.children[0] as HTMLElement).style.visibility).toBe("hidden");
+    document.dispatchEvent(new Event("DOMContentLoaded"));
+    expect([...grid.children].map((c) => (c as HTMLElement).style.visibility)).toEqual(["", ""]);
+  });
+
+  it("shows them all where it's the phone's order, or once the hook takes over", async () => {
+    const { grid, piece } = board(32, undefined, [0, 1]);
+    await piece(() => grid.append(cellOf(40, 1)));
+    expect((grid.children[0] as HTMLElement).style.visibility).toBe("hidden");
+    (grid as Prepacked).__prepack!.disconnect();
+    expect((grid.children[0] as HTMLElement).style.visibility).toBe("");
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("48rem") }));
+    const tablet = board(32, undefined, [0, 1]);
+    await tablet.piece(() => tablet.grid.append(cellOf(40, 1)));
+    expect((tablet.grid.children[0] as HTMLElement).style.visibility).toBe("");
+  });
+
+  it("has the sections as this device left them, on any screen (#829)", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
-    const grid = gridOf([]);
-    const { cell } = sectionOf([100], { open: false });
-    grid.append(cell);
-    const state = () => [cell.dataset.open, cell.querySelector("button")!.getAttribute("aria-expanded")];
     for (const [kept, now] of [
       [null, "false"],
       ['{"home/s":true}', "true"],
@@ -281,8 +387,10 @@ describe("the grid's first layout, as an inline script (#957)", () => {
     ] as const) {
       if (kept === null) localStorage.removeItem("folds");
       else localStorage.setItem("folds", kept);
-      run(grid, 32, "folds");
-      expect(state()).toEqual([now, now]);
+      const { grid, piece } = board(32, "folds");
+      const { cell } = sectionOf([100], { open: false });
+      await piece(() => grid.append(cell));
+      expect([cell.dataset.open, cell.querySelector("button")!.getAttribute("aria-expanded")]).toEqual([now, now]);
     }
     localStorage.clear();
   });
@@ -290,30 +398,29 @@ describe("the grid's first layout, as an inline script (#957)", () => {
   // In pixels, a browser with its text set larger had 24 columns' places in
   // the two the stylesheet gives it there, most cards 0px wide.
   it("changes over where the stylesheet does, in rem", () => {
-    expect(prepackScript(32)).toContain('matchMedia("(min-width: 48rem)")');
-    expect(prepackScript(32)).toContain('matchMedia("(min-width: 64rem)")');
+    expect(prepackScript(32)).toContain('"(min-width: 48rem)"');
+    expect(prepackScript(32)).toContain('"(min-width: 64rem)"');
     expect(prepackScript(32)).not.toMatch(/min-width: \d+px/);
   });
 
   // #1173: a tablet held upright has two columns.
-  it("lays out a tablet's two columns too", () => {
+  it("lays out a tablet's two columns too", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("48rem") }));
-    vi.stubGlobal("ResizeObserver", class { observe() {} });
     vi.stubGlobal("getComputedStyle", () => ({ order: "0", gridColumnEnd: "span 1" }));
-    const grid = gridOf([100, 100, 40]);
-    run(grid, 32);
-    expect((Array.from(grid.children) as HTMLElement[]).map((c) => [c.style.gridColumnStart, c.style.gridRowStart])).toEqual([
+    const { grid, piece } = board(32);
+    await piece(() => grid.append(cellOf(100), cellOf(100), cellOf(40)));
+    expect(places(grid)).toEqual([
       ["1", "1"],
       ["2", "1"],
       ["1", "34"],
     ]);
   });
 
-  it("does nothing on a small screen, where the hook's first pass is the same as none", () => {
+  it("does nothing on a small screen, where the hook's first pass is the same as none", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
-    vi.stubGlobal("ResizeObserver", class {});
-    const grid = gridOf([100]);
-    run(grid, 32);
+    const { grid, piece, whole } = board(32);
+    await piece(() => grid.append(cellOf(100)));
+    await whole();
     expect(grid.style.gridAutoRows).toBe("");
   });
 });

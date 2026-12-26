@@ -13,7 +13,8 @@ import { MAX_INTEGRATIONS } from "@/lib/schema/integrations";
 import { Button, Card, TextArea, subCardClasses } from "./ui";
 import { CopyUrlField, useOrigin } from "./CopyUrlField";
 import { useToast } from "./Toast";
-import { checkHref, intervalWords } from "./checks/checksView";
+import { intervalWords } from "@/lib/status";
+import { checkHref } from "./checks/checksView";
 import { apiErrorMessage } from "./apiError";
 import { fetchWithReauth } from "./reauth";
 

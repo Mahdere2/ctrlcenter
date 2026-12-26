@@ -115,6 +115,16 @@ describe("sanitizePrefs", () => {
     });
   });
 
+  // #1252: a long name stopped mid-word, with room to spare after it.
+  it("shows where it cut a long label", () => {
+    const label = "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch, Isle of Anglesey, Wales, GB";
+    const kept = sanitizePrefs({ location: { latitude: 53.2, longitude: -4.2, label } }).location!.label!;
+    expect(kept).toHaveLength(80);
+    expect(kept).toMatch(/^Llanfairpwll.*…$/);
+    // Read again, it isn't cut again.
+    expect(sanitizePrefs({ location: { latitude: 53.2, longitude: -4.2, label: kept } }).location!.label).toBe(kept);
+  });
+
   it("rejects out-of-range or non-numeric coordinates", () => {
     expect(sanitizePrefs({ location: { latitude: 200, longitude: 0 } }).location).toBeUndefined();
     expect(

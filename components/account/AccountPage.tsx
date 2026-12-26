@@ -17,6 +17,7 @@ import { keepsOwnPrefs, waitsForSignIn } from "@/lib/account-prefs-client";
 import type { Promote } from "@/lib/prefs";
 import { useLookLine } from "./useLookLine";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
+import type { SiteThemeTile } from "@/lib/site-theme";
 import LookSection from "./LookSection";
 import { SYNC_BADGE, SaveBar, SaveStrip, SaveWords, WaitingIcon, lineShows, offline, saysWhatWasntKept, troubled, unsavedSections, useLineFocus, useSaveLine } from "./SaveLine";
 import PreferencesSection, { takeSwitched } from "./PreferencesSection";
@@ -76,7 +77,7 @@ export default function AccountPage(props: {
   // What its bell tells it about (#635); null while an admin has members'
   // notifications off.
   notifications?: NotificationChoices | null;
-  theme: { packs: ThemePack[]; policy: VisitorTheming; promote?: Promote; siteTheme?: string };
+  theme: { packs: ThemePack[]; policy: VisitorTheming; promote?: Promote; siteTheme?: SiteThemeTile };
 }) {
   return (
     <ToastProvider>

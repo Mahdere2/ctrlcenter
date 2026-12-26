@@ -27,6 +27,7 @@ concurrency:
 jobs:
   caches:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: write # delete caches
     steps:
@@ -53,6 +54,7 @@ jobs:
 
   images:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       packages: write # delete image versions
     steps:

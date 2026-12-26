@@ -45,6 +45,11 @@ describe("currentNotices", () => {
     ]);
   });
 
+  it("gives their words without the marks of their Markdown, which nothing formats there", () => {
+    const got = currentNotices([notice({ body: "**Slow** until 5\nSee [the wiki](https://wiki.lan)" })], { ...off, enabled: true, message: "*Movie night* at 8" }, NOW);
+    expect(got.map((n) => n.detail ?? n.title)).toEqual(["Slow until 5\nSee the wiki (https://wiki.lan)", "Movie night at 8"]);
+  });
+
   it("gives the banner a new key when its words change, and none while it's off", () => {
     const a = currentNotices([], { ...off, enabled: true, message: "One" }, NOW)[0].key;
     const b = currentNotices([], { ...off, enabled: true, message: "Two" }, NOW)[0].key;

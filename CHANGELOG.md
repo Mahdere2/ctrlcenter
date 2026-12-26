@@ -36,7 +36,7 @@ here.
 
 ### Changed
 
-- **A calendar card shows more of what's coming** (#1224): public holidays, announcements and maintenance, and countdowns, episodes and films if you choose, on a kiosk's week too. A wide card is the next seven days, and a named calendar heads its card.
+- **A calendar card shows more of what's coming** (#1224): public holidays, announcements and maintenance, and countdowns, episodes and films if you choose, on a kiosk's week too. One with no address yet appears while it has some of these. A wide card is the next seven days.
 - **The calendar page fits the screen it's on** (#1150): a phone no longer lists today twice and its week starts from today, a tablet on its side shows seven days across, the arrow keys go on into the next month, and links in notes can be pressed.
 - **The Reading page is worth opening** (#1147): across the screen, it says what's new since you last looked, leads with the day's stories, then the rest by day, with times. Each feed has a chip; feed cards link to it, and can stay off it or keep their pictures off.
 - **A status card can list your apps** (#1227): what's down first, each with its uptime over a day, a week or a month, its last response and, where there's room, its history. The card can keep to a group, a tag or the apps you pick.
@@ -74,13 +74,16 @@ here.
 - **Alerts remember what was down through a long stop** (#1366): once CtrlCenter had been off for over 90 minutes, an app that had come back was never said to, and one still down was said to be down again.
 - **Two-factor's screens look right** (#1101): recovery codes are in the page's own font, and a button tapped on a phone no longer keeps a colored ring.
 - **Searching for a page by its name puts it first** (#1146): with bookmarks in a group called Reading, "Reading" opened one of those.
-- **The admin's search opens what you looked for** (#875): "Sonarr API key" lands on the key, not the top of Sonarr's settings, and choosing an integration or a channel opens it when you're already on its page. On a phone, what it lands on stays clear of the bottom bar.
+- **The admin's search opens what you looked for** (#875, #1364): "Sonarr API key" lands on the key and "Phone quiet hours" on those, as the result says, and choosing a service or a channel opens it when you're already on its page. On a phone, it clears the bottom bar.
+- **Opening a service or a channel from the search doesn't leave the cursor in its name** (#1364), where the next key typed renamed it.
 - **The Status page says when it has no apps to show** (#1101), as to a visitor when they're all for members: it said *Checking services…* for good.
 - **The Status page says when apps were checked** (#1343): "Updated 2m ago" stayed put when you pressed Refresh, which reads the last check rather than making one.
+- **An outage names its day once** (#1260): "Dec 22, 9:35 – 10:01 PM" on its app's status page. The status feed and members' notifications leave out an announcement's asterisks, and a name such as file_name_here keeps its underscores.
 - **A board's long name no longer widens Boards & widgets on a phone** (#1101).
+- **A board with cards on it no longer says "Nothing here yet"** (#1294) on a site with no apps or bookmarks. Deleting a board puts its name in quotes, where one called "The Den" read "Delete the The Den board?".
 - **Settings stay in step between your devices** (#1102, #1108, #1110): a page left open shows another device's change within a minute, without loading again, pins from two devices are all kept, and a change not saved yet, or not kept, is marked on your avatar and named in My account.
 - **Long app names fit among a phone's favorites** (#1102), and My board no longer offers a group you've hidden.
-- **A push check keeps its job's last call through a restart** (#766, #1360): one that was down read as up, as it did once given a longer interval, and on a server restarted every day a daily job could stop unnoticed.
+- **A push check keeps its job's last call through a restart** (#766, #1360, #1373): one that was down read as up, as it did once given a longer interval, and on a server restarted every day a daily job could stop, or never call at all, unnoticed.
 - **On a phone, Monitors marks which apps follow the site's interval** (#1098), as its note said, and the note leaves out what isn't in the table.
 - **A letter icon keeps its shape on a phone** in the admin's Apps and Bookmarks lists, where long labels squeezed it.
 - **Small gray text reads wherever the background glows** (#1273): dates and notes on a card, such as "62% humidity", keep a contrast of 4.5:1 over every scene in every theme. In Frostbite and Daybreak, whose scenes are the brightest, less of them shows through a card.
@@ -92,13 +95,16 @@ here.
 - **Two tabs on Admin → Themes no longer undo each other** (#1346): an edit in one put back every other theme as that tab had loaded it, and the site's look with it. Now only the themes you change are saved.
 - **Two layout editors open on one board no longer undo each other** (#1314): the second to save put the board back as it had loaded it. Both changes are kept now, or you're asked which one to keep.
 - **Back shows an admin page first opened by a link to add something** (#1349): the address changed, and the page before it stayed on the screen.
+- **Back to an admin page a link had opened an item on leaves its editor closed** (#1374), when it was closed before you left. With another one opened since, that's the one that opens.
+- **On a phone, Tab goes down a list's row in Admin as you see it** (#1313): its fields, then the arrows that move it. The arrows came first.
 - **Going Back into Admin and straight on to a setting lands on it** (#1350): its page opened at the top. A page picked in the sidebar as quickly has the keyboard on its heading, too.
 - **Text typed very fast into a card's settings keeps every letter** (#1262): a barcode scanner or a text expander could lose one in fifty. The admin's other settings that save as you type had the same.
-- **A calendar set to hide when empty no longer hides from admins when it can't be read** (#1322): they see the card saying so. With an address and nothing coming up, the layout editor no longer says it has no address.
+- **A calendar set to hide when empty no longer hides from admins when it can't be read** (#1322, #1374): they see the card saying so. The layout editor says when nothing's coming up, or when it hadn't answered yet, not that it has no address.
 - **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.
 - **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.
 - **A backup over 10 MB can be restored** (#1338): one with a few wallpapers or fonts in it was refused as not a valid file. When a reverse proxy refuses it as too large, or the disk is full, the Backup page says so.
-- **A backup with more than 300 uploaded icons can be restored** (#1344): its export carried them all, and the import said they were invalid.
+- **A backup with more than 300 uploaded icons can be restored** (#1344, #1373), as can one made with an empty or oversized image among them, which is now left out: the import said they were invalid.
+- **A member's email that was waiting when CtrlCenter stopped** (#1373) is tried for the rest of its hour once it's back, where a stop of an hour threw it away.
 - **An icon, a font, a badge or a poster opened at its own address keeps its own, stricter security policy** (#1339), which the pages' was sent in place of. An uploaded SVG's script didn't run before either.
 - **Changing your password asks for the current one once** (#1194), with no "Confirm it's you" straight after. With a second factor on, it can still ask for that.
 - **config.yaml keeps its comments after an integration is removed by hand** (#1148): its id, left under the Media page's feeds, could make a later save rewrite the file without them.
@@ -131,12 +137,15 @@ here.
 - **An uptime over 24 hours counts 24 of them** (#1258): it counted 25, so an app could read 96.6% beside a history that was all green.
 - **A right click on the Reading page no longer marks a story read**: opening it still does, with the middle button too (#1228).
 - **A calendar event that ends at midnight says its day once** in its details: 9:00 PM – 12:00 AM, not both dates in full (#1225).
+- **Fill row takes all the room beside a card** (#1259), and the board editor offers it wherever there is some: it could stop short, or not be there.
+- **The board editor fits a tablet and a phone better** (#1250, #1259, #1313): the buttons over a card are as big as a finger needs, the site bar's words keep clear of its search, and *Done* stays on the screen when a save fails or the text is large.
 - **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
 - **Fonts show where they're set**: a theme's preview uses its text font, a phone's app group titles the heading font, and Site look has light mode's heading font. My account names a look by its fonts too (#823).
 - **Polish, Czech, Turkish and other Central European letters are in the font chosen** (#1266), where they came from another one in the middle of a word. Only a page that uses one downloads them. Fredoka and Orbitron don't have them.
 - **A scrolling group of apps keeps its distance from the next heading** (#1319): in Glass, Aero, Frost and Gradient, a row cut off at the end ran right up against it.
 - **A wide font or a 320px phone cuts less** (#1267): the status page's 90d, the calendar's day number, a palette's name, an integration's figure and an app's name stay whole or end in an ellipsis, the weather page's bars line up, and Reading's date keeps clear of its story count.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
+- **A long board no longer jumps as it opens** (#1311): on a slow connection or a busy machine, its cards could be drawn before they were in their places.
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
 - **A folded group of apps on a phone says when one of them is down** (#1221), "7 apps · 1 down", or in maintenance, and so does a closed section of a board. Folded away, nothing showed it.
@@ -158,7 +167,7 @@ here.
 - **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
 - **An app's status looks and reads the same everywhere** (#1332): the Status page and Admin draw down and maintenance as rings too, and Admin says what needs a look, not "Warning". An app waiting for its first check isn't red. When nothing answers, each page says so.
 - **A phone's app tiles have room for what's on them** (#1332, #1335): the status dot covered a long name's last letter, and a tall icon such as Pi-hole's ran out of its square.
-- **The header card shows its whole focus ring** when you reach its weather or its status line with the keyboard: the card's edge cut it off.
+- **The header card shows its whole focus ring** when you reach its weather or its status line with the keyboard: the card's edge cut it off. No line of its status starts with a dot (#1355).
 - **Editing the default theme's light look leaves light mode alone when that's another theme's**: its status colors, wallpaper and fonts could be written over.
 - **Trying a default theme that brings its own fonts no longer loses the site's**, and a long count in the admin's menu no longer covers a page's name (#823).
 - **The board editor says which board a widget is on**: those on your other boards are folded away and named by board, and two tiles of one service say who each is for. An empty board no longer tells an admin its cards are for others (#1182).
@@ -169,11 +178,14 @@ here.
 - **Disconnecting a service takes its tile off your boards**, where it stayed as a card with no name that showed nothing (#1138).
 - **Long names stay on a phone's screen**: a card's title in the board editor and a long board name on My account no longer make the page wider than the phone, and a long title wraps rather than run over the next card (#1110, #1295).
 - **A design, scene or font misspelled in `config.yaml` is said** (#1286): the site still shows the default in its place, and Overview and the log now name what is wrong and the names that work, in your default theme and the gallery's. Saving keeps them in the file. Thanks, @kekubhai.
+- **A card's title over 60 characters in `config.yaml` is said** (#1261), and so is a holidays country CtrlCenter doesn't know: each was dropped without a word. Overview and the log now name it, and saving keeps it in the file.
+- **The calendar page says Films and "On disc"** (#1248), as the Media page does, where it said Movies and "Physical release". On the Media page, episodes such as "S01E05–E07" stay on one line (#1246).
+- **A partly cloudy night has a cloud** (#1252), where it had the same bare moon as a clear one. A place whose name is too long to keep whole now ends in "…".
 - **A theme's dark picture stays dark on a light page** (#834): in the theme gallery and the theme editor's preview, Atelier's had a light card behind pale words, and a few others had a light page's shading.
 - **Themes with the same look are told apart**: only the one you put on is marked as in use, and *Edit* opens it, where a site copy of your own theme opened instead. A theme added to the site's shows there at once (#1197).
 - **The theme builder says what it did**: what an import left out, that a code or file is damaged, that a name can't be blank. It asks before replacing a look of your own in either mode, *Escape* closes the editor, and the keyboard keeps its place (#1197).
 - **Cards on a board keep the order you gave them** (#1187): one a few pixels taller made the two under it swap sides, and the Tab key went to the right-hand one first. Cards that are nearly level now line up.
-- **An integration tile says what its parts are** (#1173, #1187): what a ring's arc counts, which day each bar is, and "out of reach" when CtrlCenter can't connect. A long name is shown whole, and Sonarr's and Radarr's tiles no longer give one number twice.
+- **An integration tile says what its parts are** (#1173, #1187, #1355): what a ring's arc counts, which day each bar is, and "out of reach" when CtrlCenter can't connect. A long name is shown whole, nothing is said twice, and only the trouble is red.
 - **An integration that fails says what to look at**, as a number card does (#1136, #1138, #1335): an error such as "HTTP 404" comes with what it means, one that's slow isn't called unreachable, and a page opened during an outage shows what it last had, and its age.
 - **A mistyped username or address no longer takes an integration down** (#1099, #1159): it's tried when you save, as a new key is, and one the service turns down or doesn't answer at isn't saved. The one before stays in use, and *Save it anyway* is there.
 - **The Integrations page puts what can't wait first** (#1136, #1138): a failing drive or a critical alert leads, alerts name their server when there are two, one that couldn't be read whole is worth a look, and DNS queries say what time they cover.
@@ -200,7 +212,11 @@ here.
 - **Tapping a field on an iPhone no longer zooms the page in** (#1300): a field's text is at least 16px on a touch screen, and pinching still zooms. On a phone, settings with two fields to a row, such as a world clock's, give each its own line.
 - **Fields and buttons are tall enough for a finger on a phone** (#1309): on sign-in, My account, Help and the admin's pages, and in the layout editor's bar, where some were half as tall as they should be. They stay so on a compact page.
 - **Small buttons are as tall on a tablet as on a phone** (#1340): the admin's Upload, Rename, Delete and others were 30px for a finger, and the choices in a row beside a setting no taller.
+- **Links in a card's list are tall enough for a finger on a tablet** (#1257, #1355): a feed's were 20px, and the bookmarks', the status list's and the headings' were small too. With a mouse they're as they were.
 - **A long word or address in a note stays in its card** (#1381). It ran out of it, and the page scrolled sideways.
+- **Cards look right in more places** (#1371, #1250): on a phone, one no longer keeps its hover color after a tap; a header card's shadow isn't cut off at its sides; and in square designs, posters and *Refresh* are square too.
+- **A scene takes a new theme's colors at once** (#1371): Site look's theme changed, and the stars, petals and other moving scenes stayed in the former one's until a reload.
+- **Themes and Site look show what you'll get** (#1371): a theme's editor opens on the look the page has, Site look's strips draw the site's scene, and the scenes' pictures look like the scenes, with high contrast on too. The words under them are larger.
 - **An outage says which HTTP error caused it** (#1343), as it did a timeout, to admins in an app's list of outages.
 - **Tdarr's Test connection notices a missing or wrong key** (#1368). With Tdarr's sign-in on it passed, and the card then couldn't be read.
 

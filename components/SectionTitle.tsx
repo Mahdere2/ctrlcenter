@@ -24,7 +24,9 @@ export const useInSection = (): boolean => useContext(InSection);
 // The heading above a home-page dashboard section (Applications, Bookmarks,
 // Favorites, the calendar widget, …). Shared so every section's title reads
 // identically. `action` is an optional right-aligned control (e.g. the calendar
-// widget's "View calendar" link).
+// widget's "View calendar" link). On a tablet it's a finger's 44px by reaching
+// into the room around the heading (#1257), so no heading stands taller than
+// the one beside it.
 export default function SectionTitle({
   children,
   action,

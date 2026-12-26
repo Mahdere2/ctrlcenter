@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { DENSITIES, isRenewed, newParts, packBefore, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
+import { DENSITIES, isRenewed, newParts, packBefore, packDesign, packKey, packScene, roleBefore, type ThemePack, type VisitorTheming } from "@/lib/theme";
+import type { SiteThemeTile } from "@/lib/site-theme";
 import type { CustomTheme, Promote } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import { DESIGN_NAMES } from "./theme-builder/constants";
@@ -84,8 +85,8 @@ export default function ThemeBuilder({
   packs: ThemePack[];
   policy?: Exclude<VisitorTheming, "none">;
   promote?: Promote;
-  // The gallery key of the theme the site gives everyone, tagged on its tile.
-  siteTheme?: string;
+  // The theme the site gives everyone, tagged on its tile.
+  siteTheme?: SiteThemeTile;
   // A theme goes on both looks, dark and light, with no switch for which
   // (#980): in the welcome, where someone picks one look for everything.
   bothLooks?: boolean;
@@ -210,7 +211,10 @@ export default function ThemeBuilder({
   // go on Dark and then on Light. Over a look no theme holds, it asks
   // first (#760), as Use the site's theme does.
   const press = async (o: Open, apply: () => void) => {
-    if (!(await askFirst(nameOf(o) ?? "this theme", bothLooks || o.kind === "saved"))) return;
+    // Over changes made to it as it was before an update, it's more than those
+    // that go: it comes with the update's cards (#1371).
+    const newer = o.kind === "pack" && from?.before && packKey(from.pack!) === o.key ? ` ${from.pack!.name} now comes with ${newParts(from.pack!)}.` : "";
+    if (!(await askFirst(nameOf(o) ?? "this theme", bothLooks || o.kind === "saved", "", newer))) return;
     const tile = tileOf(tileKey(o));
     if (tile) holdInPlace(tile);
     apply();
@@ -223,15 +227,16 @@ export default function ThemeBuilder({
   // can't be had back, and then as answered. One of yours goes on both
   // looks, so the one not on screen counts too, and so does a pasted code's
   // (#1197): each was lost without a word. `note`: something else to say
-  // first, which is asked about by itself too.
-  const askFirst = async (name: string, both: boolean, note = ""): Promise<boolean> => {
+  // first, which is asked about by itself too. `also`: what's only said where
+  // there's a question.
+  const askFirst = async (name: string, both: boolean, note = "", also = ""): Promise<boolean> => {
     const risk = d.wouldLose(both ? ["dark", "light"] : [editMode]);
     if (!risk) return !note || d.confirm({ title: `Use ${name}?`, message: note.trim(), confirmLabel: "Use it" });
     const { lost, one, says } = risk;
     const over = lost.includes(editMode) ? "" : `switch to ${lost[0] === "dark" ? "Dark" : "Light"}, `;
     return d.confirm({
       title: `Use ${name}?`,
-      message: says + (packsOnly ? "" : ` To keep ${one ? "it" : "them"}, close this, ${over}then ${open ? "save" : "press Edit and save"} ${one ? "it" : "them"} as a theme.`) + note,
+      message: says + (packsOnly ? "" : ` To keep ${one ? "it" : "them"}, close this, ${over}then ${open ? "save" : "press Edit and save"} ${one ? "it" : "them"} as a theme.`) + note + also,
       confirmLabel: "Use it",
       danger: true,
     });
@@ -331,7 +336,7 @@ export default function ThemeBuilder({
                     name={p.name}
                     // Its density too, where it sets one: no preview shows it.
                     title={[p.name, DESIGN_NAMES[packDesign(p, editMode === "dark")], DENSITIES.find((x) => x.id === p.density)?.name].filter(Boolean).join(" · ")}
-                    badge={siteTheme !== undefined && packKey(p) === siteTheme ? "Site default" : undefined}
+                    badge={packKey(p) !== siteTheme?.key ? undefined : siteTheme.before ? roleBefore("Site default") : "Site default"}
                   >
                     <ForMode
                       hydrated={d.hydrated}

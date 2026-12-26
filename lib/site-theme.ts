@@ -49,6 +49,15 @@ export function siteThemeKey(theme: SiteLook, packs: readonly ThemePack[]): stri
   return pack && packKey(pack);
 }
 
+// The same for the tiles people pick from, with whether the site has it as it
+// was before an update (#1381): the tag said it was the site's, over a picture
+// of what the site doesn't wear (#1371).
+export type SiteThemeTile = { key: string; before: boolean };
+export function siteThemeTile(theme: SiteLook, packs: readonly ThemePack[]): SiteThemeTile | undefined {
+  const key = siteThemeKey(theme, packs);
+  return key === undefined ? undefined : { key, before: siteBefore(theme, packs).theme !== undefined };
+}
+
 // A theme as the site default: record it as the preset and copy its
 // concrete design/scene/colors into the theme fields the layout actually reads.
 // This seeds BOTH modes from the one pack (dark parts + the pack's own light

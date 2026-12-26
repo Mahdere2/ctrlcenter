@@ -7,6 +7,7 @@ import { ConfirmProvider } from "@/components/admin/Confirm";
 import { UploadedFontsProvider } from "@/components/UploadedFonts";
 import { BASE_THEMES, THEME_PACKS, type ThemePack } from "@/lib/theme";
 import { THEMES_KEY, decodeThemeCode, encodeThemeCode, packFromCustomTheme, themeCodeNotes, themesExport, type CustomTheme } from "@/lib/prefs";
+import type { SiteThemeTile } from "@/lib/site-theme";
 import { buttonClasses } from "@/lib/buttons";
 import * as downloads from "@/lib/download";
 import ThemeBuilder from "../ThemeBuilder";
@@ -1335,15 +1336,22 @@ describe("ThemeBuilder: a theme in a palette's colors (#937)", () => {
     });
   });
 
-  it("tags the site's own theme, not always Default", () => {
-    render(
-      <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
-        <ConfirmProvider>
-          <ThemeBuilder packs={THEME_PACKS} siteTheme="Mariana" />
-        </ConfirmProvider>
-      </PrefsProvider>
-    );
-    expect(screen.getAllByText("Site default").map((t) => t.closest("button")!.textContent)).toEqual([expect.stringContaining("Mariana")]);
+  it("tags the site's own theme, not always Default, and says where the site has its earlier look", () => {
+    const tagged = (siteTheme: SiteThemeTile) => {
+      const page = render(
+        <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+          <ConfirmProvider>
+            <ThemeBuilder packs={THEME_PACKS} siteTheme={siteTheme} />
+          </ConfirmProvider>
+        </PrefsProvider>
+      );
+      const tags = screen.getAllByText(/^Site default/).map((t) => [t.closest("li")!.dataset.themeTile, t.textContent]);
+      page.unmount();
+      return tags;
+    };
+    expect(tagged({ key: "Mariana", before: false })).toEqual([["pack:Mariana", "Site default"]]);
+    // Its tile shows the new cards, which the site doesn't have (#1371).
+    expect(tagged({ key: "Bloom", before: true })).toEqual([["pack:Bloom", "Site default (earlier look)"]]);
   });
 });
 

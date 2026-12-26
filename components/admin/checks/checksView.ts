@@ -1,5 +1,5 @@
 import type { AppItem } from "@/lib/schema";
-import { CHECK_TYPES } from "@/lib/status";
+import { CHECK_TYPES, intervalWords } from "@/lib/status";
 import { withHttpScheme } from "@/lib/urls";
 import { addressPort, checkPort } from "@/lib/check-port";
 import { modeFromExpect } from "../apps/appDraft";
@@ -78,23 +78,6 @@ function baseRule(app: AppItem): string {
 // How often it is checked: its own interval, or the site's.
 export function intervalOf(app: AppItem, siteInterval: number): { minutes: number; own: boolean } {
   return app.interval != null ? { minutes: app.interval, own: true } : { minutes: siteInterval, own: false };
-}
-
-// An interval in the largest whole unit it is (#873): "5 min", "hour",
-// "day", "2 days", "week", for "Every …".
-export function intervalWords(minutes: number): string {
-  const units: [number, string][] = [
-    [7 * 24 * 60, "week"],
-    [24 * 60, "day"],
-    [60, "hour"],
-  ];
-  for (const [size, unit] of units) {
-    if (minutes >= size && minutes % size === 0) {
-      const n = minutes / size;
-      return n === 1 ? unit : `${n} ${unit}s`;
-    }
-  }
-  return `${minutes} min`;
 }
 
 // The Checked column's words (#873): how often a check runs, or, for a push

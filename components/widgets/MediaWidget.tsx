@@ -63,7 +63,7 @@ export default function MediaWidget({
             <SiteLink
               href={`/media#${ROW_ANCHORS[kind]}`}
               aria-label={`View all: ${title}`}
-              className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 on-phone:min-h-11 on-phone:text-sm"
+              className="inline-flex shrink-0 items-center text-xs text-ink-45 transition-colors hover:text-ink-80 on-phone:min-h-11 on-phone:text-sm off-phone:pointer-coarse:-my-3.5 off-phone:pointer-coarse:min-h-11"
             >
               View all
             </SiteLink>

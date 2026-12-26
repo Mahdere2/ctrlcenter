@@ -16,7 +16,6 @@ import {
   GRID_COLUMNS,
   WIDGET_LABELS,
   betweenRows,
-  fillSpan,
   phoneWidgets,
   tabletPlaces,
   type LayoutWidget,
@@ -53,7 +52,7 @@ import { FOLDS_KEY, foldKey, setFold, useFolds } from "./areaFolds";
 // visitors never download the editors.
 const WidgetPanel = dynamic(() => import("./WidgetPanel"), { ssr: false });
 import { PackFirst, useGridLayout } from "./useGridLayout";
-import { prepackScript } from "./packGrid";
+import { PREPACKED_SCRIPT, prepackScript } from "./packGrid";
 import { useAnnouncer } from "./useAnnouncer";
 import { useCopies } from "./useCopies";
 import { inArea, useLayoutEditor, type Device } from "./useLayoutEditor";
@@ -392,7 +391,7 @@ export default function Dashboard({
   const emptyReason = ({ id, type }: LayoutWidget): string => {
     // The admin's instances are whole.
     const set = data.instances[id];
-    return widgetEmptyReason(type, { statusEnabled, address: set !== undefined && "url" in set && String(set.url).trim() !== "" });
+    return widgetEmptyReason(type, { statusEnabled, address: set !== undefined && "url" in set && String(set.url).trim() !== "", unanswered: data.unanswered?.includes(id) });
   };
 
   // Every widget with its rendered node. Only the visible cells — not hidden,
@@ -410,6 +409,9 @@ export default function Dashboard({
   const liveCells = cells.filter(({ widget, node }) => !widget.hidden && node !== null);
   const trayCells = cells.filter(({ widget, node }) => widget.hidden || node === null);
   const liveWidgets = liveCells.map(({ widget }) => widget);
+  // Whether there's more on show than what heads every new home, so the page
+  // under it isn't one with nothing on it yet (#1294).
+  const hasCards = liveWidgets.some((w) => w.type !== "greeting" && w.type !== "headerCard");
   // Which of them a phone has, and in what order; and the page's own order
   // for this screen.
   const onPhone = new Map(phoneCards.map((w, i) => [w.id, { at: i, hidden: w.hidden }]));
@@ -1092,10 +1094,9 @@ export default function Dashboard({
     tabletPlaces(there.map(spanOf)).forEach((place, i) => there[i].area === null && tablet.set(there[i].cards[0].id, place));
     for (const { area, cards } of there) if (area !== null) tabletPlaces(cards).forEach((place, i) => tablet.set(cards[i].id, place));
   }
-  // One card, on the page or in the editor, among those `beside` it: the
-  // board's, or its section's. `gone`: held over somewhere else, where it's
-  // drawn too.
-  const drawCell = ({ widget, node }: (typeof cells)[number], at: number, beside: readonly { span: number }[], gone = false) => {
+  // One card, on the page or in the editor, one of `count`: the board's, or
+  // its section's. `gone`: held over somewhere else, where it's drawn too.
+  const drawCell = ({ widget, node }: (typeof cells)[number], at: number, count: number, gone = false) => {
     // Favorites with none pinned shows nothing on a larger screen, so a
     // height or space set for the pins isn't kept for it (#1206): it
     // was a gap for everyone without any.
@@ -1152,7 +1153,7 @@ export default function Dashboard({
         widget={widget}
         label={labelFor(widget)}
         index={at}
-        count={beside.length}
+        count={count}
         cellClass={cellClass}
         node={node}
         effectiveCards={
@@ -1160,7 +1161,6 @@ export default function Dashboard({
             ? cardsFor(widget)
             : undefined
         }
-        fillTo={fillSpan(beside, at)}
         titled={hasHeading(widget.type, data.instances[widget.id])}
         sizedOnPhones={sizedOnPhones(widget.type, data.instances[widget.id])}
         onPhone={phoneView}
@@ -1238,11 +1238,10 @@ export default function Dashboard({
   };
   const drawSection = (item: FlowItem<(typeof cells)[number]>, at: number) => {
     const area = areaOf.get(item.area!)!;
-    const spans = item.cards.map(({ widget }) => widget);
     // One list, so React keeps the frame of a card held over somewhere else,
     // which has the finger's press.
-    const inside = item.cards.map((c, i) => drawCell(c, i, spans));
-    if (away && cardDrag?.home === area.id) inside.push(drawCell(away, item.cards.length, spans, true));
+    const inside = item.cards.map((c, i) => drawCell(c, i, item.cards.length));
+    if (away && cardDrag?.home === area.id) inside.push(drawCell(away, item.cards.length, item.cards.length, true));
     // A phone with its own order has the section where its first card is, and
     // not at all when it leaves every card of it out (#828).
     const there = item.cards.map(({ widget }) => onPhone.get(widget.id)).filter((p) => p !== undefined);
@@ -1309,10 +1308,8 @@ export default function Dashboard({
     );
   };
 
-  // How wide each thing on the board is, a section taking a row of its own.
-  const flowSpans = displayFlow.map((i) => ({ span: i.area === null ? i.cards[0].widget.span : GRID_COLUMNS }));
-  const drawn = displayFlow.map((item, at) => (item.area === null ? drawCell(item.cards[0], at, flowSpans) : drawSection(item, at)));
-  if (away && cardDrag?.home === null) drawn.push(drawCell(away, displayFlow.length, flowSpans, true));
+  const drawn = displayFlow.map((item, at) => (item.area === null ? drawCell(item.cards[0], at, displayFlow.length) : drawSection(item, at)));
+  if (away && cardDrag?.home === null) drawn.push(drawCell(away, displayFlow.length, displayFlow.length, true));
   // What the cards are drawn in: a drag's preview changes only this, and the
   // first pin only how wide a tablet's cards are.
   const drawnSignature = `${gridSignature}|${displayFlow.map((i) => `${i.area ?? ""}:${i.cards.map(({ widget: { id } }) => `${id}${tablet.get(id)?.span ?? ""}${tablet.get(id)?.fill ? "+" : ""}`).join(",")}`).join(";")}`;
@@ -1460,6 +1457,7 @@ export default function Dashboard({
                 : isLarge
                   ? "Phones and most upright tablets follow this order until you give them their own."
                   : "Moving a card here moves it on every screen. Pick Phone to move it on phones and most upright tablets only."}
+            {!phoneView && !isLarge && " Set widths on a larger screen."}
           </p>
           {phoneView && own && (
             <button
@@ -1478,6 +1476,13 @@ export default function Dashboard({
           )}
         </div>
       )}
+      {/* The grid's first layout, as its cards arrive, so they're painted
+          where they'll stay rather than in source order until this has loaded
+          (#957). Before the grid, which can be painted with only some of them
+          in (#1311), and told once they all are. They run only from the
+          server's page: React doesn't run a script it renders, so a later
+          render is inert. */}
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap, !kiosk && (layout.areas?.length ?? 0) > 0 ? FOLDS_KEY : undefined, own ? displayFlow.map((i) => liveIds.indexOf(i.cards[0].widget.id)).sort((a, b) => a - b) : undefined) }} />
       {phoneView ? (
         // A phone, with what it leaves out beside it, in reach however far
         // down the board is scrolled. A card's settings, when they're open,
@@ -1497,11 +1502,7 @@ export default function Dashboard({
       ) : (
         grid
       )}
-      {/* The grid's first layout, as soon as its cards are in the page, so
-          they're painted where they'll stay rather than in source order
-          until this has loaded (#957). It runs only from the server's page:
-          React doesn't run a script it renders, so a later render is inert. */}
-      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prepackScript(layout.gap, !kiosk && (layout.areas?.length ?? 0) > 0 ? FOLDS_KEY : undefined) }} />
+      <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: PREPACKED_SCRIPT }} />
 
       {/* A phone with every card left out (#828) was a blank page. */}
       {!editing && noneOnPhone && (
@@ -1605,7 +1606,8 @@ export default function Dashboard({
         <DragGhost drag={cardDrag} phoneView={phoneView} label={labelFor(draggedCell.widget)} count={cardDrag.from === null ? 1 : together(draggedCell.widget)} look={lookOf(draggedCell.widget)} node={draggedCell.node} />
       )}
 
-      {!editing && !hasAnyContent && !forOthers && (
+      {/* The apps kept from a visitor are said whatever else is on the board. */}
+      {!editing && !hasAnyContent && !forOthers && (empty === "signIn" || empty === "members" || !hasCards) && (
         <p className="text-ink-40">
           {empty === "signIn" ? (
             <>
@@ -1701,7 +1703,7 @@ export default function Dashboard({
             onDone={doneEditing}
             leading={
               <>
-                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={leave} onSwitch={switchBoard} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
+                {boards.length > 0 && <BoardsMenu boards={boards} currentId={boardId} packs={packs} save={saveStatus} saveNow={saveNow} onLeave={leave} onSwitch={switchBoard} mediaPage={!notOffered?.includes("mediaAdded")} own={layout.sections.filter((w) => !w.hidden && !elsewhere[w.id]).map((w) => w.id)} />}
                 <WidgetPalette onAdd={addWidget} full={full} notOffered={notOffered} className="shrink-0" />
               </>
             }

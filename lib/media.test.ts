@@ -298,6 +298,7 @@ describe("what a row says of a source it couldn't read", () => {
   it("names no kind where two of it feed the row, nor one the cards don't name", () => {
     const rows = page({ ...answered({ sonarr: [episode] }), "sonarr-4k": failed([]) });
     expect(rows.episodes.notes).toEqual(["Some of this can't be read just now, so it may not be everything."]);
+    expect(rows.episodes.partly).toBe(true);
     expect(page({ sonarr: failed([episode]), "sonarr-4k": failed([episode]) }).episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
     expect(page({ sonarr: "late", "sonarr-4k": "late" }).episodes).toMatchObject({ cards: [], notes: ["Slow to answer just now. Reload the page in a moment to look again."] });
   });
@@ -381,9 +382,9 @@ describe("this week on TV", () => {
     ];
     const page = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
     expect(page.episodes.cards.map((c) => [c.name, c.detail, c.at])).toEqual([
-      ["Show 1", "3 episodes · S02E01–E03", at],
-      ["Show 2", "2 episodes · S01E04–E05", at + HOUR],
-      ["Show 3", "2 episodes · S01E10–S02E01", at + 3 * HOUR],
+      ["Show 1", "3 episodes · S02E01–\u2060E03", at],
+      ["Show 2", "2 episodes · S01E04–\u2060E05", at + HOUR],
+      ["Show 3", "2 episodes · S01E10–\u2060S02E01", at + 3 * HOUR],
       ["Show 2", "S01E06 · Episode 6", at + 25 * HOUR],
     ]);
     expect(new Set(page.episodes.cards.map((c) => c.key)).size).toBe(4);
@@ -398,9 +399,9 @@ describe("this week on TV", () => {
     // 6, 9 and 11 PM in New York, either side of UTC's midnight.
     const raw = [episode(1, 1, 1, Date.parse("2026-12-17T23:00:00Z")), episode(1, 1, 2, Date.parse("2026-12-18T02:00:00Z")), episode(1, 1, 3, Date.parse("2026-12-18T04:00:00Z"))];
     const york = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "America/New_York");
-    expect(york.episodes.cards.map((c) => c.detail)).toEqual(["3 episodes · S01E01–E03"]);
+    expect(york.episodes.cards.map((c) => c.detail)).toEqual(["3 episodes · S01E01–\u2060E03"]);
     const utc = mediaRows(feeds, reading(mapSonarrComing(raw)), NOW, "UTC");
-    expect(utc.episodes.cards.map((c) => c.detail)).toEqual(["S01E01 · Episode 1", "2 episodes · S01E02–E03"]);
+    expect(utc.episodes.cards.map((c) => c.detail)).toEqual(["S01E01 · Episode 1", "2 episodes · S01E02–\u2060E03"]);
   });
   const DAY = 24 * HOUR;
   // Ten shows every night of the week, and eight seasons out at once.
@@ -469,7 +470,7 @@ describe("against the sample services", () => {
     // Nothing to listen to on a page of what's new to watch.
     expect(page.recent.cards.map((c) => c.name)).not.toContain("Romance");
     // A season out at once is one card.
-    expect(page.episodes.cards.filter((c) => c.name === "Shōgun")).toEqual([expect.objectContaining({ detail: "3 episodes · S01E05–E07" })]);
+    expect(page.episodes.cards.filter((c) => c.name === "Shōgun")).toEqual([expect.objectContaining({ detail: "3 episodes · S01E05–\u2060E07" })]);
     // This week only, soonest first.
     const week = page.episodes.cards.map((c) => c.at ?? 0);
     expect(week.length).toBeGreaterThan(2);
@@ -662,6 +663,8 @@ describe("against the sample services", () => {
       const kept = await readMediaPage(all, integrations);
       expect(kept.episodes.cards.map((c) => c.name)).toEqual(first.episodes.cards.map((c) => c.name));
       expect(kept.episodes.notes).toEqual(["Can't be read just now, so this is as it was when last read."]);
+      // All of it, so a wall doesn't say "some of".
+      expect(kept.episodes.partly).toBeUndefined();
     });
 
     // #840's second try-out: a poster whose server never answered held its

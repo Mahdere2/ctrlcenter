@@ -81,7 +81,12 @@ export function widthLabel(span: number): string {
 const defOf = (type: WidgetType) => WIDGET_DEFS.find((d) => d.id === type);
 export const typeLabel = (type: WidgetType): string => defOf(type)?.label ?? type;
 
-// The choice to delete them with it, in words.
+// The question before a board is deleted: its name in quotes, since one can
+// start with "The", or end with "board" (#1294).
+export const deleteBoardTitle = (name: string) => `Delete the board “${name}”?`;
+
+// The choice to delete its own cards with it, in words, and what goes then.
+export const CARDS_GO_TOO = "Its arrangement goes, and so do its cards that are on no other board.";
 export const alsoTheirCards = (count: number) => (count === 1 ? "Also delete its one card that's on no other board" : `Also delete its ${count} cards that are on no other board`);
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -104,10 +109,12 @@ export const forWhom = (w: { type: string; visibility?: string } | undefined): s
   w && (w.type === "integration" || w.type === "api") ? (FOR[(w.visibility ?? "admin") as keyof typeof FOR] ?? "for admins") : null;
 
 // What a weather card has with the weather now (#1226), which tells two of
-// them apart: "next 12 hours".
+// them apart: "next 12 hours, and 5 days where wide", as a wide one has room
+// for both.
 export function weatherAhead(w: WidgetInstance | undefined): string | null {
   if (w?.type !== "weather" || w.show === "now") return null;
-  return w.show === "hours" ? `next ${w.hours} hours` : `${w.days} days`;
+  const [hours, days] = [`next ${w.hours} hours`, `${w.days} days`];
+  return w.show === "hours" ? `${hours}, and ${days} where wide` : `${days}, and the ${hours} where wide`;
 }
 
 // And a status card, where it's more than its line (#1227): "list", over

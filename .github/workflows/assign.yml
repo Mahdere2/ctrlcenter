@@ -43,6 +43,7 @@ jobs:
       github.event.comment.user.type != 'Bot' &&
       (startsWith(github.event.comment.body, '/assign') || startsWith(github.event.comment.body, '/unassign'))
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       issues: write
       pull-requests: read
@@ -191,6 +192,7 @@ jobs:
   claim:
     if: github.event_name != 'issue_comment'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       issues: write
       pull-requests: write
@@ -328,6 +330,7 @@ jobs:
   free:
     if: github.event_name != 'issue_comment'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       issues: write
       pull-requests: read

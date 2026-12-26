@@ -27,12 +27,13 @@ import { HELD_CARD, counted, grouped, haLead, haTrouble } from "@/lib/services/h
 // A service's tile visual — chosen so it always means something:
 //   spark    — a line sparkline over a per-unit series (AdGuard query volume)
 //   days     — a 7-day activity strip, normalized, each day's initial under
-//              its bar (Sonarr/Radarr recent grabs)
-//   segments — a stacked breakdown bar (Seerr pending/processing/available)
+//              its bar (Sonarr/Radarr recent grabs); `days` are "Mon", "Tue"
+//   segments — a stacked breakdown bar (Seerr pending/processing/available);
+//              `said`, the part whose count is the tile's headline
 export type GlanceVisual =
   | { kind: "spark"; values: number[] }
   | { kind: "days"; values: number[]; days: string[] }
-  | { kind: "segments"; parts: { value: number; tone: SegmentTone }[] };
+  | { kind: "segments"; parts: { value: number; tone: SegmentTone }[]; said?: SegmentTone };
 
 export type SegmentTone = "pending" | "processing" | "available";
 
@@ -219,7 +220,7 @@ export const GLANCES: {
     // auto-approve there usually aren't, and the useful read is what's
     // being handled now and what was most recently requested.
     // The snapshot holds only the newest few requests, so the ones waiting
-    // may not be among them: then the count is said in words, rather than
+    // may not be among them: then it's said what they wait for, rather than
     // naming another request ("Oppenheimer · available") under "3 waiting".
     const waiting = d.pending > 0;
     const active = waiting
@@ -234,10 +235,10 @@ export const GLANCES: {
         ...(active
           ? [line(active.title), line(`${active.requester} · ${active.status}`)]
           : waiting
-            ? [`${d.pending} waiting for approval`]
+            ? ["For approval in Seerr"]
             : ["No recent requests", `${d.totalRequests} total`]),
       ],
-      visual: { kind: "segments", parts },
+      visual: { kind: "segments", parts, said: waiting ? "pending" : "processing" },
     };
   },
   tautulli: (d) => {
@@ -432,6 +433,9 @@ export const GLANCES: {
       caption: "running",
       ring: total > 0 ? running / total : undefined,
       alert: unhealthy > 0,
+      // Its ring is the containers running, not the trouble (#1355), as
+      // UniFi's is its clients on wifi.
+      calm: unhealthy > 0,
       trouble: unhealthy > 0 ? some(unhealthy, "container", "containers", "is", "are") + " unhealthy" : undefined,
       lines: [
         stopped > 0 ? `${stopped} stopped` : `${total} total`,
@@ -479,9 +483,10 @@ function fitted(figures: string[], room: number): string[] {
 // show, for every audience; an amber rule's line isn't a visitor's
 // (`amber` false), as what's worth a look is for those signed in, the
 // maintainer's call on #1176 (#935). A red rule's trouble is an `alert`,
-// which puts it on the deck's list, its ring and the Overview, but `calm`:
-// the headline is often the good number ("7 up" beside "1 monitor is
-// down"), and drawn red it read as an alarm across a room. An amber rule's
+// which puts it on the deck's list, its ring and the Overview, but `calm`
+// unless the headline is the trouble: it's often the good number ("7 up"
+// beside "1 monitor is down"), and drawn red it read as an alarm across a
+// room. An amber rule's
 // (`warn`) is a line here, and worth a look there (trouble.ts).
 export function liteGlance(d: LiteSnapshot, amber = true): Glance {
   const [head, ...rest] = d.fields;
@@ -494,7 +499,12 @@ export function liteGlance(d: LiteSnapshot, amber = true): Glance {
       : red.length <= 2
         ? red.map((t, i) => (i === 0 ? t : lowerFirst(t))).join("; ")
         : `${red[0]}, and ${red.length - 1} more problems`;
-  const said = d.trouble.filter((t) => amber || !t.warn).map((t) => t.text);
+  // The headline can be the problem itself: "1 critical alert" under
+  // Netdata's "1 critical" said it twice (#1355), so its line goes, and the
+  // headline is drawn red.
+  const isHead = (text: string) => head?.value != null && saysFigure(text, head.value, head.label);
+  const said = d.trouble.filter((t) => (amber || !t.warn) && !isHead(t.text)).map((t) => t.text);
+  const wrong = red.find((text) => !isHead(text));
   // The three a card has room for; a fifth field is read beside them.
   const figures = rest.slice(0, 3).flatMap((f) => {
     if (f.value === null) return [];
@@ -522,7 +532,7 @@ export function liteGlance(d: LiteSnapshot, amber = true): Glance {
     center: figure,
     caption: unit.length > 0 ? `${unit.join(" ")} ${caption}` : caption,
     ...(d.share !== null ? { ring: d.share } : {}),
-    ...(trouble ? { alert: true, calm: true, trouble, wrong: line(red[0]) } : {}),
+    ...(trouble ? { alert: true, ...(red.some(isHead) ? {} : { calm: true }), trouble, ...(wrong ? { wrong: line(wrong) } : {}) } : {}),
     lines: lines.length > 0 ? lines : ["Connected"],
   };
 }
@@ -682,6 +692,8 @@ function dockerGlance(d: ServiceSnapshotMap["docker"]): Glance {
     caption: "running",
     ring: total > 0 ? running / total : undefined,
     alert: unhealthy > 0,
+    // As Portainer's.
+    calm: unhealthy > 0,
     trouble: unhealthy > 0 ? some(unhealthy, "container", "containers", "is", "are") + " unhealthy" : undefined,
     ...(unhealthy > 0 ? { wrong: `${unhealthy} unhealthy` } : {}),
     lines: [stopped > 0 ? `${stopped} stopped` : `${total} total`, ...(unhealthy > 0 ? [`${unhealthy} unhealthy`] : [])],
@@ -769,7 +781,8 @@ function arrGlance(d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone
 // the same days (#702): from every grab and import of the week, else from
 // the list's rows. Empty until mounted. The days are `timeZone`'s: the
 // viewer's on their screens, the site's on a board tile built on the
-// server (#752); without one, this runtime's. `days`: each one's initial.
+// server (#752); without one, this runtime's. `days`: each one's weekday,
+// "Mon".
 export type ArrWeek = { thisWeek: number; values: number[]; days: string[]; split: [imported: number, grabbed: number][]; grabbed: number; imported: number };
 export const arrWeek = (d: ServiceSnapshotMap["sonarr"], now: number | null, timeZone: string = localZone()): ArrWeek => {
   const values = Array<number>(7).fill(0);
@@ -791,7 +804,7 @@ export const arrWeek = (d: ServiceSnapshotMap["sonarr"], now: number | null, tim
       }
     }
   }
-  const days = values.map((_, i) => (now === null ? "" : weekdayBefore(now, 6 - i, timeZone).charAt(0)));
+  const days = values.map((_, i) => (now === null ? "" : weekdayBefore(now, 6 - i, timeZone)));
   return { thisWeek, values, days, split, grabbed, imported };
 };
 
@@ -847,6 +860,7 @@ export const PUBLIC_GLANCES: {
         { value: d.processing, tone: "processing" },
         { value: d.available, tone: "available" },
       ],
+      said: d.pending > 0 ? "pending" : "processing",
     },
   }),
   tautulli: (d) =>
@@ -918,7 +932,9 @@ export const PUBLIC_GLANCES: {
     const up = d.tunnel === "running";
     return {
       center: up ? "VPN" : "!",
-      caption: up ? "tunnel up" : "tunnel down",
+      // With nothing else to say, its one line says it, and not the caption
+      // too (#1355).
+      caption: "",
       ring: 1,
       alert: !up,
       lines: [up ? "Connected" : "VPN is down"],
@@ -987,6 +1003,7 @@ export const PUBLIC_GLANCES: {
       caption: "running",
       ring: total > 0 ? running / total : undefined,
       alert: unhealthy > 0,
+      calm: unhealthy > 0,
       ...(unhealthy > 0 ? { wrong: `${unhealthy} unhealthy` } : {}),
       lines: [stopped > 0 ? `${stopped} stopped` : `${total} total`, ...(unhealthy > 0 ? [`${unhealthy} unhealthy`] : [])],
     };

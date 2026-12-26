@@ -324,7 +324,7 @@ describe("Uptime Kuma's push monitors", () => {
 
   it("are here already as a push app of that name, with an address or without", () => {
     for (const url of ["", "https://nas.lan"]) {
-      const [nas] = read([{ name: "nas", url, checkType: "push", monitor: true }]);
+      const [nas] = read([{ name: "nas", url, checkType: "push", monitor: true, interval: 2 }]);
       expect(nas).toMatchObject({ exists: true, note: undefined });
       expect(nas.elsewhere).toBeUndefined();
     }

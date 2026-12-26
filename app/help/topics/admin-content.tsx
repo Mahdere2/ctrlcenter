@@ -62,8 +62,9 @@ export function AdminPortal() {
           takes you there. Something to add (<em>add an app</em>,{" "}
           <em>maintenance windows</em>) opens its form. Your own integrations
           and alert channels are there by the names you gave them: type{" "}
-          <em>sonarr</em> to change Sonarr&apos;s API key. It finds them from a
-          board too. With the site
+          <em>sonarr</em> to change Sonarr&apos;s API key, or{" "}
+          <em>phone quiet hours</em> to open the channel called Phone there.
+          It finds them from a board too. With the site
           bar&apos;s search field turned off, the sidebar keeps its own{" "}
           <strong>Jump to a setting</strong> field instead.
         </P>
@@ -194,6 +195,12 @@ export function Apps() {
             same way.
           </li>
         </ul>
+        <P>
+          Apps and bookmarks aren&apos;t all a signed-out visitor can see:{" "}
+          <A href="/help/boards#boards">a board</A> and{" "}
+          <A href="/help/integrations#the-media-page">the Media page</A>{" "}
+          each have their own choice of who sees them.
+        </P>
       </Part>
       <Part title="Found on your servers">
         <P>
@@ -717,8 +724,8 @@ export function Boards() {
             beside them go a step at a time. So do <Kbd>Shift</Kbd>+arrow keys on a selected card, as
             if moving its right and bottom edges: <Kbd>Shift</Kbd>+
             <Kbd>→</Kbd> wider, <Kbd>Shift</Kbd>+<Kbd>↓</Kbd> taller. A{" "}
-            <strong>Fill row</strong> button widens a card to close the gap
-            when it doesn&apos;t reach the end of its row.
+            <strong>Fill row</strong> button, there when a card has empty
+            space to its right, widens it to take all of it.
           </li>
           <li>
             <strong>On a tablet held upright</strong> a board has two
@@ -986,8 +993,10 @@ export function CalendarFeeds() {
           holidays, announcements and maintenance, and, where you switch
           them on in its settings, countdowns, Sonarr&apos;s episodes for
           the week and Radarr&apos;s films, each to the people that page
-          shows it to and up to a month ahead. With several calendars on a
-          board, each of them is listed once, on the first card with room
+          shows it to and up to a month ahead. They need no calendar: a
+          card with no address yet is there while it has any of them to
+          show that a calendar with one, on the same board, isn&apos;t set
+          to. With several calendars on a board, each of them is listed once, on the first card with room
           for it. A kiosk&apos;s ambient view has them on its week too,
           saying what each episode, film and announcement is.
         </P>
@@ -1048,7 +1057,7 @@ export function CalendarFeeds() {
           page already reads.
         </P>
         <P>
-          <strong>Upcoming episodes and movies</strong> from Sonarr and
+          <strong>Upcoming episodes and films</strong> from Sonarr and
           Radarr go by the{" "}
           <A href="/help/integrations#the-media-page">Media page&apos;s</A>{" "}
           setting, on the same page of the admin: nobody sees them until

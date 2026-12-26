@@ -13,7 +13,7 @@
 // ends (#440). The site default a paint falls back to is resolved
 // from that state too (the day/night schedule switch), through pure helpers
 // of the theme rather than this render's closures (#395).
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   type FirstLook,
   beforeRef,
@@ -1659,10 +1659,12 @@ export function useLook(
   // switch (#336) hands in a new one. Repaint what the visitor hasn't
   // customized from it; the mount effect above is deliberately mount-only.
   // Compared by content: a board page hands in the theme the layout already
-  // painted (#337), and that shouldn't repaint.
+  // painted (#337), and that shouldn't repaint. A layout effect, ahead of the
+  // scenes' own: one on a canvas reads the accent that's painted, and went on
+  // in the former theme's until the page was loaded again (#1371).
   const defaultKey = JSON.stringify(defaultTheme);
   const paintedDefault = useRef(defaultKey);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (paintedDefault.current === defaultKey) return;
     paintedDefault.current = defaultKey;
     // The mode too, unless the visitor chose one (a phase can bring its

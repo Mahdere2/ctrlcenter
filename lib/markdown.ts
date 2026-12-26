@@ -41,7 +41,8 @@ const INLINE_PATTERNS: {
     make: (m) => ({ kind: "italic", children: parseInline(m[1]) }),
   },
   {
-    re: /_([^\s_](?:[^_]*[^\s_])?)_/,
+    // Not inside a word: file_name_here is a name (#1260).
+    re: /(?<![\p{L}\p{N}_])_([^\s_](?:[^_]*[^\s_])?)_(?![\p{L}\p{N}_])/u,
     make: (m) => ({ kind: "italic", children: parseInline(m[1]) }),
   },
   {
@@ -51,6 +52,11 @@ const INLINE_PATTERNS: {
         ? { kind: "link", href: m[2], children: parseInline(m[1]) }
         : // Unsafe scheme (javascript:, data:, …): keep the literal source text.
           { kind: "text", text: m[0] },
+  },
+  {
+    // An address on its own is as it was typed, whatever is in it.
+    re: /https?:\/\/[^\s`<>()[\]]+/i,
+    make: (m) => ({ kind: "text", text: m[0] }),
   },
 ];
 
@@ -77,6 +83,22 @@ export function parseInline(src: string): InlineToken[] {
     rest = rest.slice(earliest.index + earliest.length);
   }
   return out;
+}
+
+// The same line where nothing can be formatted, as in the status feed (#1260):
+// its marks left out, and a link's address after its words, since there's
+// nothing to press.
+export function inlineText(src: string): string {
+  const text = (tokens: InlineToken[]): string =>
+    tokens
+      .map((t) => {
+        if (t.kind === "break") return " ";
+        if (t.kind === "text" || t.kind === "code") return t.text;
+        const words = text(t.children);
+        return t.kind === "link" && words !== t.href ? `${words} (${t.href})` : words;
+      })
+      .join("");
+  return text(parseInline(src));
 }
 
 // Consecutive lines of one block, joined with explicit line breaks.

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
+import { SERVICE_META } from "./services/ids";
 import { JUMP_TARGETS, jumpMatches, jumpWhy, ownTargets, searchJump, jumpHref } from "./admin-search";
 import { ADMIN_PAGES, adminPageAt } from "./admin-nav";
 
@@ -156,6 +157,34 @@ describe("the admin's own integrations and channels", () => {
     expect(href("sonarr connection")).toBe("/admin/integrations?edit=sonarr");
     // A page has no fields.
     expect(jumpHref(first("security"), "security key")).toBe("/admin/security");
+  });
+
+  // #1364: "phone quiet hours" found nothing but a web search.
+  it("open on the part of the editor the search names", () => {
+    const href = (q: string) => jumpHref(first(q), q);
+    expect(href("sonarr alerts")).toBe("/admin/integrations?edit=sonarr&section=alerts");
+    expect(href("sonarr tile")).toBe("/admin/integrations?edit=sonarr&section=dashboard");
+    expect(href("phone quiet hours")).toBe("/admin/alerts?edit=c1&section=quiet");
+    expect(href("phone recent deliveries")).toBe("/admin/alerts?edit=c1&section=deliveries");
+    expect(href("phone send test")).toBe("/admin/alerts?edit=c1&section=destination");
+    // Alone, they're the pages' and settings'.
+    expect(first("quiet hours").label).toBe("Quiet hours");
+    expect(searchJump("alerts", 30, targets).map((t) => t.label)).not.toContain("Sonarr");
+  });
+
+  // #1364: "sonarr api key" read "Sonarr · Integration", with no word of where
+  // it opened.
+  it("say which field or part they open on, as the form calls it", () => {
+    const why = (q: string) => jumpWhy(first(q), q);
+    expect(why("sonarr token")).toBe("API key");
+    expect(why("radarr url")).toBe(SERVICE_META.radarr.urlLabel);
+    expect(why("phone token")).toBe("Bot token");
+    expect(why("phone quiet")).toBe("Quiet hours");
+    expect(why("sonarr")).toBeUndefined();
+    // Sonarr signs in with its key alone: its settings open as they are.
+    expect(first("sonarr username").label).toBe("Sonarr");
+    expect(why("sonarr username")).toBeUndefined();
+    expect(jumpHref(first("sonarr username"), "sonarr username")).toBe("/admin/integrations?edit=sonarr");
   });
 
   it("take a word in their name for the name, not for a field", () => {

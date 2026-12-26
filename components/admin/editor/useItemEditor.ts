@@ -87,6 +87,9 @@ type OpenOptions<D> = {
   section?: string;
   // The field the keyboard goes to, by its data-field.
   field?: string;
+  // Named by an address, a link's or a search's, rather than by something
+  // pressed on this page.
+  linked?: boolean;
 };
 
 // The field of an open editor named in the address (?field=, #875), by its
@@ -98,6 +101,9 @@ const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 const byTouch = () => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+
+// The item the address names now.
+export const editInAddress = () => new URLSearchParams(window.location.search).get("edit");
 
 export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   const router = useRouter();
@@ -132,6 +138,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     focusRow?: string;
     focusEditor?: boolean;
     field?: string;
+    linked?: boolean;
     focusOpener?: boolean;
   } | null>(null);
   // Bumped to do it with nothing else to draw.
@@ -158,7 +165,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // An entry already naming this item is the one it opened on (a link
       // with ?section=, #613): tidied in place, not pushed over. Pushing
       // over it would make Close go Back to it, and that opens it again.
-      const named = new URLSearchParams(window.location.search).get("edit") === target.id;
+      const named = editInAddress() === target.id;
       if (pushed.current || named) replaceAddress(want);
       else {
         window.history.pushState(null, "", want);
@@ -220,6 +227,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
             reveal: true,
             focusEditor: true,
             field: from?.field,
+            linked: from?.linked,
           };
           syncUrl(leave.target);
         } else {
@@ -444,6 +452,9 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
   });
 
   // The address names an item: open it on load, and follow Back and Forward.
+  // On load it's the address that says which, if any: Back brings the page as
+  // it was first asked for, the item it was opened on with it, though that's
+  // been closed since (#1374).
   useEffect(() => {
     const fromAddress = () => {
       // Back or Forward to another page altogether: it's the router's to
@@ -451,26 +462,28 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       // the page went: Back after View as's Done showed Accounts on the way
       // back to View as (#958).
       if (window.location.pathname !== opts.current.basePath) return;
-      const id = new URLSearchParams(window.location.search).get("edit");
+      const id = editInAddress();
       const open = stateRef.current.open;
       if (id) {
         // Arrived by Back or Forward: there is an entry behind this one.
         pushed.current = true;
         if (open?.kind === "item" && open.id === id) return;
-        seed.current = null;
+        seed.current = { linked: true };
         dispatch({ type: "leave", leave: { to: "open", target: { kind: "item", id } } });
       } else if (open?.kind === "item") {
         pushed.current = false;
         dispatch({ type: "leave", leave: { to: "close" } });
       }
     };
-    if (opts.current.initialEdit) {
+    const asked = opts.current.initialEdit && editInAddress();
+    if (asked) {
       // On the section the address names, when it names one, and the field.
       seed.current = {
-        section: opts.current.initialSection,
+        section: asked === opts.current.initialEdit ? opts.current.initialSection : undefined,
         field: new URLSearchParams(window.location.search).get("field") ?? undefined,
+        linked: true,
       };
-      dispatch({ type: "leave", leave: { to: "open", target: { kind: "item", id: opts.current.initialEdit } } });
+      dispatch({ type: "leave", leave: { to: "open", target: { kind: "item", id: asked } } });
     }
     window.addEventListener("popstate", fromAddress);
     return () => window.removeEventListener("popstate", fromAddress);
@@ -496,14 +509,14 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
       if (new URLSearchParams(window.location.search).toString() !== address) return;
       const id = asked.get("edit");
       const open = stateRef.current.open;
-      const at = { section: asked.get("section") ?? undefined, field: asked.get("field") ?? undefined };
+      const at = { section: asked.get("section") ?? undefined, field: asked.get("field") ?? undefined, linked: true };
       if (id && open?.kind === "item" && open.id === id) {
         if (!at.section && !at.field) return;
         // The entry behind this one is wherever the link was followed from:
         // the item itself, say, which Close would go Back to and reopen.
         pushed.current = false;
         setSection(at.section ?? "");
-        after.current = { reveal: true, focusEditor: true, field: at.field };
+        after.current = { reveal: true, focusEditor: true, field: at.field, linked: true };
         setDraws((n) => n + 1);
         syncUrl(open);
       } else if (id) {
@@ -531,7 +544,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     const again = () => {
       frame = requestAnimationFrame(() => {
         if (window.location.pathname !== opts.current.basePath || !stateRef.current.open) return;
-        after.current = { reveal: true, focusEditor: true };
+        after.current = { reveal: true, focusEditor: true, linked: true };
         setDraws((n) => n + 1);
       });
     };
@@ -557,7 +570,7 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
     const open = stateRef.current.open;
     const base = opts.current.basePath;
     if (open?.kind !== "item" || window.location.pathname !== base) return;
-    const named = new URLSearchParams(window.location.search).get("edit");
+    const named = editInAddress();
     if (named === open.id) {
       const here = window.location.pathname + window.location.search + window.location.hash;
       window.history.replaceState(null, "", base);
@@ -701,7 +714,9 @@ export function useItemEditor<D>(options: ItemEditorOptions<D>) {
         // By touch, a saved one is opened to be looked at first: a field
         // with the keyboard brought the screen's own up over half of it
         // (#1347). The editor has it, so Escape and Tab go on from there.
-        (saved && byTouch() ? editor : null) ??
+        // So is one a link or a search leads to by name alone (#1364): the
+        // next key typed renamed it.
+        (saved && (byTouch() || todo.linked) ? editor : null) ??
         (saved
           ? editor.querySelector<HTMLElement>(
               '[data-editor-pane] input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(:disabled), [data-editor-pane] textarea:not(:disabled)'

@@ -237,10 +237,14 @@ function addCheckTables(db: DatabaseSync): void {
 // that's what its first run is due from, not from each start.
 const PUSHES_SINCE = "pushCallsSince";
 function addPushTable(db: DatabaseSync): void {
-  if (hasTable(db, "push_calls")) return;
+  if (hasTable(db, "push_calls")) {
+    // A nightly's of December has none (#1373).
+    if (!hasColumn(db, "push_calls", "first")) db.exec("ALTER TABLE push_calls ADD COLUMN first INTEGER");
+    return;
+  }
   db.exec("BEGIN");
   try {
-    db.exec("CREATE TABLE push_calls (app TEXT PRIMARY KEY, at INTEGER, failed INTEGER NOT NULL, missed INTEGER, resumed INTEGER, spared INTEGER)");
+    db.exec("CREATE TABLE push_calls (app TEXT PRIMARY KEY, at INTEGER, failed INTEGER NOT NULL, missed INTEGER, resumed INTEGER, spared INTEGER, first INTEGER)");
     db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(PUSHES_SINCE, String(Date.now()));
     db.exec("COMMIT");
   } catch (e) {
@@ -320,15 +324,16 @@ export function readHistoryRows(
     : [];
   const pushes = hasTable(db, "push_calls")
     ? (
-        db.prepare("SELECT app, at, failed, missed, resumed, spared FROM push_calls").all() as {
+        db.prepare(`SELECT app, at, failed, missed, resumed, spared, ${hasColumn(db, "push_calls", "first") ? "first" : "NULL AS first"} FROM push_calls`).all() as {
           app: string;
           at: number | null;
           failed: number;
           missed: number | null;
           resumed: number | null;
           spared: number | null;
+          first: number | null;
         }[]
-      ).map((p) => ({ app: p.app, at: p.at ?? undefined, failed: p.failed === 1, missed: p.missed ?? undefined, resumed: p.resumed ?? undefined, spared: p.spared ?? undefined }))
+      ).map((p) => ({ app: p.app, at: p.at ?? undefined, failed: p.failed === 1, missed: p.missed ?? undefined, resumed: p.resumed ?? undefined, spared: p.spared ?? undefined, first: p.first ?? undefined }))
     : [];
   const pushesSince = Number(readMeta(db, PUSHES_SINCE)) || undefined;
   return { buckets, readings, downSince, outages, checkedAs, changes, pushes, pushesSince };
@@ -391,10 +396,10 @@ export function writeHistoryChanges(db: DatabaseSync, c: HistoryChanges): void {
       for (const m of changes) change.run(app, m.at, m.up, m.down, m.maint ?? 0, m.msCount, m.msSum, m.msMax);
     }
     const forgetPush = db.prepare("DELETE FROM push_calls WHERE app = ?");
-    const push = db.prepare("INSERT INTO push_calls (app, at, failed, missed, resumed, spared) VALUES (?, ?, ?, ?, ?, ?)");
+    const push = db.prepare("INSERT INTO push_calls (app, at, failed, missed, resumed, spared, first) VALUES (?, ?, ?, ?, ?, ?, ?)");
     for (const { app, call } of c.pushes ?? []) {
       forgetPush.run(app);
-      if (call) push.run(app, call.at ?? null, call.failed ? 1 : 0, call.missed ?? null, call.resumed ?? null, call.spared ?? null);
+      if (call) push.run(app, call.at ?? null, call.failed ? 1 : 0, call.missed ?? null, call.resumed ?? null, call.spared ?? null, call.first ?? null);
     }
     db.prepare("DELETE FROM check_changes WHERE at < ?").run(c.minOutageEnd);
     db.prepare("DELETE FROM buckets WHERE hour < ?").run(c.minHour);

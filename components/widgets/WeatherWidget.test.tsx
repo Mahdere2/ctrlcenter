@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import type { CardForecast } from "@/lib/weather";
 import WeatherWidget from "./WeatherWidget";
 
@@ -7,7 +7,7 @@ import WeatherWidget from "./WeatherWidget";
 const prefs = vi.hoisted(() => ({ units: "imperial", location: { latitude: 41.88, longitude: -87.63, label: "Chicago, Illinois, US" } as { latitude: number; longitude: number; label?: string; isDefault?: boolean } }));
 const poll = vi.hoisted(() => ({ load: null as null | ((signal: AbortSignal) => Promise<void>) }));
 vi.mock("../usePolling", () => ({ usePolling: (load: (signal: AbortSignal) => Promise<void>) => void (poll.load = load) }));
-vi.mock("../PrefsProvider", () => ({ useLocalePrefs: () => ({ timezone: "UTC", siteUnits: "imperial", ...prefs }) }));
+vi.mock("../PrefsProvider", () => ({ useLocalePrefs: () => ({ timezone: "America/Chicago", siteUnits: "imperial", ...prefs }) }));
 beforeEach(() => void vi.useFakeTimers({ now: Date.parse(NOW), toFake: ["Date", "setTimeout", "clearTimeout"] }));
 afterEach(() => {
   vi.useRealTimers();
@@ -49,6 +49,29 @@ describe("WeatherWidget", () => {
     expect(box("Days from today")).toMatch(/(^| )hidden @min-\[42rem\]:block/);
     // What's ahead isn't in the link's name.
     expect(screen.getByRole("link").textContent).not.toContain("10 AM");
+  });
+
+  // #1252: "11 PM", "12 AM", "1 AM", with nothing to say they're tomorrow's.
+  it("gives midnight the name of the day it starts", () => {
+    const at = Date.parse("2026-12-23T03:15:00.000Z");
+    vi.setSystemTime(at);
+    mount({ show: "hours", hours: 12, initialNow: new Date(at).toISOString() });
+    const labels = rows("Next hours").map((h) => h.firstElementChild!);
+    expect(labels.slice(0, 4).map((l) => l.querySelector("[aria-hidden]")?.textContent ?? l.textContent)).toEqual(["10 PM", "11 PM", "Wed", "1 AM"]);
+    expect(labels[2].querySelector(".sr-only")!.textContent).toBe("12 AM on Wednesday");
+  });
+
+  // #1252: "6 PM" as the next hour, beside a clock reading 11:39 AM.
+  it("gives the time there where the place's clock isn't the reader's, and there are hours to read by it", () => {
+    mount({ show: "hours" });
+    expect(screen.getByRole("link").textContent).not.toContain("there");
+    cleanup();
+    const sydney = { ...forecast, utcOffsetSeconds: 11 * 3600, hourly: forecast.hourly.map((h) => ({ ...h, time: new Date(Date.parse(`${h.time}Z`) + 17 * 3_600_000).toISOString().slice(0, 16) })), daily: forecast.daily.slice(1) };
+    mount({ show: "hours", initial: sydney });
+    expect(screen.getByRole("link").textContent).toContain("· 2:15 AM there");
+    cleanup();
+    mount({ initial: sydney });
+    expect(screen.getByRole("link").textContent).not.toContain("there");
   });
 
   it("has as many days as asked, from today, and the hours only where it's wide", () => {

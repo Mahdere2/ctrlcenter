@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { MAX_AREA_TITLE } from "./areas";
-import { resolveLayout, toSections, betweenRows, tabletPlaces, fillSpan, DEFAULT_SECTIONS, boardLayoutPatch, phoneFor, phoneRows, phoneWidgets, withoutWidgets, type LayoutWidget } from "./layout";
+import { resolveLayout, toSections, betweenRows, tabletPlaces, DEFAULT_SECTIONS, boardLayoutPatch, phoneFor, phoneRows, phoneWidgets, withoutWidgets, type LayoutWidget } from "./layout";
 import {
   settingsSchema,
   configSchema,
@@ -78,38 +78,6 @@ describe("resolveLayout (#297)", () => {
     const out = resolveLayout(DEFAULT_SECTIONS, STOCK);
     expect(resolveLayout(toSections(out), STOCK)).toEqual(out);
     expect(toSections(out)[0]).toEqual({ widget: "greeting", span: 16, hidden: false });
-  });
-});
-
-describe("fillSpan", () => {
-  const w = (span: number) => ({ span });
-
-  it("returns the current span when the widget already ends its row", () => {
-    expect(fillSpan([w(24)], 0)).toBe(24);
-    expect(fillSpan([w(12), w(12)], 1)).toBe(12); // second half of a full row
-  });
-
-  it("returns the current span when the next widget shares its row", () => {
-    // a and b sit together on row 0 (8+8); only the trailing 24 wraps below.
-    expect(fillSpan([w(8), w(8), w(24)], 0)).toBe(8);
-  });
-
-  it("expands to the end of the row when dead space trails the widget", () => {
-    // b ends row 0 with 8 columns free before the 24-wide widget wraps below.
-    expect(fillSpan([w(8), w(8), w(24)], 1)).toBe(16);
-    // a lone narrow widget fills the whole row.
-    expect(fillSpan([w(8)], 0)).toBe(24);
-  });
-
-  it("accounts for wrapping when it finds the row", () => {
-    // 16 + 16 can't share a row: the second wraps to row 1 and fills it, and
-    // the first has 8 trailing columns on row 0.
-    expect(fillSpan([w(16), w(16)], 0)).toBe(24);
-    expect(fillSpan([w(16), w(16)], 1)).toBe(24);
-  });
-
-  it("respects a custom column count", () => {
-    expect(fillSpan([w(3)], 0, 12)).toBe(12);
   });
 });
 

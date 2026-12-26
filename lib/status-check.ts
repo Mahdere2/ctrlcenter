@@ -6,7 +6,7 @@ import { DNS_PROBE_NAME, checkQuestion, gatewayWarning, isDnsName, matchesStatus
 import { readCapped, timeoutSignal } from "./fetch-body";
 import { CONTENT_REASONS, DNS_NAME_REASONS, PING_REASONS, PUSH_REASONS, failureReason } from "./check-failure";
 import { evaluateJsonQuery, parseJsonQuery } from "./json-query";
-import { firstCheckedAt, lastPushAt, pingedSinceStart, pushFailed, pushOverdue } from "./push";
+import { firstCallDue, lastPushAt, pingedSinceStart, pushFailed, pushOverdue } from "./push";
 import { lastRead } from "./status-history";
 import type { AppItem } from "./schema";
 import { checkPort } from "./check-port";
@@ -166,7 +166,8 @@ function certificateExpiry(app: CheckInput): Promise<{ expiresAt: number | null;
 // A push app nothing has ever pinged waits for its first ping (#766): pending
 // for its first interval, an hour at least, to give its job the address in,
 // then down. It read Up, at 0 ms, when the server had started within the
-// interval, and Down at once when it hadn't.
+// interval, and Down at once when it hadn't. A restart doesn't start that wait
+// again (#1373).
 //
 // Its last ping is kept across a restart (#1360), and only a run that was due
 // while the server was off is let go, twice in a row at most (pushDue). One
@@ -189,7 +190,7 @@ function checkPush(app: CheckInput, ctx: CheckContext): AppStatus {
     const was = lastRead(id, checkQuestion({ url: "", checkType: "push" }));
     if (!last && was === null) {
       const waitMs = Math.max((every + 1) * 60_000, FIRST_PING_MS);
-      return now - firstCheckedAt(id, now) <= waitMs ? { ...none, pending: true } : down(missed);
+      return now <= firstCallDue(id, waitMs, FIRST_PING_MS, now) ? { ...none, pending: true } : down(missed);
     }
     if (was && !was.up && was.at > last) return down(was.reason ?? missed);
   }

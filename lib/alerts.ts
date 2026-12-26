@@ -1044,11 +1044,15 @@ type Pending = {
   due?: "works" | "news";
   // How many of those tries failed just after something else got through.
   strikes?: number;
+  // How long CtrlCenter has been off since, for one that's only tried for its
+  // hour (countStops).
+  off?: number;
 };
 // Tried again for up to an hour, at the status-check interval; half a tick
 // of slack, as the poller allows its own rounds (#401).
 export const RETRY_FOR_MS = 60 * 60_000;
 const RETRY_SLACK_MS = 30_000;
+const triedFor = (p: Pending, now: number): number => now - p.firstAt - (p.off ?? 0);
 // Bounded, so a long outage and a busy relay can't grow it without end.
 export const MAX_PENDING = 200;
 let pendingSeq = 0;
@@ -1069,6 +1073,8 @@ function isPending(v: unknown): v is Pending {
     (p.out.kind === "alert" || p.out.kind === "notification")
   );
 }
+
+const quietKind = (p: Pending): QuietKind => p.quiet ?? (p.out.kind === "alert" ? quietKindOf(p.out.event.type) : "webhooks");
 
 const pendingBook = () => readBook("deliveries", isPending);
 // A channel's waiting deliveries, oldest first (the book keeps insertion
@@ -1327,6 +1333,31 @@ function replaceKept(event: AlertEvent, subject: AlertSubject, channel?: string)
   if (changed) writeBook("deliveries", book);
 }
 
+// A member's email is tried for an hour and then gone, and a stop longer than
+// that took it, untried (#1373). So the first round after a start leaves the
+// stop out of that hour: what's past the time its last try, or its first, was
+// due again. Not for one that's a day old, which is late for an email. Once a
+// start, before the round queues anything of its own: by one of those, it had
+// been off no time at all.
+let countedStops = false;
+export async function countStops(intervalMinutes: number, now = Date.now()): Promise<void> {
+  if (countedStops) return;
+  await loadAlertState();
+  countedStops = true;
+  const intervalMs = Math.max(1, intervalMinutes) * 60_000;
+  const book = pendingBook();
+  const last = new Map<string, number>();
+  for (const p of book.values()) if (!p.kept && !keeps(p.channel)) last.set(p.channel, Math.max(last.get(p.channel) ?? 0, p.lastTry, p.firstAt));
+  let changed = false;
+  for (const [key, p] of book) {
+    const off = now - (last.get(p.channel) ?? now) - intervalMs;
+    if (p.kept || off <= 0 || now - p.firstAt > KEPT_FOR_MS) continue;
+    book.set(key, { ...p, off: (p.off ?? 0) + off });
+    changed = true;
+  }
+  if (changed) writeBook("deliveries", book);
+}
+
 // Try again what the channels couldn't take (#565), from the poller's
 // one-minute tick: each channel's oldest first, once the status-check
 // interval has passed since its last try, for up to an hour from when it was
@@ -1347,6 +1378,7 @@ export async function retryDeliveries(
   try {
     await loadAlertState();
     const intervalMs = Math.max(1, intervalMinutes) * 60_000;
+    await countStops(intervalMinutes, now);
     const live = new Map([...activeChannels(config), ...extra].map((ch) => [ch.id, ch]));
     const drop = (key: string) => {
       const book = pendingBook();
@@ -1374,7 +1406,7 @@ export async function retryDeliveries(
     };
     // When the channel's quiet hours let it go: null when they don't hold it.
     const quietFor = (ch: AlertChannel, p: Pending): number | null =>
-      quietUntil(ch, p.quiet ?? (p.out.kind === "alert" ? quietKindOf(p.out.event.type) : "webhooks"), now, zoneOf(ch, timeZone));
+      quietUntil(ch, quietKind(p), now, zoneOf(ch, timeZone));
     // Held for their summary, as a new one would be; false with no room.
     const hold = async (ch: AlertChannel, key: string, p: Pending, due: number): Promise<boolean> => {
       if (!holdUntil(reportOf(p.out).content, { channel: ch.id, due, send: sendHeld })) return false;
@@ -1495,7 +1527,7 @@ export async function retryDeliveries(
           });
           await note(key, p, gaveUp && !keep ? "dropped" : "failed", gaveUp ? `${GAVE_UP}${reason}` : reason);
         };
-        if (now - p.firstAt > RETRY_FOR_MS + RETRY_SLACK_MS) {
+        if (triedFor(p, now) > RETRY_FOR_MS + RETRY_SLACK_MS) {
           await stop(true, p.reason, p.tries, keeps(id));
           continue;
         }
@@ -1521,7 +1553,7 @@ export async function retryDeliveries(
           await delivered(key, p, result.detail, tries);
           continue;
         }
-        if (!result.retry || now + intervalMs - p.firstAt > RETRY_FOR_MS + RETRY_SLACK_MS) {
+        if (!result.retry || triedFor(p, now + intervalMs) > RETRY_FOR_MS + RETRY_SLACK_MS) {
           await stop(result.retry, result.detail, tries, keeps(id) && (result.retry || result.refused === true));
           continue;
         }
@@ -1722,7 +1754,7 @@ export async function sendTestAlert(
     site,
   };
   const name = channelNamer(config.channels);
-  const results = await Promise.all(channels.map(async (ch) => tried(config, ch, name(ch), "Test alert", await deliver(ch, out))));
+  const results = await Promise.all(channels.map(async (ch) => tried(config, ch, name(ch), "Test alert", await deliver(ch, out), site?.timeZone)));
   return { results };
 }
 
@@ -1735,20 +1767,28 @@ export async function sendTestAlert(
 // the next round, rather than at its next try, and says so (#843): after an
 // address is fixed, the alerts held for it go to the new one, and those the
 // old one couldn't take (#875).
-async function tried(config: AlertConfig, ch: AlertChannel, label: string, what: string, { ok, detail }: Delivery): Promise<TestResult> {
+async function tried(
+  config: AlertConfig,
+  ch: AlertChannel,
+  label: string,
+  what: string,
+  { ok, detail }: Delivery,
+  timeZone = "UTC"
+): Promise<TestResult> {
   await recordDelivery(ch.id, { at: Date.now(), what, outcome: ok ? "sent" : "failed", detail });
-  const { due, later } = ok ? await tryWaitingNow(config, ch) : { due: 0, later: 0 };
+  const { due, quiet, later } = ok ? await tryWaitingNow(config, ch, timeZone) : { due: 0, quiet: 0, later: 0 };
+  const go = (n: number) => `${them(n)} ${n === 1 ? "goes" : "go"} out once`;
   const them = (n: number) => (n === 1 ? "the alert waiting for it" : `the ${n} alerts waiting for it`);
   return {
     id: ch.id,
     label,
     ok,
-    // Tried, not promised: quiet hours, or what the channel no longer takes,
-    // can still hold or drop one.
+    // Tried, not promised: the channel may no longer take one.
     detail: [
       detail,
       due > 0 && `${them(due)} ${due === 1 ? "is" : "are"} tried again within a minute`,
-      later > 0 && `${them(later)} ${later === 1 ? "goes" : "go"} out once ${ch.enabled ? "alerts are" : "it's"} switched on`,
+      quiet > 0 && `${go(quiet)} its quiet hours end`,
+      later > 0 && `${go(later)} ${ch.enabled ? "alerts are" : "it's"} switched on`,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -1756,20 +1796,26 @@ async function tried(config: AlertConfig, ch: AlertChannel, label: string, what:
 }
 
 // Make a channel's waiting deliveries due at the next round; how many are,
-// and how many of those kept for it (#875) go once it, or alerts, are on.
-async function tryWaitingNow(config: AlertConfig, ch: AlertChannel): Promise<{ due: number; later: number }> {
+// how many of them its quiet hours hold first (#1364), and how many of those
+// kept for it (#875) go once it, or alerts, are on.
+async function tryWaitingNow(config: AlertConfig, ch: AlertChannel, timeZone: string): Promise<{ due: number; quiet: number; later: number }> {
   await loadAlertState();
   const book = pendingBook();
+  const now = Date.now();
   let due = 0;
+  let quiet = 0;
   let later = 0;
   for (const [key, p] of book) {
     if (p.channel !== ch.id) continue;
     book.set(key, { ...p, due: "works", ...(p.kept ? {} : { lastTry: 0 }) });
-    if (ch.enabled && (config.enabled || p.out.kind !== "alert")) due++;
-    else if (p.kept) later++;
+    if (ch.enabled && (config.enabled || p.out.kind !== "alert")) {
+      if (quietUntil(ch, quietKind(p), now, zoneOf(ch, timeZone)) === null) due++;
+      // Quiet hours set to send nothing drop one that's still queued.
+      else if (p.kept || !ch.quiet.drop) quiet++;
+    } else if (p.kept) later++;
   }
   writeBook("deliveries", book);
-  return { due, later };
+  return { due, quiet, later };
 }
 
 // Send a sample inbound-webhook event (#347, lib/notification-samples.ts)
@@ -1808,7 +1854,7 @@ export async function sendSampleNotification(
     },
   };
   const name = channelNamer(alerts.channels);
-  const results = await Promise.all(channels.map(async (ch) => tried(alerts, ch, name(ch), `Sample: ${titleOf(out)}`, await deliver(ch, out))));
+  const results = await Promise.all(channels.map(async (ch) => tried(alerts, ch, name(ch), `Sample: ${titleOf(out)}`, await deliver(ch, out), settings.timezone)));
   return { results };
 }
 

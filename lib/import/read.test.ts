@@ -179,6 +179,19 @@ describe("readImport: what's here already", () => {
     expect(other.integrations.map((n) => n.exists ?? false)).toEqual([false]);
   });
 
+  // #1359: it read "already here", with a daily job's check here due every
+  // five minutes.
+  it("says when a push check that's here expects its job at another interval", () => {
+    const file = JSON.stringify({ version: "1.23.16", notificationList: [], monitorList: [{ id: 1, name: "Backups", type: "push", active: 1, interval: 86400 }] });
+    const note = (over: Partial<Existing["apps"][number]>, statusInterval?: number) =>
+      readImport([{ name: "kuma.json", text: file }], { icons: null }, { ...nothing, statusInterval, apps: [{ name: "Backups", url: "", checkType: "push", ...over }] }).apps[0].note;
+    expect(note({ interval: 120 })).toBe("The file expects a call every day, and Backups here expects one every 2 hours: change that on its Monitoring section.");
+    expect(note({}, 10)).toContain("expects one every 10 min:");
+    expect(note({ interval: 1440 })).toBeUndefined();
+    // Not checked here: its whole check is left, which is what it says.
+    expect(note({ interval: 120, monitor: false })).toMatch(/^It's here as Backups, so its Push .* isn't brought in/);
+  });
+
   it("says a file of only comments is empty, not that it isn't YAML", () => {
     const p = readImport([{ name: "docker.yaml", text: "---\n# For configuration options and examples, please see:\n" }, { name: "blank.yaml", text: "  \n" }], { icons: null }, nothing);
     expect(p.files.map((f) => f.error)).toEqual([
