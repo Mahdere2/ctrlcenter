@@ -1044,11 +1044,15 @@ type Pending = {
   due?: "works" | "news";
   // How many of those tries failed just after something else got through.
   strikes?: number;
+  // How long CtrlCenter has been off since, for one that's only tried for its
+  // hour (countStops).
+  off?: number;
 };
 // Tried again for up to an hour, at the status-check interval; half a tick
 // of slack, as the poller allows its own rounds (#401).
 export const RETRY_FOR_MS = 60 * 60_000;
 const RETRY_SLACK_MS = 30_000;
+const triedFor = (p: Pending, now: number): number => now - p.firstAt - (p.off ?? 0);
 // Bounded, so a long outage and a busy relay can't grow it without end.
 export const MAX_PENDING = 200;
 let pendingSeq = 0;
@@ -1327,6 +1331,24 @@ function replaceKept(event: AlertEvent, subject: AlertSubject, channel?: string)
   if (changed) writeBook("deliveries", book);
 }
 
+// A member's email is tried for an hour and then gone, and a stop longer than
+// that took it, untried (#1373). So the first round after a start leaves the
+// stop out of that hour: what's past the time its last try, or its first, was
+// due again. Not for one that's a day old, which is late for an email.
+function countStops(now: number, intervalMs: number): void {
+  const book = pendingBook();
+  const last = new Map<string, number>();
+  for (const p of book.values()) if (!p.kept && !keeps(p.channel)) last.set(p.channel, Math.max(last.get(p.channel) ?? 0, p.lastTry, p.firstAt));
+  let changed = false;
+  for (const [key, p] of book) {
+    const off = now - (last.get(p.channel) ?? now) - intervalMs;
+    if (p.kept || off <= 0 || now - p.firstAt > KEPT_FOR_MS) continue;
+    book.set(key, { ...p, off: (p.off ?? 0) + off });
+    changed = true;
+  }
+  if (changed) writeBook("deliveries", book);
+}
+
 // Try again what the channels couldn't take (#565), from the poller's
 // one-minute tick: each channel's oldest first, once the status-check
 // interval has passed since its last try, for up to an hour from when it was
@@ -1334,6 +1356,7 @@ function replaceKept(event: AlertEvent, subject: AlertSubject, channel?: string)
 // keep their order. A channel removed or switched off meanwhile takes its
 // queue with it. Never throws.
 let retrying = false;
+let countedStops = false;
 export async function retryDeliveries(
   config: AlertConfig,
   intervalMinutes: number,
@@ -1347,6 +1370,8 @@ export async function retryDeliveries(
   try {
     await loadAlertState();
     const intervalMs = Math.max(1, intervalMinutes) * 60_000;
+    if (!countedStops) countStops(now, intervalMs);
+    countedStops = true;
     const live = new Map([...activeChannels(config), ...extra].map((ch) => [ch.id, ch]));
     const drop = (key: string) => {
       const book = pendingBook();
@@ -1495,7 +1520,7 @@ export async function retryDeliveries(
           });
           await note(key, p, gaveUp && !keep ? "dropped" : "failed", gaveUp ? `${GAVE_UP}${reason}` : reason);
         };
-        if (now - p.firstAt > RETRY_FOR_MS + RETRY_SLACK_MS) {
+        if (triedFor(p, now) > RETRY_FOR_MS + RETRY_SLACK_MS) {
           await stop(true, p.reason, p.tries, keeps(id));
           continue;
         }
@@ -1521,7 +1546,7 @@ export async function retryDeliveries(
           await delivered(key, p, result.detail, tries);
           continue;
         }
-        if (!result.retry || now + intervalMs - p.firstAt > RETRY_FOR_MS + RETRY_SLACK_MS) {
+        if (!result.retry || triedFor(p, now + intervalMs) > RETRY_FOR_MS + RETRY_SLACK_MS) {
           await stop(result.retry, result.detail, tries, keeps(id) && (result.retry || result.refused === true));
           continue;
         }

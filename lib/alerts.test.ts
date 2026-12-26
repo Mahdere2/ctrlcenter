@@ -26,6 +26,8 @@ import {
   processAlerts,
   seedState,
   sendNotification,
+  emailMember,
+  memberChannel,
   evaluateWarnings,
   forgetUnchecked,
   describeAlert,
@@ -2504,6 +2506,37 @@ describe("trying failed deliveries again (#565)", () => {
     const [record] = (await deliveryLogs(["hook"])).hook?.recent ?? [];
     expect(record?.outcome).toBe("failed");
     expect(record?.detail).toBe("Port not allowed for web requests (127.0.0.1:9). Enter its URL again, with another port.");
+  });
+
+  // #1373: it was tried for an hour from its first try, whether or not
+  // CtrlCenter ran, so a stop of an hour threw it away untried.
+  it("leaves a stop out of a member's email's hour, for a day", async () => {
+    const mailer = config().channels[0];
+    const ch = memberChannel(mailer, "sam", "sam@example.com", { enabled: false, start: "22:00", end: "07:00" });
+    const off = { ...config(), enabled: false };
+    const mail = (title: string) => emailMember(ch, { title }, { at: Date.now(), timeZone: "UTC", timeFormat: "12h", siteTitle: "Home" });
+    // Each in a process of its own, as the poller's first round counts it.
+    const later = async (min: number) => {
+      vi.resetModules();
+      const next = await import("./alerts");
+      await next.retryDeliveries(off, 5, Date.now() + min * MIN, "UTC", [ch]);
+      return next;
+    };
+    await mail("Movie night");
+    expect(await pendingDeliveries()).toEqual([{ channel: "member:sam", title: "Movie night", tries: 1 }]);
+    const next = await later(3 * 60);
+    expect((await pendingDeliveries()).map((p) => p.tries)).toEqual([2]);
+    // It has the rest of its hour.
+    await next.retryDeliveries(off, 5, Date.now() + (3 * 60 + 40) * MIN, "UTC", [ch]);
+    expect((await pendingDeliveries()).map((p) => p.tries)).toEqual([3]);
+    await next.retryDeliveries(off, 5, Date.now() + (4 * 60 + 5) * MIN, "UTC", [ch]);
+    expect(await pendingDeliveries()).toEqual([]);
+    // One from the day before is late for an email.
+    await mail("Old news");
+    fetchMock.mockClear();
+    await later(25 * 60);
+    expect(await pendingDeliveries()).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("gives up an hour after it was first meant to go out, saying so", async () => {

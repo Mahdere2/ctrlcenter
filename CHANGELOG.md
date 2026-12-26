@@ -80,7 +80,7 @@ here.
 - **A board's long name no longer widens Boards & widgets on a phone** (#1101).
 - **Settings stay in step between your devices** (#1102, #1108, #1110): a page left open shows another device's change within a minute, without loading again, pins from two devices are all kept, and a change not saved yet, or not kept, is marked on your avatar and named in My account.
 - **Long app names fit among a phone's favorites** (#1102), and My board no longer offers a group you've hidden.
-- **A push check keeps its job's last call through a restart** (#766, #1360): one that was down read as up, as it did once given a longer interval, and on a server restarted every day a daily job could stop unnoticed.
+- **A push check keeps its job's last call through a restart** (#766, #1360, #1373): one that was down read as up, as it did once given a longer interval, and on a server restarted every day a daily job could stop, or never call at all, unnoticed.
 - **On a phone, Monitors marks which apps follow the site's interval** (#1098), as its note said, and the note leaves out what isn't in the table.
 - **A letter icon keeps its shape on a phone** in the admin's Apps and Bookmarks lists, where long labels squeezed it.
 - **Small gray text reads wherever the background glows** (#1273): dates and notes on a card, such as "62% humidity", keep a contrast of 4.5:1 over every scene in every theme. In Frostbite and Daybreak, whose scenes are the brightest, less of them shows through a card.
@@ -98,7 +98,8 @@ here.
 - **Admin shows what's stored after a quick reload, and when you come Back to it** (#937): the page had the old values, and the next edit there could store those again.
 - **Trying a palette doesn't lose your theme** (#937): it's named, as in "Mariana in Fjord colors", *Undo the changes* and *Save* stay in sight, a Solid accent stays solid, and search finds the theme builder. The gallery tags the site's own default.
 - **A backup over 10 MB can be restored** (#1338): one with a few wallpapers or fonts in it was refused as not a valid file. When a reverse proxy refuses it as too large, or the disk is full, the Backup page says so.
-- **A backup with more than 300 uploaded icons can be restored** (#1344): its export carried them all, and the import said they were invalid.
+- **A backup with more than 300 uploaded icons can be restored** (#1344, #1373), as can one made with an empty or oversized image among them, which is now left out: the import said they were invalid.
+- **A member's email that was waiting when CtrlCenter stopped** (#1373) is tried for the rest of its hour once it's back, where a stop of an hour threw it away.
 - **An icon, a font, a badge or a poster opened at its own address keeps its own, stricter security policy** (#1339), which the pages' was sent in place of. An uploaded SVG's script didn't run before either.
 - **Changing your password asks for the current one once** (#1194), with no "Confirm it's you" straight after. With a second factor on, it can still ask for that.
 - **config.yaml keeps its comments after an integration is removed by hand** (#1148): its id, left under the Media page's feeds, could make a later save rewrite the file without them.

@@ -824,6 +824,45 @@ describe("a push check, on a server that stops", () => {
     expect(await reads()).not.toBe("up");
   });
 
+  // #1373: its wait began again at each start, and never ended on a server
+  // that restarts every day.
+  it("waits for the first ping of a job that never comes from when it was added, whatever restarts there are", async () => {
+    apps = [backup()];
+    await start();
+    await run(3);
+    for (const hours of [12, 11]) {
+      pass(hours * HOUR);
+      await server!.tick();
+      await stopFor(MIN);
+      expect(await reads()).toBe("waiting");
+    }
+    await run(65);
+    expect(await reads()).toBe("No ping yet");
+    await stopFor(MIN);
+    expect(await reads()).toBe("No ping yet");
+  });
+
+  it("gives a job whose first ping was due during a stop an hour from the start, once", async () => {
+    apps = [backup()];
+    await start();
+    await run(3);
+    // The table as a nightly of December made it.
+    await stopFor(2 * MIN, () => {
+      const db = new DatabaseSync(path.join(dir, "status-history.db"));
+      db.exec("ALTER TABLE push_calls DROP COLUMN first");
+      db.close();
+    });
+    await run(3);
+    await stopFor(2 * DAY);
+    expect(await reads()).toBe("waiting");
+    await run(55);
+    expect(await reads()).toBe("waiting");
+    await run(10);
+    expect(await reads()).toBe("No ping yet");
+    await stopFor(2 * DAY);
+    expect(await reads()).toBe("No ping yet");
+  });
+
   it("waits for its first ping when it's checked another way in between, and is forgotten with its app", async () => {
     const kept = () => {
       const db = new DatabaseSync(path.join(dir, "status-history.db"));

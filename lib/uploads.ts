@@ -1,5 +1,6 @@
 import fs from "fs/promises";
 import path from "path";
+import { log } from "./log";
 
 // Uploaded custom icons live beside config.yaml so they persist in the same
 // mounted volume as the rest of the app's data (not in /public, which is baked
@@ -281,16 +282,23 @@ export function bundledIconsProblem(input: unknown): string | null {
   return `That file has ${has} icons and wallpapers in it, and CtrlCenter takes ${takes} at most, so nothing was changed. Delete some where it came from, then export it again.`;
 }
 
-// Every stored icon with its contents, for bundling into a config export.
+// The most an icon or a wallpaper (#333) may be, by its name's prefix.
+const mostBytes = (name: string) => (isWallpaperName(name) ? MAX_WALLPAPER_BYTES : MAX_ICON_BYTES);
+
+// Every stored icon with its contents, for bundling into a config export. One
+// put in the folder by hand that's empty, or larger than an upload may be, is
+// left out and logged: the import would refuse the lot for it (#1373).
 export async function exportIcons(): Promise<BundledIcon[]> {
   const icons = await listIcons();
   const out: BundledIcon[] = [];
+  const left: string[] = [];
   for (const { name } of icons) {
     const icon = await readIcon(name);
-    if (icon) {
-      out.push({ name, data: Buffer.from(icon.data).toString("base64") });
-    }
+    if (!icon) continue;
+    if (icon.data.byteLength === 0 || icon.data.byteLength > mostBytes(name)) left.push(name);
+    else out.push({ name, data: Buffer.from(icon.data).toString("base64") });
   }
+  if (left.length > 0) log.warn(`left out of the backup, as empty or too large to be put back: ${left.join(", ")}`);
   return out;
 }
 
@@ -304,8 +312,7 @@ function decodeBundledIcon(
   const { name, data } = entry as Record<string, unknown>;
   if (typeof name !== "string" || typeof data !== "string") return null;
   if (!isSafeName(name) || !(extOf(name) in EXT_TO_TYPE)) return null;
-  // Wallpapers (#333) get their larger cap, by their name prefix.
-  const cap = isWallpaperName(name) ? MAX_WALLPAPER_BYTES : MAX_ICON_BYTES;
+  const cap = mostBytes(name);
   // Cheap pre-check before decoding: base64 is ~4/3 of the byte length.
   if (data.length > Math.ceil((cap * 4) / 3) + 4) return null;
   const bytes = new Uint8Array(Buffer.from(data, "base64"));

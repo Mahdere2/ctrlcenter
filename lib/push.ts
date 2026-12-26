@@ -27,6 +27,10 @@ export type PushCall = {
   // and how many times in a row it has been.
   resumed?: number;
   spared?: number;
+  // When it was first checked, for one nothing has ever called (#1373): its
+  // wait was counted from each start, and had no end on a server that restarts
+  // every day.
+  first?: number;
 };
 
 const state = globalSingleton("__ctrlcenterPush", () => ({
@@ -36,13 +40,13 @@ const state = globalSingleton("__ctrlcenterPush", () => ({
   calls: new Map<string, PushCall>(),
   // Since when calls are kept, where the database says.
   keptSince: undefined as number | undefined,
-  // When this process first checked each push app (#766).
-  seen: new Map<string, number>(),
+  // The apps whose first check isn't in the database yet.
+  fresh: new Set<string>(),
   // The apps called, and those let go, since this process started.
   heard: new Set<string>(),
   let: new Set<string>(),
 }));
-state.seen ??= new Map(); // tolerate a state created by an older build
+state.fresh ??= new Set(); // tolerate a state created by an older build
 state.calls ??= new Map();
 state.heard ??= new Set();
 state.let ??= new Set();
@@ -116,8 +120,8 @@ export const pushOverdue = (appId: string, intervalMinutes: number, now: number)
 
 type PushApp = { id: string; checkType: string; interval?: number };
 
-// Note the push checks that are overdue as of this tick, and those let go at
-// this start, for a restart to tell a run missed from one that was due while
+// Note the push checks that are overdue as of this tick, those checked for the
+// first time, and those let go at this start, for a restart to tell a run missed from one that was due while
 // CtrlCenter was off (#1360), and forget the call of an app checked another way
 // now. Returns the ids changed.
 export function notePushes(apps: readonly PushApp[], siteInterval: number, now: number): string[] {
@@ -129,15 +133,17 @@ export function notePushes(apps: readonly PushApp[], siteInterval: number, now: 
       if (state.calls.delete(id)) changed.push(id);
       state.heard.delete(id);
       state.let.delete(id);
+      state.fresh.delete(id);
       continue;
     }
+    const isFresh = state.fresh.delete(id);
     const every = interval ?? siteInterval;
     const overdue = pushOverdue(id, every, now);
     const { resumed, spared } = overdue ? (call ?? {}) : letGo(id, call ?? {}, every * MINUTE, started);
     if (spared && spared !== call?.spared) state.let.add(id);
     // A start by a clock that was put right since is another one.
     const same = resumed === undefined || call?.resumed === undefined ? resumed === call?.resumed : Math.abs(resumed - call.resumed) < MINUTE;
-    if (overdue === (call?.missed !== undefined) && same && (spared || 0) === (call?.spared || 0)) continue;
+    if (overdue === (call?.missed !== undefined) && same && (spared || 0) === (call?.spared || 0) && !isFresh) continue;
     state.calls.set(id, { ...call, missed: overdue ? now : undefined, resumed, spared: spared || undefined });
     changed.push(id);
   }
@@ -160,13 +166,19 @@ export function pushReadings(
   return out;
 }
 
-// When this process first checked an app: for one added while it runs,
-// about when it was added (#766).
-export function firstCheckedAt(appId: string, now = Date.now()): number {
-  const at = state.seen.get(appId);
-  if (at !== undefined) return at;
-  state.seen.set(appId, now);
-  return now;
+// How long an app nothing has ever called waits for its first call: from when
+// it was first checked, about when it was added (#766), whatever restarts come
+// in between. If that ran out while CtrlCenter was off, its job may have called
+// and got no answer, so it has `least` from the start.
+export function firstCallDue(appId: string, wait: number, least: number, now = Date.now()): number {
+  const call = state.calls.get(appId);
+  const first = call?.first ?? now;
+  if (call?.first === undefined) {
+    state.calls.set(appId, { ...call, first });
+    state.fresh.add(appId);
+  }
+  const started = startedAt();
+  return first < started ? Math.max(first + wait, started + least) : first + wait;
 }
 
 // A fresh push token: 144 random bits, URL-safe.
@@ -179,7 +191,7 @@ export function resetPushState(startedAt = Date.now()): void {
   state.setStart = startedAt;
   state.keptSince = undefined;
   state.calls.clear();
-  state.seen.clear();
+  state.fresh.clear();
   state.heard.clear();
   state.let.clear();
 }

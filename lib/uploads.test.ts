@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import fs from "fs/promises";
 import os from "os";
 import path from "path";
@@ -171,5 +171,23 @@ describe("backup bundling (export → wipe → restore round-trip)", () => {
     expect(restored?.type).toBe("image/png");
     expect(new Uint8Array(restored!.data)).toEqual(bytes);
     await uploads.deleteIcon(name);
+  });
+
+  // #1373: one of these made the import refuse the whole backup.
+  it("leaves out what's empty or larger than the import takes, and says which", async () => {
+    const { log } = await import("./log");
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => undefined);
+    const { name } = await uploads.saveIcon("fine.png", "image/png", new Uint8Array([1, 2, 3]));
+    const folder = path.join(dir, "uploads");
+    await fs.writeFile(path.join(folder, "empty.png"), "");
+    await fs.writeFile(path.join(folder, "huge.png"), Buffer.alloc(uploads.MAX_ICON_BYTES + 1));
+    await fs.writeFile(path.join(folder, "wallpaper-big.png"), Buffer.alloc(uploads.MAX_ICON_BYTES + 1));
+    const bundle = await uploads.exportIcons();
+    expect(bundle.map((e) => e.name)).toEqual(expect.arrayContaining([name, "wallpaper-big.png"]));
+    expect(bundle.map((e) => e.name)).not.toEqual(expect.arrayContaining(["empty.png"]));
+    expect(uploads.sanitizeBundledIcons(bundle)).toHaveLength(bundle.length);
+    expect(warn.mock.calls.flat().join(" ")).toMatch(/empty\.png, huge\.png/);
+    for (const f of [name, "empty.png", "huge.png", "wallpaper-big.png"]) await fs.rm(path.join(folder, f));
+    warn.mockRestore();
   });
 });
