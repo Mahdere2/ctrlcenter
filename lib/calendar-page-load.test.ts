@@ -18,7 +18,7 @@ vi.mock("./weather", async (importOriginal) => ({ ...(await importOriginal<typeo
 
 import { loadCalendarPage, readCalendarExtras, MAX_PAGE_ENTRIES, NOTES_BUDGET } from "./calendar-page-load";
 import { dayKeyAt } from "./calendar";
-import { entriesByDay } from "./calendar-page";
+import { entriesByDay, entryOver } from "./calendar-page";
 import { nextMoonPhase } from "./moon";
 
 const FAMILY = "https://cal.example.test/family-token-1f2e.ics";
@@ -498,6 +498,31 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     const utc = byDay("UTC");
     expect(utc.get("2026-12-19")?.map((e) => e.detail)).toEqual(["S02E01 · Pilot", "2 episodes · S01E05–E06"]);
     expect(utc.get("2026-12-20")?.map((e) => e.detail)).toEqual(["2 episodes · S01E07–E08"]);
+  });
+
+  it("keeps a day's episodes ahead until the last has aired", async () => {
+    setSite({ widgets: [], sections: {}, integrations: [integration("evening", "sonarr", `${SONARR}/evening`)], settings: media("everyone", ["evening"]) });
+    stubFetch({
+      sonarr: async () => new Response(JSON.stringify([
+        { ...episode, airDateUtc: "2026-12-19T18:00:00Z", episodeNumber: 5 },
+        { ...episode, airDateUtc: "2026-12-19T21:00:00Z", episodeNumber: 6 },
+      ])),
+    });
+    const data = await loadCalendarPage({ viewer: null }, NOW);
+    const [row] = entriesByDay(data.entries, data.sources, "UTC", data.from, data.to).get("2026-12-19")!;
+    expect(row).toMatchObject({ detail: "2 episodes · S02E05–E06", start: Date.parse("2026-12-19T18:00:00Z") });
+    expect(entryOver(row, Date.parse("2026-12-19T18:01:00Z"), "UTC")).toBe(false);
+    expect(entryOver(row, Date.parse("2026-12-19T21:00:00Z"), "UTC")).toBe(true);
+  });
+
+  it("keeps an episode's new date when another Sonarr still has the old one", async () => {
+    const feeds = ["old", "new"].map((id) => integration(id, "sonarr", `${SONARR}/moved-${id}`));
+    setSite({ widgets: [], sections: {}, integrations: feeds, settings: media("everyone", ["old", "new"]) });
+    stubFetch({
+      sonarr: async (url) => new Response(JSON.stringify([{ ...episode, airDateUtc: url.includes("moved-old") ? "2026-12-15T02:00:00Z" : "2026-12-18T02:00:00Z" }])),
+    });
+    const { entries } = await readCalendarExtras(["episodes"], null, NOW);
+    expect(entries.map((e) => e.start)).toEqual([Date.parse("2026-12-18T02:00:00Z")]);
   });
 
   it("counts a number once across feeds, keeps namesakes apart and sends no series identifiers", async () => {

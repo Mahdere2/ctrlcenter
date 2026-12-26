@@ -119,16 +119,18 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
   const of = (type: string): Releases | null => {
     const mine = read.filter((r) => r.type === type);
     if (mine.length === 0) return null;
-    const unique = new Map<string, ArrRelease>();
+    const rows: ArrRelease[] = [];
+    const listed = new Map<string, number>();
     for (const r of mine.flatMap((feed) => feed.rows ?? []).sort((a, b) => a.at - b.at)) {
       // Two Sonarrs can disagree about a title or an air time. As on Media,
-      // keep the first airing and the fuller description for a numbered episode.
+      // keep the first airing and the fuller description for a numbered
+      // episode; a day or more apart, one has moved, and both are kept.
       const key = r.episode === undefined ? `${r.series ?? r.title}|${r.detail}|${r.at}` : `${r.series}|${r.season}|${r.episode}`;
-      const prior = unique.get(key);
-      if (!prior) unique.set(key, r);
-      else if (r.detail.length > prior.detail.length) unique.set(key, { ...prior, detail: r.detail });
+      const at = listed.get(key);
+      const prior = at === undefined ? undefined : rows[at];
+      if (at === undefined || !prior || r.at - prior.at >= DAY_MS) listed.set(key, rows.push(r) - 1);
+      else if (r.detail.length > prior.detail.length) rows[at] = { ...prior, detail: r.detail };
     }
-    const rows = [...unique.values()];
     return { rows, unread: mine.some((r) => r.rows === null), late: mine.some((r) => r.rows === undefined) };
   };
   return { episodes: of("sonarr"), movies: of("radarr") };
