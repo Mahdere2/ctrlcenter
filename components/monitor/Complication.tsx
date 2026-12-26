@@ -310,7 +310,7 @@ function Visual({ visual }: { visual: GlanceVisual }) {
   return (
     <>
       <SegmentBar parts={visual.parts} className="mt-2 h-1.5" />
-      <SegmentKey parts={visual.parts} label="Requests" className="mt-1" />
+      <SegmentKey parts={visual.parts} said={visual.said} label="Requests" className="mt-1" />
     </>
   );
 }

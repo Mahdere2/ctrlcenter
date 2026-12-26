@@ -18,7 +18,7 @@ import { useConfirm } from "../Confirm";
 import { useAutosave, type SaveOptions, type SaveState } from "../useAutosave";
 import { settingsPatch } from "../settingsPatch";
 import { deleteBoardAndCards, saveBoards, saveIntegrations, saveSettingsPatch } from "../settingsApi";
-import { alsoTheirCards, onlyOn } from "../boards/boardView";
+import { CARDS_GO_TOO, alsoTheirCards, deleteBoardTitle, onlyOn } from "../boards/boardView";
 import { diffList } from "@/lib/list-patch";
 import { withoutWidgets } from "@/lib/layout";
 import { remapWidgetGroups } from "@/lib/groups";
@@ -342,11 +342,11 @@ export function useSettingsDraft(
     const own = board ? onlyOn(board, boards).filter((w) => known.has(w)) : [];
     let cardsToo = false;
     const ok = await confirm({
-      title: `Delete the ${label} board?`,
+      title: deleteBoardTitle(label),
       message: "Its arrangement goes with it. The widgets on it stay, ready to place on another board.",
       confirmLabel: "Delete board",
       danger: true,
-      ...(own.length > 0 ? { also: { label: alsoTheirCards(own.length), set: (on: boolean) => (cardsToo = on) } } : {}),
+      ...(own.length > 0 ? { also: { label: alsoTheirCards(own.length), message: CARDS_GO_TOO, set: (on: boolean) => (cardsToo = on) } } : {}),
     });
     if (!ok) return [];
     if (cardsToo) {

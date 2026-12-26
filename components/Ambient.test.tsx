@@ -588,6 +588,14 @@ describe("Ambient: the week as seven days (#847)", () => {
       // To the end of its row before it's cut (#905: a clamp of one line
       // stopped at the last whole word).
       expect(screen.getByText("Tea").className.split(" ")).toContain("wall-tall:truncate");
+      cleanup();
+      // One that says what it is keeps that, and its name is cut (#1248:
+      // "Salt and Signal, physical re…").
+      const film = { ...at("2026-12-05T21:00:00Z", "Salt and Signal"), detail: "on disc" };
+      render(<Ambient data={data({ events: [...events.slice(0, 2), film], countdowns: [] })} apps={APPS} />);
+      expect(screen.getByText("Salt and Signal").className.split(" ")).toContain("wall-tall:truncate");
+      expect(screen.getByText("· on disc").className.split(" ")).toContain("wall-tall:shrink-0");
+      expect(screen.getByText("Salt and Signal").parentElement!.className.split(" ")).not.toContain("wall-tall:truncate");
     } finally {
       scroll.mockRestore();
       client.mockRestore();

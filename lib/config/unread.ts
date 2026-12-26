@@ -9,6 +9,7 @@ import {
   appItemSchema,
   boardSchema,
   bookmarkItemSchema,
+  calendarPageSchema,
   cardLookSchema,
   groupSchema,
   integrationSchema,
@@ -160,8 +161,9 @@ function walk(schema: z.ZodType, value: unknown, where: string, out: UnreadEntry
 
 // The parts of a theme the read replaces with the default, or drops, when it
 // doesn't know the value (#1286): each has a `.catch()`, so the theme parses
-// and nothing else here hears of it. A theme's, and a card's own look's
-// (#831); the other settings and rows with one aren't said yet.
+// and nothing else here hears of it. A theme's, a card's own look's (#831),
+// a card's title and the holidays' country (#1261); the other settings and
+// rows with one aren't said yet.
 function lookReplaced(schema: z.ZodType, value: unknown, where: string, path: (string | number)[], out: UnreadEntry[]): void {
   const s = peel(schema);
   if (!isPlainObject(value) || !(s instanceof z.ZodObject)) return;
@@ -176,13 +178,25 @@ function lookReplaced(schema: z.ZodType, value: unknown, where: string, path: (s
     // The names that work as a plain list: zod's own runs them together,
     // which breaks mid-name on a phone.
     const issue = parsed.error.issues[0];
-    const names = issue.code === "invalid_value" && issue.path.length === 0 ? issue.values.join(", ") : null;
+    const names = issue.code === "invalid_value" && issue.path.length === 0 ? issue.values.filter((v) => v !== "").join(", ") : null;
     out.push({ what: `${where}.${key}`, why: names ? `it isn't one of ${names}` : why(parsed.error), at: [...path, key] });
   }
 }
 
 // A card's row, as far as its own look goes: every type of card has it.
 const cardLook = z.object({ look: cardLookSchema });
+
+// And as far as its title goes, which some types hold to a length: one too
+// long is read as none.
+function cardTitle(row: unknown): z.ZodType {
+  const options = widgetInstanceSchema.options as z.ZodObject[];
+  const title = options.find((o) => o.safeParse(row).success)?.shape.title as z.ZodType | undefined;
+  return z.object(title ? { title } : {});
+}
+
+// `section` without the keys left blank, which mean none and not a mistake.
+const filled = (section: unknown): unknown =>
+  isPlainObject(section) ? Object.fromEntries(Object.entries(section).filter(([, v]) => v !== null)) : section;
 
 // The rows of each list that the read left out: one with a mistake, a second
 // with an id already used, or one past what the list holds; and those of the
@@ -194,6 +208,7 @@ export function unreadRows(file: unknown, config: Config): UnreadEntry[] {
     walk(shape.settings, file.settings, "settings", out);
     walk(shape.themes, file.themes, "themes", out);
     lookReplaced(themeSchema, at(file, "settings.theme"), "settings.theme", ["settings", "theme"], out);
+    lookReplaced(calendarPageSchema, filled(at(file, "settings.calendarPage")), "settings.calendarPage", ["settings", "calendarPage"], out);
     if (Array.isArray(file.themes))
       file.themes.forEach((row, i) => {
         // One that isn't valid as a whole is said above.
@@ -220,6 +235,7 @@ export function unreadRows(file: unknown, config: Config): UnreadEntry[] {
       if (!ids.has(valid)) return out.push({ what: name, why: `there are more ${label}s than CtrlCenter holds` });
       walk(item, row, name, out);
       if (key === "widgets") {
+        lookReplaced(cardTitle(row), filled(row), name, [key, i], out);
         const parts: UnreadEntry[] = [];
         lookReplaced(cardLook, row, name, [key, i], parts);
         // Not one whose whole look isn't one (`look: none`).

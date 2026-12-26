@@ -432,10 +432,19 @@ export default function Week({
                               {e.time || "All day"}
                             </span>{" "}
                             <span
-                              className={`min-w-0 [overflow-wrap:anywhere] text-ink-90 ${fit.long?.includes(`${i}:${from + n}`) ? "wall-wide:hyphens-auto" : "wall-wide:[overflow-wrap:normal]"} ${NAME_LINES[Math.min(lines, 3)]} ${lines === 1 ? "wall-wide:truncate" : ""}`}
+                              className={`min-w-0 [overflow-wrap:anywhere] text-ink-90 ${fit.long?.includes(`${i}:${from + n}`) ? "wall-wide:hyphens-auto" : "wall-wide:[overflow-wrap:normal]"} ${e.detail && lines === 1 ? "wall-tall:flex" : NAME_LINES[Math.min(lines, 3)]} ${lines === 1 ? "wall-wide:truncate" : ""}`}
                             >
-                              {e.summary}
-                              {e.detail && <span className="text-ink-60">, {e.detail}</span>}
+                              {/* On one line, it's the name that's cut, and
+                                  not what it is (#1248: "Salt and Signal,
+                                  physical re…"). A dot between them, as a
+                                  cut leaves a gap a comma can't follow. */}
+                              {e.detail && lines === 1 ? <span className="wall-tall:truncate">{e.summary}</span> : e.summary}
+                              {e.detail && (
+                                <span className={`text-ink-60 ${lines === 1 ? "wall-tall:ml-[0.3em] wall-tall:max-w-[65%] wall-tall:shrink-0 wall-tall:truncate" : ""}`}>
+                                  {lines === 1 ? " · " : ", "}
+                                  {e.detail}
+                                </span>
+                              )}
                             </span>
                           </li>
                         ))}

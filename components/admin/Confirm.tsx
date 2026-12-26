@@ -18,8 +18,9 @@ type ConfirmOptions = {
   message?: string;
   confirmLabel?: string;
   danger?: boolean;
-  // A choice that goes with it, off until it's ticked; `set` hears of it.
-  also?: { label: string; set: (on: boolean) => void };
+  // A choice that goes with it, off until it's ticked; `set` hears of it, and
+  // `message` is what's asked instead while it's on.
+  also?: { label: string; message?: string; set: (on: boolean) => void };
 };
 
 type Pending = ConfirmOptions & { resolve: (ok: boolean) => void };
@@ -36,6 +37,7 @@ export function useConfirm() {
 // resolves true/false. A single dialog host is rendered by the provider.
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<Pending | null>(null);
+  const [alsoOn, setAlsoOn] = useState(false);
   const trapRef = useFocusTrap<HTMLDivElement>(pending !== null);
   const acceptRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -44,14 +46,15 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   const confirm = useCallback(
     (opts: ConfirmOptions) =>
-      new Promise<boolean>((resolve) =>
+      new Promise<boolean>((resolve) => {
+        setAlsoOn(false);
         // One question at a time: another's asked over this one is a no to
         // it, where whoever asked it waited for good.
         setPending((p) => {
           p?.resolve(false);
           return { ...opts, resolve };
-        })
-      ),
+        });
+      }),
     []
   );
 
@@ -128,12 +131,20 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               </h2>
               {pending.message && (
                 <p id={messageId} className="text-sm [overflow-wrap:anywhere] text-ink-75">
-                  {pending.message}
+                  {(alsoOn && pending.also?.message) || pending.message}
                 </p>
               )}
               {pending.also && (
                 <label className="flex min-h-11 items-center gap-3 text-sm text-ink-75">
-                  <input type="checkbox" defaultChecked={false} onChange={(e) => pending.also?.set(e.target.checked)} className="size-4 shrink-0 accent-violet-500" />
+                  <input
+                    type="checkbox"
+                    checked={alsoOn}
+                    onChange={(e) => {
+                      setAlsoOn(e.target.checked);
+                      pending.also?.set(e.target.checked);
+                    }}
+                    className="size-4 shrink-0 accent-violet-500"
+                  />
                   {pending.also.label}
                 </label>
               )}

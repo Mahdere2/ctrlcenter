@@ -161,6 +161,9 @@ describe("what the board's settings say it shows (#847)", () => {
     expect(out.status).toBe("Status checks are off, or no app is checked.");
     // Every row is in one list or the other.
     expect(plan.shows.length + plan.leavesOut.length).toBe(rows.length);
+    // With a country chosen, one with no address has its holidays (#1294).
+    const holidays = ambientPlan(rows, instances, labels, { weather: true, status: [], holidays: true });
+    expect(holidays.shows.find((s) => s.id === "unset")?.how).toMatch(/^The holidays, .*no calendar address yet\.$/);
     // Its header card says the clock is drawn.
     expect(plan.clockUnsaid).toBe(false);
   });

@@ -14,7 +14,7 @@ import {
   fetchForecast,
   forecastAt,
   hourLabel,
-  locationMinuteOfDay, placeLine, placeName } from "./weather";
+  locationMinuteOfDay, placeLine, placeName, weatherCodeToIcon } from "./weather";
 
 describe("windDirectionLabel", () => {
   it("maps cardinal degrees to compass points", () => {
@@ -293,5 +293,13 @@ describe("placeName and placeLine", () => {
     expect(placeLine({ label: "Arlington, US", guessed: true })).toBe("Near Arlington, US, from your connection");
     expect(placeName({})).toBe("");
     expect(placeLine({ label: "  ", guessed: true })).toBe("");
+  });
+});
+
+// #1252: a partly cloudy night had a clear one's bare moon.
+describe("weatherCodeToIcon", () => {
+  it("tells a partly cloudy night from a clear one", () => {
+    expect([0, 1, 2, 3].map((code) => weatherCodeToIcon(code, false))).toEqual(["🌙", "🌙", "☁️", "☁️"]);
+    expect([0, 1, 2, 3].map((code) => weatherCodeToIcon(code))).toEqual(["☀️", "🌤️", "🌤️", "☁️"]);
   });
 });

@@ -6,7 +6,7 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { boardsWithCards } from "@/lib/nav";
 import { MAX_BOARDS, MAX_BOARD_NAME, MEMBERS, boardApps, boardName, capReached, monitoredApps, newBoardId, type KioskView, type WidgetInstance } from "@/lib/schema";
 import { ambientPlan } from "@/lib/ambient";
-import { BOARD_TEMPLATES, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
+import { BOARD_TEMPLATES, blurbOf, nameForTemplate, templateOf, type BoardTemplateId } from "@/lib/board-templates";
 import { defaultSpanFor, withoutWidgets, type LayoutWidget, type WidgetType } from "@/lib/layout";
 import { WIDGET_DEFS } from "@/lib/widgets/defs";
 import { isMediaCard, mediaCardAudiences } from "@/lib/media-access";
@@ -539,7 +539,7 @@ export default function BoardsManager({ initialEdit, initialBoard }: { initialEd
           <p id={templateNote} className="basis-full text-xs text-ink-50">
             {template === "empty"
               ? "It starts empty: show widgets on it from the list below. Widgets are shared, so the same notes card can sit on two boards."
-              : `${templateOf(template).blurb} It opens in the layout editor. Its cards are its own, and your other boards stay as they are.`}
+              : `${blurbOf(template, d.settings.media.enabled)} It opens in the layout editor. Its cards are its own, and your other boards stay as they are.`}
             {(template === "media" || template === "lab") && d.integrations.length === 0 && " No service is connected yet, so its first tile waits for one (Integrations)."}
           </p>
           {makeError && (

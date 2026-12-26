@@ -72,6 +72,12 @@ describe("Gluetun's glance", () => {
     expect(idle).toMatchObject({ center: "VPN", caption: "tunnel up", ring: 1, alert: false });
     expect(idle.lines[1]).toBe("qBittorrent: 3 torrents running");
   });
+
+  // "Connected" beside "tunnel up", "VPN is down" beside "tunnel down" (#1355).
+  it("tells a visitor whether it's up once", () => {
+    expect(PUBLIC_GLANCES.gluetun({ ...up, guarding: client }, NOW)).toMatchObject({ center: "VPN", caption: "", lines: ["Connected"] });
+    expect(PUBLIC_GLANCES.gluetun({ ...up, tunnel: "stopped", guarding: null } as never, NOW)).toMatchObject({ center: "!", caption: "", alert: true, lines: ["VPN is down"] });
+  });
 });
 
 // #702: the card counted the rows its list keeps, 14 at most.
@@ -228,6 +234,23 @@ describe("a lighter integration's tile", () => {
     // Another count of the same words is another figure.
     expect(lines("11 servers are down behind it")).toEqual(["11 servers are down behind it", "Servers down 1", "Routers 12"]);
   });
+  // #1355: "1 critical alert" beside Netdata's "1 critical", and Scrutiny's
+  // "1 drive is failing SMART checks" beside "1 failing".
+  it("doesn't say its headline again when that's the problem, and is red then", () => {
+    const netdata = [
+      { label: "Critical", value: "1", number: 1 },
+      { label: "Warnings", value: "2", number: 2 },
+    ];
+    const critical = { rule: 0, text: "1 critical alert" };
+    const g = liteGlance({ fields: netdata, share: null, trouble: [critical] });
+    expect(g).toEqual({ center: "1", caption: "critical", alert: true, trouble: "1 critical alert", lines: ["Warnings 2"] });
+    // Another problem is still a line, and what a wall says beside the number.
+    const both = liteGlance({ fields: netdata, share: null, trouble: [critical, { rule: 1, text: "Its last config reload failed" }] });
+    expect(both).toMatchObject({ lines: ["Its last config reload failed", "Warnings 2"], wrong: "Its last config reload failed" });
+    expect(both.calm).toBeUndefined();
+    const failing = [{ label: "Failing", value: "2", number: 2 }, { label: "Drives", value: "6", number: 6 }];
+    expect(liteGlance({ fields: failing, share: null, trouble: [{ rule: 0, text: "2 drives are failing SMART checks" }] }).lines).toEqual(["Drives 6"]);
+  });
   // #1116's try-out: "1 target is down (and 1 more)" hid a critical alert.
   it("says two red problems in full, and counts the rest", () => {
     const red = (...texts: string[]) => liteGlance({ fields, share: null, trouble: texts.map((text, rule) => ({ rule, text })) }).trouble;
@@ -334,14 +357,22 @@ describe("Seerr's glance", () => {
 
   // The review of #868: with none of them among the newest few requests,
   // "3 waiting" sat over another request, "Andor · processing".
-  it("says the count in words when none of the requests waiting is among the newest", () => {
+  it("says what they wait for when none of the requests waiting is among the newest", () => {
     const d = { ...seerr(3), requests: seerr(3).requests.filter((r) => r.status !== "pending") };
-    expect(GLANCES.seerr(d, NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["3 waiting for approval"] });
+    expect(GLANCES.seerr(d, NOW)).toMatchObject({ center: "3", caption: "waiting", lines: ["For approval in Seerr"] });
   });
 
   it("leads with what's being handled when nothing waits", () => {
     expect(GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["Andor", "Sam · processing"] });
     expect(PUBLIC_GLANCES.seerr(seerr(0), NOW)).toMatchObject({ center: "2", caption: "processing", lines: ["None waiting", "52 requests"] });
+  });
+
+  // #1355: "3 waiting" was the headline, and in the bar's key.
+  it("says which part of its bar the headline has counted", () => {
+    for (const g of [GLANCES, PUBLIC_GLANCES]) {
+      expect(g.seerr(seerr(3), NOW).visual).toMatchObject({ kind: "segments", said: "pending" });
+      expect(g.seerr(seerr(0), NOW).visual).toMatchObject({ kind: "segments", said: "processing" });
+    }
   });
 });
 
@@ -567,6 +598,12 @@ describe("Nginx Proxy Manager's tile", () => {
     expect(PUBLIC_GLANCES.npm(npm(0, 2), NOW)).toMatchObject({ alert: true, calm: true, wrong: "2 hosts offline" });
     // Docker's said how many had stopped, of its two lines.
     for (const g of [GLANCES, PUBLIC_GLANCES]) expect(g.docker({ totals: { running: 42, stopped: 3, unhealthy: 1, total: 47 } } as Parameters<typeof g.docker>[0], NOW)).toMatchObject({ alert: true, wrong: "1 unhealthy" });
+    // The arc is the containers running, so it isn't red either (#1355).
+    const totals = { running: 42, stopped: 3, unhealthy: 1, total: 47 };
+    for (const g of [GLANCES, PUBLIC_GLANCES]) {
+      expect(g.docker({ totals } as Parameters<typeof g.docker>[0], NOW)).toMatchObject({ calm: true });
+      expect(g.portainer({ totals, endpoints: [] } as unknown as Parameters<typeof g.portainer>[0], NOW)).toMatchObject({ alert: true, calm: true });
+    }
     expect(GLANCES.npm(npm(0, 0), NOW).alert).toBeUndefined();
     expect(PUBLIC_GLANCES.npm(npm(0, 0), NOW).alert).toBeUndefined();
   });

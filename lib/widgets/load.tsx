@@ -161,13 +161,18 @@ const LOADERS: Loader[] = [
     const zone = isValidTimeZone(ctx.settings.timezone) ? ctx.settings.timezone : "UTC";
     const nodes: Record<string, ReactNode> = {};
     const place = (id: string) => ctx.widgets.findIndex((w) => w.id === id);
+    // One with no address yet has no events of its own, and is there while
+    // what it shows beside them has something (#1294): holidays and
+    // announcements need no address.
+    const addressed = (cal: InstanceOf<"calendar">) => cal.url.trim() !== "";
     const calendars = shownOf(ctx, "calendar")
-      .filter((cal) => cal.url.trim() !== "")
+      .filter((cal) => addressed(cal) || cal.sources.length > 0)
       .sort((a, b) => place(a.id) - place(b.id));
     const answers = await Promise.all(
       calendars.map(async (cal) => {
         const month = cal.homeView === "month";
         const own = (async () => {
+          if (!addressed(cal)) return [];
           const auth = await getCalendarAuth(cal.id);
           // null: the calendar couldn't be read, which the card says (#954).
           return asCalendar(cal.id, () => (month ? readCalendarRange(cal.url, t - 40 * DAY, t + 40 * DAY, auth) : readCalendar(cal.url, CARD_EVENTS, auth)));
@@ -184,7 +189,7 @@ const LOADERS: Loader[] = [
         // One set to hide when empty stays hidden while it's slow, as it may
         // have nothing to show (#955), but not from the admin when it couldn't
         // be read the last time (#1322).
-        const hides = answer.late && cal.hideWhenEmpty && !(ctx.isAdmin && (await asCalendar(cal.id, async () => lastReadFailed(cal.url, await getCalendarAuth(cal.id)))));
+        const hides = answer.late && (cal.hideWhenEmpty || !addressed(cal)) && !(ctx.isAdmin && addressed(cal) && (await asCalendar(cal.id, async () => lastReadFailed(cal.url, await getCalendarAuth(cal.id)))));
         return { read, answer, hides };
       })
     );
@@ -246,6 +251,7 @@ const LOADERS: Loader[] = [
       // empty: the admin, who can put it right, is told (#1322).
       const counts = (e: CalendarEntry) => e.source === CARD_SOURCE.id || (e.start < t + 7 * DAY && !entryOver(e, t, zone));
       if (cal.hideWhenEmpty && !value.entries.some(counts) && !(ctx.isAdmin && value.unreadable)) return;
+      if (!addressed(cal) && value.entries.length === 0 && !value.sources.some((s) => s.unread || s.late)) return;
       nodes[cal.id] = card(value);
       const row = ctx.widgets[place(cal.id)];
       if (month || row.hidden) return;

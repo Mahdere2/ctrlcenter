@@ -14,7 +14,7 @@ import { useToast } from "../Toast";
 import { Hint, SelectField, Switch, TextArea, TextField, ToggleRow, controlClasses, fieldLabelClasses } from "../ui";
 import { STATUS_STATE_LABELS, TONE_LABELS } from "../settings/constants";
 import { isoToZoneInput, zoneInputToIso } from "../settings/datetime";
-import { zoneName } from "@/lib/datetime";
+import { zoneName, type TimeFormat } from "@/lib/datetime";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
 import { useItemEditor } from "../editor/useItemEditor";
@@ -39,6 +39,9 @@ import {
 // All of them are part of the settings, so the editor stores its item with a
 // settings save of its own (storeSettings) and waits on it.
 
+// The hours the two examples give, by the admin's clock (#1260).
+const EXAMPLE_HOURS: Record<TimeFormat, string> = { "12h": "10–11pm", "24h": "22:00–23:00" };
+
 const MARKDOWN = "Supports inline **bold**, *italic*, `code` and [links](https://…) (http/https only). Raw HTML is shown as plain text, never rendered.";
 
 export default function AnnouncementsManager({ initialEdit, initialAdd }: { initialEdit?: string; initialAdd?: string }) {
@@ -53,6 +56,7 @@ export default function AnnouncementsManager({ initialEdit, initialAdd }: { init
   // chosen in Preferences, else this browser's (#747). Where it isn't the
   // site's, the rows name it.
   const { timezone: zone, zoneTag: tag, timeFormat } = useLocalePrefs();
+  const hours = EXAMPLE_HOURS[timeFormat];
 
   const withList = (change: (list: StatusAnnouncement[]) => StatusAnnouncement[]) => (s: Settings): Settings => ({
     ...s,
@@ -160,7 +164,7 @@ export default function AnnouncementsManager({ initialEdit, initialAdd }: { init
                     value={b.message}
                     onChange={(e) => set({ message: e.target.value })}
                     rows={3}
-                    placeholder={"**Maintenance tonight** 10–11pm — [status](https://…)"}
+                    placeholder={`**Maintenance tonight** ${hours} — [status](https://…)`}
                     hint={MARKDOWN}
                   />
                   <SelectField label="Tone" value={b.tone} onChange={(e) => set({ tone: e.target.value as AnnouncementConfig["tone"] })}>
@@ -229,7 +233,7 @@ export default function AnnouncementsManager({ initialEdit, initialAdd }: { init
                   value={a.body}
                   onChange={(e) => set({ body: e.target.value })}
                   rows={2}
-                  placeholder={"Upgrading the NAS 10–11pm — some services may blip. [details](https://…)"}
+                  placeholder={`Upgrading the NAS ${hours} — some services may blip. [details](https://…)`}
                   hint={MARKDOWN}
                 />
                 <div className="flex flex-col gap-1.5">

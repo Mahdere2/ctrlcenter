@@ -306,6 +306,26 @@ describe("loadAmbient", () => {
     }
   });
 
+  // #1246: the board's card says so, and the wall said nothing.
+  it("says when one of a media card's sources can't be read, beside what the other has", async () => {
+    const config = await import("@/lib/config");
+    const before = await config.readConfigInternal();
+    const sonarr = (id: string) => integrationSchema.parse({ id, type: "sonarr", url: `http://${id}.half.test:8989`, apiKey: "k" });
+    await config.replaceIntegrations([sonarr("up"), sonarr("down")]);
+    await config.updateSettings({ media: { enabled: true, who: "everyone", integrations: ["up", "down"] } });
+    const airing = [{ id: 1, seriesId: 1, airDateUtc: new Date(Date.now() + 86_400_000).toISOString(), seasonNumber: 1, episodeNumber: 5, title: "Part 5", series: { id: 1, title: "Shōgun" } }];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => (String(input).startsWith("http://up.") ? new Response(JSON.stringify(airing)) : new Response("", { status: 500 }))));
+    try {
+      const data = await load([row("ep", "mediaEpisodes")], { instances: [newInstance("mediaEpisodes", "ep")] });
+      expect(data.panels).toEqual([expect.objectContaining({ kind: "media", items: [expect.objectContaining({ name: "Shōgun" })] })]);
+      expect(data.panels[0]).not.toHaveProperty("unread");
+      expect(data.troubles).toEqual(["Can't read some of this week's episodes"]);
+    } finally {
+      await config.replaceIntegrations(before.integrations);
+      await config.updateSettings({ media: before.settings.media });
+    }
+  });
+
   // #1224: the calendar page's announcements, for a visitor, on the week.
   it("has what a calendar shows beside its own on the week, and none for one that shows nothing", async () => {
     stubSources();
@@ -333,6 +353,12 @@ describe("loadAmbient", () => {
       const alone = await load([row("down-cal", "calendar")]);
       expect(alone.events?.map((e) => e.summary)).toEqual(["Slow uploads", "Router swap"]);
       expect(alone).toMatchObject({ eventsUnsure: true, troubles: ["Can't read the calendar"] });
+      // Nor do they need a calendar with an address (#1294).
+      const unaddressed = await load([row("unset-cal", "calendar")]);
+      expect(unaddressed.events?.map((e) => e.summary)).toEqual(["Slow uploads", "Router swap"]);
+      expect(unaddressed.panels).toEqual([{ kind: "comingUp", id: "ambient.coming-up" }]);
+      expect(unaddressed).toMatchObject({ troubles: [] });
+      expect(unaddressed.eventsUnsure).toBeUndefined();
     } finally {
       await config.updateSettings({ statusAnnouncements: [] });
     }

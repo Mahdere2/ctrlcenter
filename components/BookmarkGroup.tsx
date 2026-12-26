@@ -39,8 +39,8 @@ export default function BookmarkGroup({
               href={b.url}
               target="_blank"
               rel="noreferrer"
-              // A finger's 44px on a phone (#819: 32px).
-              className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm on-phone:min-h-11 text-ink-70 transition-colors hover:bg-fg/5 hover:text-fg ${
+              // A finger's 44px on a phone (#819: 32px), and on a tablet.
+              className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm on-phone:min-h-11 pointer-coarse:min-h-11 text-ink-70 transition-colors hover:bg-fg/5 hover:text-fg ${
                 b.id === topId
                   ? "bg-fg/5 outline-2 outline-[color:var(--scene-from)]"
                   : ""

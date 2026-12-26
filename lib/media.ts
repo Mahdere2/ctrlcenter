@@ -214,7 +214,8 @@ async function reading(feeds: readonly MediaFeed[], waitMs: number, wanted?: rea
 const label = (type: MediaSource) => SERVICE_META[type].label;
 
 // "S02E03–E05", or "S01E10–S02E01" across seasons: the first and the last
-// of a show's episodes on a day, by their numbers.
+// of a show's episodes on a day, by their numbers. A line can end after a
+// dash, so what follows is joined to it (#1246: "S01E05–" and "E07" under it).
 function episodeRange(items: readonly ArrComingItem[]): string {
   const numbered = items.filter((i) => i.season !== undefined && i.episode !== undefined);
   if (numbered.length !== items.length || numbered.length < 2) return "";
@@ -222,7 +223,7 @@ function episodeRange(items: readonly ArrComingItem[]): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   const [first, last] = [numbered[0], numbered[numbered.length - 1]];
   const from = `S${pad(first.season!)}E${pad(first.episode!)}`;
-  return last.season === first.season ? `${from}–E${pad(last.episode!)}` : `${from}–S${pad(last.season!)}E${pad(last.episode!)}`;
+  return last.season === first.season ? `${from}–\u2060E${pad(last.episode!)}` : `${from}–\u2060S${pad(last.season!)}E${pad(last.episode!)}`;
 }
 
 // What a row says of a source it couldn't read whole: one that didn't

@@ -246,6 +246,8 @@ widgets:
 | `integration` | `integration` (its `id`), `visibility` (`admin`, `members` or `public`) |
 | `api` | `title`, `url`, `method`, `headers`, `body`, `display` (`stat`, `gauge`, `kv` or `list`), `fields`, `list`, `max`, `refresh`, `thresholds`, `alerts`, `visibility` |
 
+A `title` can be 60 characters on `sky`, `status`, `apps`, `bookmarks` and `api`: a longer one is left out, and the log says so. A calendar's `name` is cut at 40.
+
 ### A card's look
 
 Any widget can have a `look` of its own, on every board it's on. Leave a part out and it's as the theme has it.

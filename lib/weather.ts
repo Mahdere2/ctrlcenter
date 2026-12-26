@@ -2,7 +2,7 @@
 // (to render the admin-default location into the initial HTML) and client-side
 // (to re-fetch when a visitor's detected/overridden location differs).
 import { log, hostOf, errorReason } from "./log";
-import { timeOfDay, type TimeFormat } from "./datetime";
+import { timeOfDay, timeString, type TimeFormat } from "./datetime";
 import { fetchWithTimeout } from "./fetch-body";
 
 export type Units = "imperial" | "metric";
@@ -192,6 +192,16 @@ export function locationMinuteOfDay(now: number, utcOffsetSeconds: number | null
   const offset = utcOffsetSeconds ?? -new Date(now).getTimezoneOffset() * 60;
   const local = new Date(now + offset * 1000);
   return local.getUTCHours() * 60 + local.getUTCMinutes();
+}
+
+// The time there at `now` ("4:12 AM"), where the place's clock isn't
+// `timeZone`'s: the hours of its forecast are by it (#1252). Null where the
+// two agree, or the place's isn't known.
+export function clockThere(now: number, utcOffsetSeconds: number | null, timeZone: string, format: TimeFormat = "12h"): string | null {
+  if (utcOffsetSeconds === null) return null;
+  const minute = locationMinuteOfDay(now, utcOffsetSeconds);
+  const there = timeOfDay(Math.floor(minute / 60), minute % 60, format);
+  return there === timeString(new Date(now), timeZone, format, false) ? null : there;
 }
 
 // Fuller forecast for the /weather page: current conditions, the next 24 hours,
@@ -396,7 +406,9 @@ export function weatherCodeLabel(code: number): string {
 // a day flag (the lean header widget) default to the day icon, as before.
 export function weatherCodeToIcon(code: number, isDay = true): string {
   if (code === 0) return isDay ? "☀️" : "🌙";
-  if (code === 1 || code === 2) return isDay ? "🌤️" : "🌙";
+  if (code === 1) return isDay ? "🌤️" : "🌙";
+  // No icon has the moon with a cloud, and a bare moon is a clear night.
+  if (code === 2) return isDay ? "🌤️" : "☁️";
   if (code === 3) return "☁️";
   if (code === 45 || code === 48) return "🌫️";
   if ([51, 53, 55, 56, 57].includes(code)) return isDay ? "🌦️" : "🌧️";
@@ -405,6 +417,11 @@ export function weatherCodeToIcon(code: number, isDay = true): string {
   if ([95, 96, 99].includes(code)) return "⛈️";
   return "🌡️";
 }
+
+// A place's name is kept to so many characters, a longer one's cut shown
+// (#1252: it stopped mid-word, where there was room to spare).
+export const PLACE_MAX = 80;
+export const keptPlace = (name: string): string => (name.length <= PLACE_MAX ? name : `${name.slice(0, PLACE_MAX - 1).trimEnd()}…`);
 
 // Where the weather is for, in a few words (#741): the place's name, "Near
 // Arlington, US" when it's a guess from the visitor's IP address, or ""

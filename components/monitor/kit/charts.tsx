@@ -47,9 +47,10 @@ export function Sparkline({
   );
 }
 
-// One bar per day, oldest first; an empty day is a short stub. `days`: what
-// each is called, under it, where nothing else says they're days (#1187).
-// The last is today, in stronger ink.
+// One bar per day, oldest first; an empty day is a short stub. `days`: each
+// one's weekday ("Mon"), its initial under its bar, where nothing else says
+// they're days (#1187), and in words for a screen reader, which had the
+// week's total alone (#1355). The last is today, in stronger ink.
 export function DayStrip({ values, days, className = "h-5 gap-1" }: { values: number[]; days?: string[]; className?: string }) {
   const max = Math.max(...values, 1);
   const bars = (
@@ -64,15 +65,17 @@ export function DayStrip({ values, days, className = "h-5 gap-1" }: { values: nu
     </div>
   );
   if (!days) return bars;
+  const busy = values.flatMap((v, i) => (v > 0 && days[i] ? [`${v} ${i === days.length - 1 ? "today" : days[i]}`] : []));
   return (
     <>
       {bars}
+      {busy.length > 0 && <span className="sr-only"> By day: {busy.join(", ")}. </span>}
       {/* As tall before the days are known, which is once the page has
           loaded on the Monitor. */}
       <div aria-hidden className="type-hold mt-1 flex h-3 gap-1 text-[10px] leading-3">
         {days.map((day, i) => (
           <span key={i} className={`flex-1 text-center ${i === days.length - 1 ? "font-semibold text-ink-70" : "text-ink-45"}`}>
-            {day}
+            {day.charAt(0)}
           </span>
         ))}
       </div>
@@ -89,6 +92,8 @@ const SEGMENT_BG: Record<SegmentTone, string> = {
 // What each of a split bar's colours is (#1173: nothing said which was
 // waiting, processing or available), with its count: drawn parts only, in
 // the bar's order. Words, so a screen reader has the bar's figures too.
+// `said`: the part whose count is in large beside it, which only a screen
+// reader, coming to it after the key, is told here (#1355).
 const SEGMENT_WORD: Record<SegmentTone, string> = {
   pending: "waiting",
   processing: "processing",
@@ -97,10 +102,12 @@ const SEGMENT_WORD: Record<SegmentTone, string> = {
 
 export function SegmentKey({
   parts,
+  said,
   label,
   className = "",
 }: {
   parts: { value: number; tone: SegmentTone }[];
+  said?: SegmentTone;
   // What the parts are of, for a screen reader: "Requests".
   label: string;
   className?: string;
@@ -116,7 +123,10 @@ export function SegmentKey({
           <span aria-hidden className={`h-2 w-2 shrink-0 rounded-[2px] ${SEGMENT_BG[p.tone]}`} />
           {/* One locale, the server's and the browser's alike (a hydration
               mismatch otherwise). */}
-          {p.value.toLocaleString("en-US")} {SEGMENT_WORD[p.tone]}
+          <span>
+            <span className={p.tone === said ? "sr-only" : undefined}>{p.value.toLocaleString("en-US")} </span>
+            {SEGMENT_WORD[p.tone]}
+          </span>
         </li>
       ))}
     </ul>

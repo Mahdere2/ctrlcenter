@@ -326,7 +326,8 @@ export function StatusSummary({
       {/* The words, with since when after them, wrap as one line of text. */}
       <span className="min-w-0">
         <span className="font-medium">{message}</span>
-        {since && <span className="text-ink-60"> · {since}</span>}
+        {/* The dot keeps to the word before it: a line began with one (#1355). */}
+        {since && <span className="text-ink-60">{"\u00a0"}· {since}</span>}
       </span>
       {/* The glance is the home page's door to /status (#177): name the
           destination at rest so the row reads as a link, not just a status
