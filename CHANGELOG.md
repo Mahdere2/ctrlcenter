@@ -78,7 +78,7 @@ here.
 - **Opening a service or a channel from the search doesn't leave the cursor in its name** (#1364), where the next key typed renamed it.
 - **The Status page says when it has no apps to show** (#1101), as to a visitor when they're all for members: it said *Checking services…* for good.
 - **The Status page says when apps were checked** (#1343): "Updated 2m ago" stayed put when you pressed Refresh, which reads the last check rather than making one.
-- **An outage names its day once** (#1260): "Dec 22, 9:35 – 10:01 PM" on its app's status page. The status feed gives an announcement's words without the asterisks of its Markdown.
+- **An outage names its day once** (#1260): "Dec 22, 9:35 – 10:01 PM" on its app's status page. The status feed and members' notifications give an announcement's words without its Markdown's asterisks.
 - **A board's long name no longer widens Boards & widgets on a phone** (#1101).
 - **A board with cards on it no longer says "Nothing here yet"** (#1294) on a site with no apps or bookmarks. Deleting a board puts its name in quotes, where one called "The Den" read "Delete the The Den board?".
 - **Settings stay in step between your devices** (#1102, #1108, #1110): a page left open shows another device's change within a minute, without loading again, pins from two devices are all kept, and a change not saved yet, or not kept, is marked on your avatar and named in My account.

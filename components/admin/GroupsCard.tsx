@@ -162,7 +162,7 @@ export default function GroupsCard({
                 <span className="w-32 shrink-0 text-right text-xs text-ink-55">{count}</span>
                 {!u && (
                   <RemoveButton
-                    label={`Delete the ${g.name} group`}
+                    label={`Delete the group “${g.name}”`}
                     onClick={() => void persist(groups.filter((x) => x.id !== g.id), "Group deleted")}
                   />
                 )}
