@@ -482,7 +482,8 @@ export function Backup() {
             name or its address (a port monitor by its host and port), puts
             its check on that app when both files are read together, and the
             preview says so; one for an app already here says which check it
-            leaves for you to set. Telegram, Discord, Slack, ntfy, Gotify,
+            leaves for you to set, or how often a job already here is expected
+            when that differs. Telegram, Discord, Slack, ntfy, Gotify,
             Pushover, email and webhook notifications become alert channels;
             an ntfy topic&apos;s sign-in rides in its address. A push monitor
             comes in with a new address and no URL: its job goes on calling

@@ -121,9 +121,9 @@ export const pushOverdue = (appId: string, intervalMinutes: number, now: number)
 type PushApp = { id: string; checkType: string; interval?: number };
 
 // Note the push checks that are overdue as of this tick, those checked for the
-// first time, and those let go at this start, for a restart to tell a run missed from one that was due while
-// CtrlCenter was off (#1360), and forget the call of an app checked another way
-// now. Returns the ids changed.
+// first time, and those let go at this start, for a restart to tell a run
+// missed from one that was due while CtrlCenter was off (#1360), and forget
+// the call of an app checked another way now. Returns the ids changed.
 export function notePushes(apps: readonly PushApp[], siteInterval: number, now: number): string[] {
   const changed: string[] = [];
   const started = startedAt();

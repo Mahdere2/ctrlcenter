@@ -802,3 +802,20 @@ export function reasonInPlainWords(reason: string | undefined): string {
   if (/^(Name not found|DNS server|Connection|Host unreachable|Network unreachable|Port not allowed)/.test(reason)) return "Unreachable";
   return "Not working";
 }
+
+// An interval in the largest whole unit it is (#873): "5 min", "hour",
+// "day", "2 days", "week", for "Every …".
+export function intervalWords(minutes: number): string {
+  const units: [number, string][] = [
+    [7 * 24 * 60, "week"],
+    [24 * 60, "day"],
+    [60, "hour"],
+  ];
+  for (const [size, unit] of units) {
+    if (minutes >= size && minutes % size === 0) {
+      const n = minutes / size;
+      return n === 1 ? unit : `${n} ${unit}s`;
+    }
+  }
+  return `${minutes} min`;
+}
