@@ -11,7 +11,7 @@ const securityHeaders = [
     // Allow geolocation for same-origin only (the "Use my location" button);
     // an empty allowlist would disable it even for our own page.
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(self), interest-cohort=()",
+    value: "camera=(), microphone=(), geolocation=(self)",
   },
 ];
 
