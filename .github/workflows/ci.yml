@@ -20,6 +20,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,6 +43,7 @@ jobs:
   # for the reason smoke-webkit does.
   smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -63,7 +65,7 @@ jobs:
       # browser's system packages were installed, failing a run that had
       # nothing wrong with it. Nothing here needs a package from it.
       - run: sudo find /etc/apt/sources.list.d -iname '*microsoft*' -print -delete
-      - run: npx playwright-core install --with-deps chromium
+      - run: scripts/install-browser.sh chromium
       - run: npm run smoke -- --shard ${{ matrix.shard }}/4
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -76,6 +78,7 @@ jobs:
   # between them goes somewhere. docs.yml publishes it, from main.
   docs:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,7 +101,7 @@ jobs:
         working-directory: site
       # As in the smoke job: Microsoft's package source isn't needed here.
       - run: sudo find /etc/apt/sources.list.d -iname '*microsoft*' -print -delete
-      - run: npx playwright-core install --with-deps chromium
+      - run: scripts/install-browser.sh chromium
       - run: node site/scripts/smoke.mjs
 
   # The workflows themselves, checked by zizmor: actions pinned to a commit,
@@ -107,6 +110,7 @@ jobs:
   # line with the reason (`# zizmor: ignore[...]`).
   workflows:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,6 +134,7 @@ jobs:
   commit-rules:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,6 +157,7 @@ jobs:
   # would add a minute or two to every run to save those seconds (#448).
   smoke-webkit:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -169,7 +175,7 @@ jobs:
       # browser's system packages were installed, failing a run that had
       # nothing wrong with it. Nothing here needs a package from it.
       - run: sudo find /etc/apt/sources.list.d -iname '*microsoft*' -print -delete
-      - run: npx playwright-core install --with-deps webkit
+      - run: scripts/install-browser.sh webkit
       - run: npm run smoke:webkit
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

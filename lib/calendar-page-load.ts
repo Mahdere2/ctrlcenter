@@ -140,7 +140,7 @@ async function readReleases(site: SiteConfig, now: number, waitMs: number): Prom
 type EntryRow = Omit<CalendarEntry, "id" | "source">;
 
 // The sources CtrlCenter has itself, as their chips name them.
-const BUILT_IN_LABELS = { holidays: "Holidays", notices: "Announcements", countdowns: "Countdowns", episodes: "Episodes", movies: "Movies" };
+const BUILT_IN_LABELS = { holidays: "Holidays", notices: "Announcements", countdowns: "Countdowns", episodes: "Episodes", movies: "Films" };
 const builtIn = (kind: CalendarExtra): CalendarSource => ({ id: kind, kind, label: BUILT_IN_LABELS[kind], color: SOURCE_COLORS[kind] });
 
 // The site's country's public holidays.
@@ -388,7 +388,7 @@ export async function loadCalendarPage(
     );
   }
   if (releases.movies) {
-    sources.push({ id: "movies", kind: "movies", label: "Movies", color: SOURCE_COLORS.movies, ...unread(releases.movies) });
+    sources.push({ id: "movies", kind: "movies", label: "Films", color: SOURCE_COLORS.movies, ...unread(releases.movies) });
     add("movies", "m", releases.movies.rows.filter((r) => inRange(r.at)).map(release));
   }
 

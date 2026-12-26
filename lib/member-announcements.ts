@@ -6,6 +6,7 @@
 // restart doesn't tell them again, and forgotten once they're over.
 import { createHash } from "node:crypto";
 import { announcementState } from "./status-announcements";
+import { inlineText } from "./markdown";
 import { loadAlertState, readBook, writeBook } from "./alert-state";
 import { readMemberNotifications, type FeedEntry, type MemberNotifications } from "./member-notifications";
 import { tellMembers, type MemberSite } from "./member-email";
@@ -32,6 +33,8 @@ export type Notice = {
 
 const KIND_WORD: Record<StatusAnnouncement["kind"], string> = { maintenance: "Maintenance", incident: "Incident", info: "Notice" };
 
+// In plain words: a bell's line and an email format nothing, so the marks of
+// their Markdown would show.
 export function currentNotices(list: readonly StatusAnnouncement[], banner: AnnouncementConfig, now: number): Notice[] {
   const out: Notice[] = [];
   for (const a of list) {
@@ -42,7 +45,7 @@ export function currentNotices(list: readonly StatusAnnouncement[], banner: Anno
       key: `status:${a.id}`,
       kind: a.kind === "maintenance" ? "maintenance" : "announcement",
       title: title ? `${KIND_WORD[a.kind]}: ${title}` : KIND_WORD[a.kind],
-      ...(a.body.trim() ? { detail: a.body.trim() } : {}),
+      ...(a.body.trim() ? { detail: inlineText(a.body.trim()) } : {}),
       ...(Number.isFinite(end) ? { until: end } : {}),
       apps: a.apps,
     });
@@ -52,7 +55,7 @@ export function currentNotices(list: readonly StatusAnnouncement[], banner: Anno
     out.push({
       key: `banner:${createHash("sha256").update(words).digest("hex").slice(0, 16)}`,
       kind: "announcement",
-      title: words,
+      title: inlineText(words),
       apps: [],
     });
   }

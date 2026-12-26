@@ -42,7 +42,8 @@ const config = configSchema.parse({
   ],
 });
 
-function mount(edit?: string, board?: string, boards = config.boards) {
+function mount(edit?: string, board?: string, boards = config.boards, at = edit) {
+  if (at) window.history.replaceState(null, "", `/admin/boards?edit=${at}`);
   return render(
     <AdminShell
       initial={{
@@ -258,6 +259,7 @@ describe("Boards & widgets: a widget's editor (#588)", () => {
       widgets: [{ id: "tile", type: "integration", integration: "sonarr" }],
       boards: [{ id: "home", name: "Home", layout: { sections: [{ widget: "tile", span: 8 }] } }],
     });
+    window.history.replaceState(null, "", "/admin/boards?edit=tile");
     render(
       <AdminShell
         initial={{
@@ -483,6 +485,19 @@ describe("Boards & widgets: the boards (#588)", () => {
     // What the server stored isn't sent back to it.
     await new Promise((r) => setTimeout(r, 800));
     expect(to("/api/boards")).toEqual([]);
+  });
+
+  // Opened for one on Home, then moved to another on Media: Back is there.
+  it("comes Back to the board of the widget last open", async () => {
+    const boards = configSchema.parse({
+      boards: [
+        { id: "home", name: "Home", layout: { sections: [{ widget: "notes", span: 8 }] } },
+        { id: "media", name: "Media", layout: { sections: [{ widget: "apps", span: 12 }] } },
+      ],
+    }).boards;
+    mount("notes", undefined, boards, "apps");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Media" }).getAttribute("aria-selected")).toBe("true"));
+    expect(editorOf("Edit Applications")).toBeTruthy();
   });
 
   it("makes a new board, which starts empty, and names it in its settings", async () => {

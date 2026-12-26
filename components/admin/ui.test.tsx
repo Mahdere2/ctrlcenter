@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
-import { Hint, NumberField, NumberRow, SelectField, TextArea, TextField } from "./ui";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Hint, ListRow, MoveButtons, NumberField, NumberRow, RemoveButton, SelectField, TextArea, TextField } from "./ui";
 
 function Harness({ clampOnInput = false }: { clampOnInput?: boolean }) {
   const [value, setValue] = useState(10);
@@ -159,5 +159,54 @@ describe("A field's hint", () => {
     );
     const field = screen.getByRole("textbox", { name: "Field" });
     expect(document.getElementById(field.getAttribute("aria-describedby")!)!.textContent).toBe(hint);
+  });
+});
+
+// #1313: on a phone the arrows are under the fields, and Tab met them first.
+describe("a list's row", () => {
+  let turn = () => {};
+  const on = (phone: boolean) => {
+    const seen = { phone };
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return seen.phone;
+      },
+      addEventListener: (_: string, f: () => void) => (turn = () => ((seen.phone = !seen.phone), f())),
+      removeEventListener: () => {},
+    }));
+  };
+  afterEach(() => vi.unstubAllGlobals());
+  const stops = (arrows: boolean) => {
+    render(
+      <ListRow
+        move={arrows && <MoveButtons index={1} count={3} label="clock" onMove={() => {}} />}
+        first={<input aria-label="Label" />}
+        second={<input aria-label="Time zone" />}
+        remove={<RemoveButton label="Remove clock" onClick={() => {}} />}
+      />
+    );
+    return order();
+  };
+  const order = () => [...document.querySelectorAll("input, button")].map((el) => el.getAttribute("aria-label"));
+
+  it("has its parts in the order they're seen, for the Tab key", () => {
+    on(false);
+    expect(stops(true)).toEqual(["Move clock up", "Move clock down", "Label", "Time zone", "Remove clock"]);
+    cleanup();
+    on(true);
+    expect(stops(true)).toEqual(["Label", "Time zone", "Move clock up", "Move clock down", "Remove clock"]);
+    cleanup();
+    // With no arrows, what removes it is beside the first field.
+    expect(stops(false)).toEqual(["Label", "Remove clock", "Time zone"]);
+  });
+
+  it("leaves the keyboard in its field when the phone is turned", () => {
+    on(true);
+    stops(true);
+    const field = screen.getByRole("textbox", { name: "Time zone" });
+    field.focus();
+    act(() => turn());
+    expect(order()[0]).toBe("Move clock up");
+    expect(document.activeElement).toBe(field);
   });
 });

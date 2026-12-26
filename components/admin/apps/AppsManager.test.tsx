@@ -527,6 +527,7 @@ describe("Apps: adding (#585)", () => {
 
   it("asks for a URL when a push app without one is checked another way", async () => {
     const user = userEvent.setup();
+    window.history.replaceState(null, "", "/admin/apps?edit=job&section=monitoring");
     mount([app({ id: "job", name: "Job", url: "", checkType: "push" })], "job", "monitoring");
     const editor = editorOf("Edit Job");
     await user.selectOptions(within(editor).getByLabelText("Check method"), "http");
@@ -995,6 +996,7 @@ describe("Apps: a saved change to how an app is checked", () => {
         return respond(url, method, body);
       })
     );
+    window.history.replaceState(null, "", "/admin/apps?edit=plex");
     render(
       <ToastProvider>
         <ConfirmProvider>
@@ -1029,6 +1031,7 @@ describe("Apps: a saved change to how an app is checked", () => {
         return respond(url, method, body);
       })
     );
+    window.history.replaceState(null, "", "/admin/apps?edit=plex");
     render(
       <ToastProvider>
         <ConfirmProvider>

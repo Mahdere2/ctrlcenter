@@ -41,6 +41,7 @@ export async function previewImport(files: z.infer<typeof filesSchema>["files"])
   const p = readImport(files, { icons }, {
     groups: config.groups.map((g) => g.name),
     apps: config.apps,
+    statusInterval: config.settings.statusInterval,
     bookmarks: config.bookmarks,
     integrations: config.integrations,
     channels: config.settings.alerts.channels,

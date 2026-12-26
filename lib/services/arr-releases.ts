@@ -80,7 +80,7 @@ export function mapEpisodes(raw: unknown, from: number, to: number): ArrRelease[
 const MOVIE_DATES = [
   ["inCinemas", "In cinemas"],
   ["digitalRelease", "Digital release"],
-  ["physicalRelease", "Physical release"],
+  ["physicalRelease", "On disc"],
 ] as const;
 
 // A movie is on the calendar once for each of its dates in the range.

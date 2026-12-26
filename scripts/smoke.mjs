@@ -1572,6 +1572,8 @@ async function themesGallery(ctx) {
 
     await page.getByRole("button", { name: "Edit Mariana", exact: true }).click();
     const editor = page.getByRole("region", { name: "Edit Mariana", exact: true });
+    // It opens on the look the page has (#1371).
+    await editor.getByRole("group", { name: "Look being edited" }).getByRole("button", { name: "Dark", exact: false }).click();
     await editor.locator('input[type="color"]').first().fill("#123456");
     await editor.getByRole("status").filter({ hasText: /^Saved$/ }).waitFor({ timeout: 10_000 });
     await page.keyboard.press("Escape");
@@ -5412,7 +5414,7 @@ async function calendarPhase(run) {
       await new Promise((r) => setTimeout(r, 500));
       open = await read();
     }
-    for (const needed of ["Holidays", "Router swap", "Episodes", "Movies", "Severance", "Dune: Part Two"]) if (!open.includes(needed)) say(`with it all turned on, a visitor's page has no "${needed}"`);
+    for (const needed of ["Holidays", "Router swap", "Episodes", "Films", "Severance", "Dune: Part Two"]) if (!open.includes(needed)) say(`with it all turned on, a visitor's page has no "${needed}"`);
     const leaks = [fakeServices?.base, fakeServices?.base.replace("http://", ""), integrationUrl, "fake-api-key", "MediaCover", "/api/v3/", "titleSlug"].filter((l) => l && open.includes(l));
     if (leaks.length) say(`the visitor's page carries ${leaks.join(", ")}`);
     for (const scheme of ["light", "dark"]) {
@@ -5420,14 +5422,14 @@ async function calendarPhase(run) {
       await run(ctx, "/calendar", `calendar-full-${scheme}`, async (page) => {
         await settled(page);
         const chips = await page.getByRole("group", { name: "Show on the calendar" }).getByRole("button").allInnerTexts();
-        for (const needed of ["Holidays", "Announcements", "Episodes", "Movies"]) if (!chips.some((c) => c.includes(needed))) failures.push(`/calendar (${scheme}): no chip for ${needed}`);
+        for (const needed of ["Holidays", "Announcements", "Episodes", "Films"]) if (!chips.some((c) => c.includes(needed))) failures.push(`/calendar (${scheme}): no chip for ${needed}`);
       });
       await ctx.close();
     }
     // For members only: a visitor's page has none of it.
     await set({ media: { enabled: true, who: "members", integrations: ["sonarr", "radarr"] } });
     const closed = await read();
-    for (const kept of ["Episodes", "Movies", "Severance", "Dune: Part Two"]) if (closed.includes(kept)) say(`a visitor's page still has "${kept}" while the releases are for members`);
+    for (const kept of ["Episodes", "Films", "Severance", "Dune: Part Two"]) if (closed.includes(kept)) say(`a visitor's page still has "${kept}" while the releases are for members`);
     if (!closed.includes("Holidays")) say("the holidays went with the releases");
     console.log("ok    /calendar with holidays, an announcement and the releases: a visitor gets the releases only while they're for everyone, with nothing of the services' in the page");
   } catch (e) {

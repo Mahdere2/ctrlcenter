@@ -11,7 +11,7 @@ import { FLAME_APPS, openFlame, readFlame } from "./flame";
 import { MAX_GROUPS, MAX_GROUP_NAME } from "../schema/groups";
 import { MAX_INTEGRATIONS } from "../schema/integrations";
 import { integrationName, sameAddress, type ReadContext } from "./common";
-import { CHECK_TYPES } from "../status";
+import { CHECK_TYPES, intervalWords } from "../status";
 import {
   MAX_IMPORT_APPS,
   MAX_IMPORT_BOOKMARKS,
@@ -157,7 +157,9 @@ const isEmpty = (items: ImportItems) =>
 export type Existing = {
   groups?: string[];
   // With how each is checked, so a check already set isn't asked for again.
-  apps: { name: string; url: string; checkType?: string; dnsName?: string; monitor?: boolean }[];
+  apps: { name: string; url: string; checkType?: string; dnsName?: string; monitor?: boolean; interval?: number }[];
+  // The site's own interval, in minutes, for an app without one.
+  statusInterval?: number;
   bookmarks: { url: string }[];
   // With its name: one of a type under the same name is the same service
   // reached by another address (Homepage's `plex:32400` for your
@@ -459,7 +461,14 @@ function mark(items: ImportItems, have: Existing): ImportItems {
         const note = a.held && a.note ? `${add} ${a.note}` : add;
         return { ...a, note, ref: `app:${i}`, exists: true as const, elsewhere: true as const };
       }
-      return { ...a, note: lost, ref: `app:${i}`, exists: true as const };
+      // A push check's interval is how long its job may go without calling,
+      // so one that differs would have it down too soon or too late (#1359).
+      const [theirs, ours] = [a.check.interval, here.interval ?? have.statusInterval ?? 5];
+      const other =
+        same && a.check.checkType === "push" && theirs && theirs !== ours
+          ? `The file expects a call every ${intervalWords(theirs)}, and ${here.name} here expects one every ${intervalWords(ours)}: change that on its Monitoring section.`
+          : undefined;
+      return { ...a, note: lost ?? other, ref: `app:${i}`, exists: true as const };
     }),
     bookmarks: items.bookmarks.map((b, i) => ({
       ...b,

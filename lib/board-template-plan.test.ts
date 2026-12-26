@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { MAX_TEMPLATE_TILES, planBoard } from "./board-template-plan";
-import { BOARD_TEMPLATE_IDS, nameForTemplate, type BoardTemplateId } from "./board-templates";
+import { BOARD_TEMPLATE_IDS, blurbOf, nameForTemplate, type BoardTemplateId } from "./board-templates";
 import { configSchema, widgetInstancesUpdateSchema, type Config } from "./schema";
 
 // What a board template puts on a new board (#827), from what the site has.
@@ -111,6 +111,13 @@ describe("planBoard", () => {
 });
 
 describe("nameForTemplate", () => {
+  // It went on promising the Media page's rows while that page is off (#1294).
+  it("leaves the Media page out of Media's line while it's off", () => {
+    expect(blurbOf("media", true)).toContain("what's new and coming from the Media page, and your media apps.");
+    expect(blurbOf("media", false)).toMatch(/^Up to six tiles for your media servers and downloads, and your media apps\./);
+    expect(blurbOf("lab", false)).toBe(blurbOf("lab", true));
+  });
+
   it("names an unnamed board after its template, and leaves a typed name alone", () => {
     expect(nameForTemplate("", "empty", "media")).toBe("Media");
     expect(nameForTemplate("Media", "media", "lab")).toBe("Lab");

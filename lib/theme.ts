@@ -833,6 +833,12 @@ export const newParts = (pack: ThemePack) => (pack.icons ? "new cards and icons"
 // neither the theme as it is nor changed by anyone.
 export const asBefore = (name: string) => `${name} as it was before 3.9`;
 export const AS_BEFORE = "As it was before 3.9";
+// And with something said after it, a palette's colors or changes, which read as
+// the theme's own as it is now (#1371).
+export const fromBefore = (name: string) => `${name} from before 3.9`;
+// In the few words a tile's tag has for what the site uses its theme as:
+// the tile shows the theme as it is now.
+export const roleBefore = (role: string) => `${role} (earlier look)`;
 
 // The one theme whose colors a mode has, where they aren't a palette's, which
 // goes on any theme. It's all that tells which theme a look was put on from

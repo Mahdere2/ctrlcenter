@@ -22,6 +22,7 @@ jobs:
       github.event.workflow_run.event == 'pull_request' &&
       startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     concurrency:
       group: dependabot-merge
     steps:

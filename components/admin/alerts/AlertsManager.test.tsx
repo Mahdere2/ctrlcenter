@@ -20,6 +20,7 @@ const { default: AlertsPage } = await import("../pages/AlertsPage");
 // The Alerts page (#589): the channels as a list, each edited in place and
 // stored with a save of its own.
 function mount(channels: object[], edit?: string) {
+  if (edit) window.history.replaceState(null, "", `/admin/alerts?edit=${edit}`);
   const config = configSchema.parse({
     apps: [{ id: "plex", name: "Plex", url: "http://plex" }],
     settings: { alerts: { enabled: true, channels } },

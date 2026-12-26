@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { settingsSchema, themeInputSchema, type Settings } from "@/lib/schema";
 import { siteThemeFromCustomTheme } from "@/lib/prefs";
-import { THEME_PACKS, packBefore, type ThemePack } from "@/lib/theme";
+import { DEFAULT_TUNE, THEME_PACKS, packBefore, type ThemePack } from "@/lib/theme";
 import { followGallery, withDefaultTheme, withLightTheme } from "@/lib/site-theme";
 import { useSettingsDraft } from "./useSettingsDraft";
 import GeneralSection from "./GeneralSection";
@@ -635,6 +635,30 @@ describe("site default theme by pack key (#446)", () => {
     const select = screen.getByRole("combobox", { name: /^Default theme/ }) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: [...select.options].find((o) => o.textContent === "Typeset")!.value } });
     await waitFor(() => expect(selected("Default theme")).toBe("Typeset"));
+  });
+
+  // #1371: whatever the scene, both strips were a glow in the accent.
+  it("draws the look's own scene in the strips under it, and no glow where there's none", () => {
+    const strips = (theme: Partial<Settings["theme"]>) => {
+      const page = render(
+        <ConfirmProvider>
+          <Picker theme={theme} packs={THEME_PACKS} />
+        </ConfirmProvider>
+      );
+      const drawn = [...document.querySelectorAll<HTMLElement>("[data-look-strips] > div")].map((d) => d.getAttribute("style") ?? "");
+      page.unmount();
+      return drawn;
+    };
+    const colors = { background: "#101820", backgroundLight: "#f4f1ea", accentFrom: "#a78bfa", accentTo: "#22d3ee" } as const;
+    const [dark, light] = strips({ ...colors, scene: "grid", sceneLight: "none" });
+    expect(dark).toContain("repeating-linear-gradient");
+    expect(dark).not.toContain("radial-gradient");
+    expect(light).not.toContain("gradient");
+    // Without a scene of its own, light has dark's, in its own page's color.
+    expect(strips({ ...colors, scene: "grid" })[1]).toContain("repeating-linear-gradient");
+    // A flat design hides a scene that glows, and shows it with its glow up.
+    expect(strips({ ...colors, scene: "aurora", design: "paper" }).join()).not.toContain("gradient");
+    expect(strips({ ...colors, scene: "aurora", design: "paper", tune: { ...DEFAULT_TUNE, glow: 140 } })[0]).toContain("radial-gradient");
   });
 
   // #937: Themes tagged Default as the site's, and this said Custom.

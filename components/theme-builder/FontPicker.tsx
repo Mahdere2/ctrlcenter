@@ -172,7 +172,7 @@ export function FontPicker({
                   <span id={rowLabel} className="type-heading text-sm font-semibold text-ink-70" style={HEADING_FACE}>
                     {row.name}
                   </span>
-                  <span className="text-[10px] text-ink-40">{row.description}</span>
+                  <span className="text-xs text-ink-40 md:text-[length:calc(11px*var(--text-grow))]">{row.description}</span>
                 </div>
                 <div className={tiles}>
                   {row.fonts.map((f) => (

@@ -14,7 +14,7 @@ import { formatBytes } from "./format";
 import type { AppStatus } from "./status";
 import type { CurrentWeather } from "./weather";
 import type { WidgetType } from "./layout";
-import type { AppItem, SkyPart, WidgetInstance } from "./schema";
+import type { AppItem, CalendarExtra, SkyPart, WidgetInstance } from "./schema";
 import { statusMatches } from "./groups";
 import type { ApiResult } from "./api-widget";
 import type { SkyData } from "./sky";
@@ -132,6 +132,9 @@ export type AmbientPlan = {
   clockUnsaid: boolean;
 };
 
+// What a calendar's card shows beside its events, in the words of its plan.
+const EXTRA_WORDS: Record<CalendarExtra, string> = { holidays: "public holidays", notices: "announcements", countdowns: "countdowns", episodes: "episodes", movies: "films" };
+
 // Why a widget with nothing in it yet isn't drawn, or null when it has
 // something. The board leaves these out too.
 function emptyReason(w: WidgetInstance): string | null {
@@ -196,19 +199,34 @@ export function ambientPlan(
     site.holidays !== false &&
     listed.some((r) => {
       const w = byId.get(r.id)!;
-      return w.type === "calendar" && w.url.trim() !== "" && w.sources.includes("holidays");
+      return w.type === "calendar" && w.sources.includes("holidays");
     });
+  // One with no address yet shows them all the same (#1294), and the rest it's
+  // set to, but for what a calendar with one shows on the board.
+  const theirs = new Set(
+    listed.flatMap((r) => {
+      const w = byId.get(r.id)!;
+      return w.type === "calendar" && w.url.trim() !== "" ? w.sources : [];
+    })
+  );
+  const unaddressedShows = (w: WidgetInstance) =>
+    w.type === "calendar" && w.url.trim() === "" ? w.sources.filter((s) => !theirs.has(s) && (s !== "holidays" || site.holidays === true)).map((s) => EXTRA_WORDS[s]) : [];
   for (const [i, r] of listed.entries()) {
     const w = byId.get(r.id)!;
     const label = names[i];
     const out = (why: string) => plan.leavesOut.push({ id: r.id, label, why });
     const form = AMBIENT_FORMS[r.type];
     const empty = emptyReason(w);
+    const beside = unaddressedShows(w);
     if ((w.type === "integration" || w.type === "api") && w.visibility !== "public")
       out(
         `Only ${w.visibility === "members" ? "those signed in" : "admins"} see it, and a kiosk is signed out. Set it to Everyone to show ${w.type === "integration" ? "its counts" : "it"} there.`
       );
     else if (w.type === "apps" && w.filter.private === "only") out("Private apps aren't shown on a kiosk, which is signed out.");
+    else if (beside.length > 0) {
+      const all = beside.length === 1 ? beside[0] : `${beside.slice(0, -1).join(", ")} and ${beside.at(-1)}`;
+      plan.shows.push({ id: r.id, label, how: `While there are any, ${all} on the week's seven days. Later ones are listed under Coming up. It has no calendar address yet.` });
+    }
     else if (empty) out(empty);
     else if (isMediaCard(w.type) && mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])) out(mediaWhyNot((site.media ?? NO_MEDIA_CARDS)[w.type])!);
     else if (w.type === "weather" && !site.weather) out("The weather is off for the site.");

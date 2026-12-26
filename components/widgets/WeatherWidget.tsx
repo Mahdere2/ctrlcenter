@@ -7,6 +7,7 @@ import { useLocalePrefs } from "../PrefsProvider";
 import { formatInZone } from "@/lib/datetime";
 import {
   cardForecastAt,
+  clockThere,
   hourLabel,
   placeLine,
   placeName,
@@ -41,12 +42,15 @@ export default function WeatherWidget({
   const { forecast: read, waiting, failed, location, units } = useCardForecast(initial);
   // What's past by the place's clock goes, on a board left open too.
   const now = useMinute(Date.parse(initialNow));
+  const { timezone, timeFormat } = useLocalePrefs();
   const own = read && cardForecastAt(read, now);
   // Until it's come, its room: the rest of the board stays where it is.
   const forecast = own ?? (waiting && cardForecastAt(waiting, now));
   const unseen = own ? "" : "invisible";
   const place = placeName(location);
   const ahead = forecast && show !== "now";
+  // Whose clock the hours are by, where it isn't the reader's.
+  const there = ahead ? clockThere(now, forecast.utcOffsetSeconds, timezone, timeFormat) : null;
   const six = hours === 6;
   // One of the two where there's no room for both.
   const only = (kind: "hours" | "days") => (show === kind ? "" : "hidden @min-[42rem]:block");
@@ -64,12 +68,18 @@ export default function WeatherWidget({
             title="View forecast"
             className="card-wash flex flex-col gap-2 outline-none after:absolute after:inset-0 after:rounded-[var(--surface-radius)] after:transition-colors hover:after:bg-fg/[0.03] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[color:var(--scene-from)]"
           >
-            {place && (
-              <span className="flex max-w-full min-w-0 items-center gap-1 text-xs leading-4 tracking-wide text-ink-50" title={placeLine(location)}>
+            {(place || there) && (
+              <span className="flex max-w-full min-w-0 items-center gap-1 text-xs leading-4 tracking-wide text-ink-50" title={placeLine(location) || undefined}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="flex-none" aria-hidden>
                   <path d="M12 21.5s7-6 7-11.5a7 7 0 1 0-14 0c0 5.5 7 11.5 7 11.5zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
                 </svg>
-                <span className="min-w-0 truncate">{place}</span>
+                {place && <span className="min-w-0 truncate">{place}</span>}
+                {there && (
+                  <span className={`flex-none whitespace-nowrap tabular-nums ${unseen}`}>
+                    {place && "· "}
+                    {there} there
+                  </span>
+                )}
               </span>
             )}
             {forecast ? (
@@ -155,9 +165,23 @@ function Now({ temperature, humidity, code, isDay, feelsLike, today, unit, besid
 
 function Hour({ time, temperature, code, isDay, precipProbability }: HourPoint) {
   const { timeFormat } = useLocalePrefs();
+  const label = hourLabel(time, timeFormat);
+  // Midnight has the name of the day it starts, as those after it are
+  // tomorrow's (#1252: "11 PM", "12 AM", "1 AM", with nothing between).
+  const midnight = time.slice(11, 13) === "00";
+  const day = (weekday: "short" | "long") => formatInZone(new Date(`${time.slice(0, 10)}T12:00:00Z`), "UTC", { weekday });
   return (
     <li className="flex flex-col items-center gap-1 text-center">
-      <span className="text-xs whitespace-nowrap text-ink-60">{hourLabel(time, timeFormat)}</span>
+      {midnight ? (
+        <span className="text-xs whitespace-nowrap text-ink-90" title={`${label} on ${day("long")}`}>
+          <span aria-hidden>{day("short")}</span>
+          <span className="sr-only">
+            {label} on {day("long")}
+          </span>
+        </span>
+      ) : (
+        <span className="text-xs whitespace-nowrap text-ink-60">{label}</span>
+      )}
       <span className="wx-icon text-xl leading-7" aria-hidden>
         {weatherCodeToIcon(code, isDay)}
       </span>

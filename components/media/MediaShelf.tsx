@@ -171,7 +171,7 @@ export function Poster({ src, name }: { src: string | null; name: string }) {
   // Which one failed: another takes its place as the page draws itself again.
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <div className="flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-xl bg-fg/[0.08] shadow-sm ring-1 ring-fg/10">
+    <div className="flex aspect-[2/3] w-full items-center justify-center overflow-hidden poster-frame bg-fg/[0.08] shadow-sm ring-1 ring-fg/10">
       {src && failed !== src ? (
         // eslint-disable-next-line @next/next/no-img-element -- a poster from the site's own route, sized by the server
         <img

@@ -5,6 +5,7 @@ import { ChipGroup } from "@/components/ChipGroup";
 import ThemeBuilder from "@/components/ThemeBuilder";
 import { densitySetBy } from "@/components/theme-builder/wornTheme";
 import { DENSITIES, type ThemePack, type VisitorTheming } from "@/lib/theme";
+import type { SiteThemeTile } from "@/lib/site-theme";
 import type { Promote } from "@/lib/prefs";
 import { TEXT_SIZES, type TextSize } from "@/lib/typography";
 import { Row } from "./Row";
@@ -22,7 +23,7 @@ export default function LookSection({
   packs: ThemePack[];
   policy: VisitorTheming;
   promote?: Promote;
-  siteTheme?: string;
+  siteTheme?: SiteThemeTile;
 }) {
   const look = useLookPrefs();
   const { theme, setTheme, reduceMotion, setReduceMotion, textSize, setTextSize, themeSchedule, resolvedMode, densityFor, setDensity } = look;

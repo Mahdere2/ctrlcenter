@@ -90,6 +90,11 @@ describe("Radarr's releases for the calendar (#839)", () => {
     ]);
   });
 
+  // #1248: "Physical release", where the Media page says "On disc".
+  it("calls a disc what the Media page calls it", () => {
+    expect(mapMovies([{ title: "Aftersun", physicalRelease: "2027-03-15T00:00:00Z" }], FROM, TO)[0].detail).toBe("On disc");
+  });
+
   it("takes a date's day from an instant late in it", () => {
     const [row] = mapMovies([{ title: "Aftersun", digitalRelease: "2027-03-15T22:30:00Z" }], FROM, TO);
     expect(row.at).toBe(Date.parse("2027-03-15T00:00:00Z"));

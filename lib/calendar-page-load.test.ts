@@ -439,7 +439,7 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     const data = await loadCalendarPage({ viewer: null }, NOW);
     expect(data.sources).toEqual([
       { id: "episodes", kind: "episodes", label: "Episodes", color: 7 },
-      { id: "movies", kind: "movies", label: "Movies", color: 8 },
+      { id: "movies", kind: "movies", label: "Films", color: 8 },
     ]);
     expect(data.entries).toEqual([
       { id: "e0", source: "episodes", title: "Severance", start: Date.parse("2026-12-19T02:00:00Z"), allDay: false, detail: "S02E03 · Who Is Alive?", show: 0, season: 2, episode: 3 },
@@ -588,7 +588,7 @@ describe("what Sonarr and Radarr have coming, on #840's terms and its one settin
     expect(data.sources).toEqual([
       { id: "episodes", kind: "episodes", label: "Episodes", color: 7, unread: true },
       // One that answered with nothing coming has nothing to say.
-      { id: "movies", kind: "movies", label: "Movies", color: 8 },
+      { id: "movies", kind: "movies", label: "Films", color: 8 },
     ]);
     expect(titles(data)).toEqual(["Severance"]);
   });

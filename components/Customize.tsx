@@ -95,7 +95,7 @@ export function CustomizeBanner({ cards = false }: { cards?: boolean }) {
           )}
         </span>
       </span>
-      <button type="button" onClick={() => set(false)} className="btn-accent min-h-11 shrink-0 rounded-[10px] px-4 font-bold">
+      <button type="button" onClick={() => set(false)} className="btn-accent min-h-11 shrink-0 rounded-[var(--control-radius)] px-4 font-bold">
         Done
       </button>
     </div>

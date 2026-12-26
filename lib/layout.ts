@@ -170,34 +170,6 @@ export function tabletPlaces(widgets: readonly { span: number }[]): { span: 1 | 
   }));
 }
 
-// The span that makes the widget at `index` fill to the end of its row — its
-// current span plus any dead space trailing it. Walks the list in flow order
-// (the same left-to-right wrap the CSS grid does) to find where the widget
-// starts and whether it ends its row; a widget that already reaches the row's
-// end, or that shares its row with a following widget, returns its own span
-// (nothing to fill). Powers the editor's "Fill" button. Pure, so it's unit
-// tested directly.
-export function fillSpan(
-  widgets: readonly { span: number }[],
-  index: number,
-  columns: number = GRID_COLUMNS
-): number {
-  const clamp = (s: number) => Math.min(columns, Math.max(1, s));
-  let col = 0;
-  for (let i = 0; i < widgets.length; i++) {
-    const span = clamp(widgets[i].span);
-    if (col + span > columns) col = 0; // doesn't fit — wraps to a new row
-    if (i === index) {
-      const next = i + 1 < widgets.length ? clamp(widgets[i + 1].span) : null;
-      const endsRow = next === null || col + span + next > columns;
-      return endsRow ? columns - col : span;
-    }
-    col += span;
-    if (col >= columns) col = 0;
-  }
-  return clamp(widgets[index]?.span ?? columns);
-}
-
 const isInt = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
 

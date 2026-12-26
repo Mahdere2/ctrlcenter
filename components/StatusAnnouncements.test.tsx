@@ -8,7 +8,7 @@ const locale = vi.hoisted(() => ({ value: { timezone: "America/Chicago", zoneTag
 vi.mock("./PrefsProvider", () => ({ useLocalePrefs: () => locale.value }));
 
 const { default: StatusAnnouncements } = await import("./StatusAnnouncements");
-const { instantLabel } = await import("./StatusTimeline");
+const { instantLabel, rangeLabel } = await import("./StatusTimeline");
 
 const NOW = Date.parse("2026-07-10T12:00:00Z");
 const windowed: StatusAnnouncement = {
@@ -45,5 +45,17 @@ describe("instantLabel", () => {
     expect(instantLabel(at, "Europe/Berlin", "Berlin")).toBe("Jul 5, 12:04 AM Berlin");
     // An unreadable zone reads as UTC, as before.
     expect(instantLabel(at, "Not/AZone")).toBe("Jul 4, 10:04 PM");
+  });
+});
+
+describe("rangeLabel", () => {
+  // The day was said twice: "Dec 22, 21:35 – Dec 22, 22:01" (#1260).
+  it("says a day once when both ends are on it, and both when they aren't", () => {
+    const from = Date.parse("2026-12-22T21:35:00Z");
+    expect(rangeLabel(from, from + 26 * 60_000, "UTC", "", "24h")).toBe("Dec 22, 21:35 – 22:01");
+    expect(rangeLabel(from, from + 26 * 60_000, "UTC")).toBe("Dec 22, 9:35 – 10:01 PM");
+    expect(rangeLabel(from, from + 180 * 60_000, "UTC", "", "24h")).toBe("Dec 22, 21:35 – Dec 23, 00:35");
+    // The same evening is past midnight in Berlin.
+    expect(rangeLabel(from, from + 180 * 60_000, "Europe/Berlin", "Berlin", "24h")).toBe("Dec 22, 22:35 – Dec 23, 01:35 Berlin");
   });
 });

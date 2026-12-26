@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { keptPlace } from "@/lib/weather";
 import { controlClasses } from "./ui";
 
 type Result = {
@@ -112,7 +113,7 @@ export default function CitySearch({
   }
 
   function pick(r: Result) {
-    onSelect(r.latitude, r.longitude, label(r), r.timezone);
+    onSelect(r.latitude, r.longitude, keptPlace(label(r)), r.timezone);
     setQuery(label(r));
     setIsPick(true);
     setOpen(false);

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { appItemSchema, type AppItem } from "@/lib/schema";
-import { checkHref, everyText, intervalOf, intervalWords, methodLabel, upRule } from "./checksView";
+import { checkHref, everyText, intervalOf, methodLabel, upRule } from "./checksView";
+import { intervalWords } from "@/lib/status";
 
 // Every app's check as the Checks page words it (#589).
 const app = (over: Partial<AppItem> & Record<string, unknown> = {}): AppItem => appItemSchema.parse({ id: "nas", name: "NAS", url: "https://nas.lan:8443/ui", ...over });

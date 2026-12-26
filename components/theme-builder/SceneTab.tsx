@@ -79,7 +79,7 @@ export default function SceneTab({ d, canUpload = false }: { d: ThemeDraft; canU
             <span className="min-w-0">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-sm font-semibold text-ink-90">{current.name}</span>
-                <span className="rounded bg-fg/10 px-1.5 text-[9px] font-medium tracking-wide text-ink-60 uppercase">
+                <span className="rounded bg-fg/10 px-1.5 text-[length:calc(11px*var(--text-grow))] font-medium tracking-wide text-ink-60 uppercase md:text-[length:calc(10px*var(--text-grow))]">
                   {current.id === "none" ? "Off" : current.still ? "Still" : "Animated"}
                 </span>
               </span>

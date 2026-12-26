@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { buttonClasses } from "@/lib/buttons";
 import { ChipGroup, ChipToggles } from "@/components/ChipGroup";
 import { relativeTime, timeUntil } from "@/components/StatusTimeline";
@@ -16,7 +16,7 @@ import { useToast } from "../Toast";
 import { Hint, SelectField, TextField, ToggleRow, fieldLabelClasses } from "../ui";
 import InPlaceEditor from "../editor/InPlaceEditor";
 import RowMenu from "../editor/RowMenu";
-import { useItemEditor } from "../editor/useItemEditor";
+import { editInAddress, useItemEditor } from "../editor/useItemEditor";
 import type { Target } from "../editor/editorMachine";
 import GroupsPanel from "./GroupsPanel";
 import { useAdmin } from "../AdminContext";
@@ -157,12 +157,19 @@ export default function PeopleManager({
   const open = (next: Target, anchor?: Element | null) => editor.requestOpen(next, { anchor });
 
   // The address named an account before the list had loaded: open it once
-  // it has.
-  const reopened = useRef(false);
+  // it has. Read before the editor's own effect, which finds no such account
+  // yet and tidies it away; Back to a page whose editor was closed names none
+  // (#1374).
+  const asked = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (initialEdit) asked.current ??= editInAddress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the page opens
+  }, []);
   useEffect(() => {
-    if (!initialEdit || !listing || reopened.current) return;
-    reopened.current = true;
-    if (!target) editor.requestOpen({ kind: "item", id: initialEdit }, initialSection ? { section: initialSection } : {});
+    const id = asked.current;
+    if (!id || !listing) return;
+    asked.current = null;
+    if (!target) editor.requestOpen({ kind: "item", id }, { section: id === initialEdit ? initialSection : undefined, linked: true });
   }, [initialEdit, initialSection, listing, target, editor]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a read of the sessions and tokens when an editor opens

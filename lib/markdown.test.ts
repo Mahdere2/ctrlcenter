@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { parseInline, parseMarkdown } from "./markdown";
+import { inlineText, parseInline, parseMarkdown } from "./markdown";
+
+describe("inlineText", () => {
+  it("leaves out the marks and keeps a link's address", () => {
+    expect(inlineText("**a _b_** and `c`, 3 * 4 * 5")).toBe("a b and c, 3 * 4 * 5");
+    expect(inlineText("[**status**](https://s.test) [https://s.test](https://s.test)")).toBe("status (https://s.test) https://s.test");
+    // One that isn't a link here isn't one there.
+    expect(inlineText("[x](javascript:alert(1))")).toBe("[x](javascript:alert(1))");
+  });
+
+  it("leaves an address and a name with underscores as they are", () => {
+    for (const as of ["see https://a.b/c_d_e, or", "https://a.b/_c_/*d*", "file_name_here", "a_b_ c", "été_un_été"]) expect(inlineText(as)).toBe(as);
+    expect(inlineText("(_a_) and **https://a.b/_c_**, _https://a.b/c_")).toBe("(a) and https://a.b/_c_, https://a.b/c");
+  });
+});
 
 describe("parseInline", () => {
   it("passes plain text through as one token", () => {

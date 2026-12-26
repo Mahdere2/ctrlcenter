@@ -115,11 +115,11 @@ export function OptionCard({
         )}
         {/* After the name, under it where there's no room: on the picture it
             hid what the picture shows (#1347), a theme's accent and letters
-            whatever corner it was put in. */}
-        {badge && <span className="inline-block rounded bg-fg/10 px-1 py-px align-[1px] text-[9px] leading-3 font-medium tracking-wide whitespace-nowrap text-ink-70 uppercase">{badge}</span>}
+            whatever corner it was put in. One longer than a tile wraps. */}
+        {badge && <span className="inline-block rounded bg-fg/10 px-1 py-px align-[1px] text-[length:calc(11px*var(--text-grow))] leading-3.5 font-medium tracking-wide text-ink-70 uppercase md:text-[length:calc(10px*var(--text-grow))]">{badge}</span>}
         {madeInto && <span className="block text-[11px] text-ink-60">{madeInto}</span>}
         {desc && (
-          <span className="block text-[10px] text-ink-40">{desc}</span>
+          <span className="block text-xs text-ink-40 md:text-[length:calc(11px*var(--text-grow))]">{desc}</span>
         )}
       </span>
       {picked && (
