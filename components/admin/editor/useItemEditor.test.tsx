@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OPEN_AGAIN } from "@/lib/admin-search";
 import { SAVE_DELAY_MS, useItemEditor } from "./useItemEditor";
 
@@ -15,6 +15,7 @@ type Draft = { name: string };
 // #1093: leaving the page while a save is out kept what was typed after it
 // started from ever being saved.
 describe("useItemEditor, leaving with a save still out", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/admin/apps?edit=plex"));
   afterEach(() => vi.useRealTimers());
 
   const setup = () => {
@@ -68,6 +69,7 @@ describe("useItemEditor, leaving with a save still out", () => {
 // #1164: a draft whose save asks "Confirm it's you" waits for Save now or
 // Close, not a pause; closing the tab asks, as nothing can confirm then.
 describe("useItemEditor, a held draft", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/admin/apps?edit=plex"));
   afterEach(() => vi.useRealTimers());
 
   const setup = () => {
@@ -198,6 +200,7 @@ describe("useItemEditor, a held draft", () => {
 // The review of #1164: a rename typed while a new address was being saved
 // waited for Save now too, held against the address before.
 describe("useItemEditor, a held draft saved with more typed meanwhile", () => {
+  beforeEach(() => window.history.replaceState(null, "", "/admin/apps?edit=plex"));
   afterEach(() => vi.useRealTimers());
 
   type Site = { name: string; url: string };
@@ -239,8 +242,8 @@ describe("useItemEditor, a held draft saved with more typed meanwhile", () => {
 // from changed the address and opened nothing.
 describe("useItemEditor, a link followed on its own page", () => {
   const frame = () => act(async () => void (await new Promise((r) => requestAnimationFrame(r))));
-  const setup = (at: string) => {
-    window.history.replaceState(null, "", at);
+  const setup = (at: string, now = at) => {
+    window.history.replaceState(null, "", now);
     const added = vi.fn(async () => ({ id: "x" }));
     const hook = renderHook(() =>
       useItemEditor<Draft>({
@@ -272,6 +275,14 @@ describe("useItemEditor, a link followed on its own page", () => {
     expect(hook.result.current.state.open).toEqual({ kind: "item", id: "sonarr" });
     // The address keeps the item alone: the field was for landing on.
     expect(window.location.search).toBe("?edit=sonarr");
+  });
+
+  // #1374: Back brings the page as it was first asked for, the item with it.
+  it("opens what the address names as the page comes back, not what it was first opened on", () => {
+    const back = (at: string) => setup("/admin/apps?edit=plex", at).hook.result.current.state.open;
+    expect(back("/admin/apps?edit=plex")).toEqual({ kind: "item", id: "plex" });
+    expect(back("/admin/apps")).toBeNull();
+    expect(back("/admin/apps?edit=sonarr")).toEqual({ kind: "item", id: "sonarr" });
   });
 
   it("opens a new one for ?add=", async () => {

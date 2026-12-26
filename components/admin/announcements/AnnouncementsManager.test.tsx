@@ -26,6 +26,7 @@ const HOUR = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 function renderAnnouncements(entries: object[] = [], settings: object = {}, edit?: string, add?: string) {
+  if (edit) window.history.replaceState(null, "", `/admin/announcements?edit=${edit}`);
   const config = configSchema.parse({
     apps: [{ id: "nas", name: "NAS", url: "http://nas" }],
     settings: { statusAnnouncements: entries, ...settings },

@@ -18,6 +18,7 @@ import {
   type ButtonVariant,
 } from "@/lib/buttons";
 import { settingsCardId } from "@/lib/nav";
+import { useIsPhone } from "../useIsLarge";
 
 // The admin form chrome, in one place. The layout rules these primitives
 // encode (#180): labels sit ABOVE text/select controls (TextField,
@@ -591,14 +592,25 @@ export function RemoveButton({
 // their own under the fields. A rule keeps one entry's lines from the
 // next's, or `ruled` is false for a row with more of its entry under it.
 // From md up the parts are the row's own, as if nothing were around them.
+//
+// They come in the page in the order they're seen, for the Tab key (#1313): on
+// a phone it reached the arrows before the fields over them. The fields stay
+// where they are for that, so one being typed in keeps the keyboard as a phone
+// is turned. The order in CSS has the server's page, which can't know, right.
 const listRuleClasses = "max-md:border-b max-md:border-fg/10 max-md:pb-3";
 export function ListRow({ move, first, second, remove, ruled = true }: { move?: ReactNode; first: ReactNode; second?: ReactNode; remove: ReactNode; ruled?: boolean }) {
+  const phone = useIsPhone();
+  const arrows = move && <div className="order-3 md:contents">{move}</div>;
+  const remover = <div className={`md:contents ${move ? "order-4 ml-auto" : "order-2"}`}>{remove}</div>;
+  const besideFirst = phone && !move;
   return (
     <div className={`flex items-center gap-2 max-md:flex-wrap ${ruled ? listRuleClasses : ""}`}>
-      {move && <div className="order-3 md:contents">{move}</div>}
+      {!phone && arrows}
       <div className={`order-1 flex min-w-0 flex-1 items-center gap-2 md:contents ${move ? "basis-full" : ""}`}>{first}</div>
+      {besideFirst && remover}
       {second && <div className={`flex min-w-0 basis-full md:contents ${move ? "order-2" : "order-3"}`}>{second}</div>}
-      <div className={`md:contents ${move ? "order-4 ml-auto" : "order-2"}`}>{remove}</div>
+      {phone && arrows}
+      {!besideFirst && remover}
     </div>
   );
 }

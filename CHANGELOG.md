@@ -92,6 +92,8 @@ here.
 - **Two tabs on Admin → Themes no longer undo each other** (#1346): an edit in one put back every other theme as that tab had loaded it, and the site's look with it. Now only the themes you change are saved.
 - **Two layout editors open on one board no longer undo each other** (#1314): the second to save put the board back as it had loaded it. Both changes are kept now, or you're asked which one to keep.
 - **Back shows an admin page first opened by a link to add something** (#1349): the address changed, and the page before it stayed on the screen.
+- **Back to an admin page a link had opened an item on leaves its editor closed** (#1374), when it was closed before you left. With another one opened since, that's the one that opens.
+- **On a phone, Tab goes down a list's row in Admin as you see it** (#1313): its fields, then the arrows that move it. The arrows came first.
 - **Going Back into Admin and straight on to a setting lands on it** (#1350): its page opened at the top. A page picked in the sidebar as quickly has the keyboard on its heading, too.
 - **Text typed very fast into a card's settings keeps every letter** (#1262): a barcode scanner or a text expander could lose one in fifty. The admin's other settings that save as you type had the same.
 - **A calendar set to hide when empty no longer hides from admins when it can't be read** (#1322): they see the card saying so. With an address and nothing coming up, the layout editor no longer says it has no address.
