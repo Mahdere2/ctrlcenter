@@ -8,6 +8,7 @@ import fs from "fs/promises";
 import path from "path";
 import { createHash } from "node:crypto";
 import { log, errorReason } from "../log";
+import { httpReason } from "../check-failure";
 import type { StatusResult } from "../status";
 import type { BundledOutageNote } from "../schema";
 import { globalSingleton } from "../singleton";
@@ -728,9 +729,9 @@ export function recordResults(
     // from hourly tallies after the ring ages the readings out. If the server
     // was off when the app recovered, `at` is the first poll that saw it up
     // again — the closest observed bound, same as the mark's own semantics.
-    // Why a check that got no answer failed (#666), from the fixed list in
-    // check-failure.ts. One that got an HTTP code has none.
-    const why = r.up ? undefined : r.reason;
+    // Why its check failed (#666), from the fixed list in check-failure.ts,
+    // or the HTTP code it got (#1343).
+    const why = r.up ? undefined : (r.reason ?? (r.status ? httpReason(r.status) : undefined));
     if (r.up) {
       const since = state.downSince.get(r.id);
       if (since !== undefined) {

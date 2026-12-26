@@ -191,7 +191,7 @@ export function Checks() {
           container.
         </P>
         <P>
-          A check that gets no answer says why to an admin, on the status page,
+          A check that gets no answer, or an HTTP error, says why to an admin, on the status page,
           in the outage log and under Admin → Monitors, and in its alert.
           Everyone else reads it in plain words, such as &ldquo;Unreachable&rdquo;.{" "}
           <strong>Name not found</strong> or{" "}

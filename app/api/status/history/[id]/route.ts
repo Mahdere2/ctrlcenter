@@ -4,6 +4,7 @@ import { viewerOf } from "@/lib/api-auth";
 import { visibleTo } from "@/lib/visibility";
 import { checkMinutes, monitoredApps } from "@/lib/schema";
 import { loadHistory, getAppDetail } from "@/lib/status-history";
+import { isHttpReason } from "@/lib/check-failure";
 import { isValidTimeZone } from "@/lib/datetime";
 import type { StatusDetailResponse } from "@/lib/status";
 
@@ -24,9 +25,8 @@ export async function GET(
 ) {
   const { id } = await params;
   const { settings, apps, auth } = await readConfigInternal();
-  const visible = settings.statusChecks
-    ? visibleTo(monitoredApps(apps), await viewerOf(request, auth))
-    : [];
+  const viewer = await viewerOf(request, auth);
+  const visible = settings.statusChecks ? visibleTo(monitoredApps(apps), viewer) : [];
   if (!visible.some((a) => a.id === id)) {
     return NextResponse.json(
       { error: "Not found" },
@@ -36,13 +36,14 @@ export async function GET(
   await loadHistory();
   const tz = request.nextUrl.searchParams.get("tz") ?? "";
   const timeZone = isValidTimeZone(tz) ? tz : "UTC";
-  const body: StatusDetailResponse = {
-    generatedAt: Date.now(),
-    app: getAppDetail(
-      id,
-      timeZone,
-      checkMinutes(apps.find((a) => a.id === id) ?? {}, settings.statusInterval)
-    ),
-  };
+  const detail = getAppDetail(
+    id,
+    timeZone,
+    checkMinutes(apps.find((a) => a.id === id) ?? {}, settings.statusInterval)
+  );
+  if (!viewer?.isAdmin) {
+    detail.outages = detail.outages.map((o) => (isHttpReason(o.reason) ? { ...o, reason: undefined } : o));
+  }
+  const body: StatusDetailResponse = { generatedAt: Date.now(), app: detail };
   return NextResponse.json(body, { headers: NO_SHARED_CACHE });
 }

@@ -575,7 +575,8 @@ export type OutageEntry = {
   // The admin's incident note for a recorded outage ("planned maintenance",
   // "ISP fault", …), shown to every visitor who can see the app.
   note?: string;
-  // Why its check got no answer (#666), from its first failed check that said.
+  // Why its check failed (#666), from its first failed check that said; an
+  // HTTP code (#1343) for admins alone.
   reason?: string;
 };
 
