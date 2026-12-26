@@ -4,7 +4,7 @@ import { readPublicConfig } from "@/lib/api-auth";
 import { resolveThemeGallery, resolveThemePacks } from "@/lib/theme";
 import { siteOwnType } from "@/lib/theme-schedule";
 import { OWN_PREFS_COOKIE, readOwnPrefsCookie } from "@/lib/own-prefs-cookie";
-import { siteThemeKey } from "@/lib/site-theme";
+import { siteThemeTile } from "@/lib/site-theme";
 import { providerName } from "@/lib/oidc";
 import { sessionNeedsTwoFactor, usesEnvPassword } from "@/lib/accounts";
 import { listTokens } from "@/lib/api-tokens";
@@ -133,7 +133,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
           }
           theme={{
             packs: resolveThemePacks(config.themes),
-            siteTheme: siteThemeKey(settings.theme, resolveThemePacks(config.themes)),
+            siteTheme: siteThemeTile(settings.theme, resolveThemePacks(config.themes)),
             // What this visitor may change (#335); an admin, everything.
             policy: isAdmin ? "all" : settings.visitorTheming,
             // The site's own fonts and type settings go with it (#1289): a

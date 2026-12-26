@@ -597,9 +597,12 @@ describe("Themes: a tile's row", () => {
     const [bloom, halftone] = ["Bloom", "Halftone"].map((n) => shipped.find((r) => r.pack.name === n)!);
     const first = mount([], bloom.key, { design: "aero" });
     screen.getByText(/^Site default: Bloom as it was before 3\.9, follows the device/);
+    // And in the tile's own tag (#1371), over a picture of the new cards.
+    expect(tileOf("Bloom").querySelector("[data-tags]")?.textContent).toBe("Site default (earlier look)");
     first.unmount();
     mount([], bloom.key, { design: "leaf", presetLight: halftone.key, designLight: "paper" });
     screen.getByText(/^Site default: Bloom \(Halftone as it was before 3\.9 in light mode\), follows the device/);
+    expect(["Bloom", "Halftone"].map((n) => tileOf(n).querySelector("[data-tags]")?.textContent)).toEqual(["Site default", "Light mode (earlier look)"]);
   });
 
   // #1347: which themes day and night are was only on Site look.

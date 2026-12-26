@@ -3,6 +3,7 @@ import {
   DEFAULT_SCENE_FX,
   asBefore,
   colorSetsEqual,
+  fromBefore,
   hadBefore,
   packBefore,
   packByColors,
@@ -371,7 +372,10 @@ export function baseOf(look: LookValue, packs: readonly ThemePack[], mode: Mode)
     : packByColors(packs, colors, mode);
   return pack ? { ...asPack(pack), before: hadBefore(pack, look.designFor(mode), dark) } : null;
 }
-export const baseName = (b: Base | null): string | null => (b?.pack ?? b?.theme)?.name ?? null;
+export const baseName = (b: Base | null): string | null => {
+  const name = (b?.pack ?? b?.theme)?.name;
+  return name === undefined ? null : b?.before ? fromBefore(name) : name;
+};
 
 // What a mode's look goes by: the theme it's wearing, that theme as it was
 // before an update, in a palette's colors or with changes that aren't saved,
@@ -383,7 +387,7 @@ export function lookLabel(look: LookValue, packs: readonly ThemePack[], mode: Mo
   const before = wornBefore(look, packs, mode);
   if (before) return asBefore(before.name);
   const r = recolored(look, packs, mode);
-  if (r) return `${r.name} in ${r.palette.name} colors`;
+  if (r) return `${r.before ? fromBefore(r.name) : r.name} in ${r.palette.name} colors`;
   const from = look.chosenFor(mode) ? baseName(baseOf(look, packs, mode)) : null;
   return from && `${from} with changes`;
 }

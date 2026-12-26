@@ -16,6 +16,7 @@ import {
   packScene,
   packTypography,
   resolveThemeGallery,
+  roleBefore,
   type ColorSet,
   type Density,
   type DesignId,
@@ -131,8 +132,8 @@ export default function ThemesManager({ initialEdit, initialAdd }: { initialEdit
     const by = { day: is(dayPack ?? defaultPack), night: is(nightPack ?? defaultPack) };
     const tag = (name: string, on: boolean) => (on ? `${name}, on now` : name);
     return [
-      ...(isDefault(pack) ? ["Site default"] : []),
-      ...(isLight(pack) ? ["Light mode look"] : []),
+      ...(isDefault(pack) ? [before.theme ? roleBefore("Site default") : "Site default"] : []),
+      ...(isLight(pack) ? [before.light ? roleBefore("Light mode") : "Light mode look"] : []),
       // One for both is on now whichever it is, the default too (#1371).
       ...(!schedule.enabled
         ? []

@@ -17,6 +17,7 @@ import ThemeBuilder from "@/components/ThemeBuilder";
 import Icon from "@/components/Icon";
 import { buttonClasses } from "@/lib/buttons";
 import type { ThemePack, VisitorTheming } from "@/lib/theme";
+import type { SiteThemeTile } from "@/lib/site-theme";
 import { passkeyObstacle } from "@/lib/passkey-obstacles";
 import { NameLine, useDisplayName } from "@/components/account/ProfileCard";
 
@@ -35,7 +36,7 @@ export default function WelcomeFlow(props: {
   id?: string;
   choosePassword: boolean;
   apps: WelcomeApp[];
-  theme: { packs: ThemePack[]; policy: VisitorTheming; siteTheme?: string };
+  theme: { packs: ThemePack[]; policy: VisitorTheming; siteTheme?: SiteThemeTile };
 }) {
   return (
     <ToastProvider>
@@ -60,7 +61,7 @@ function Flow({
   id?: string;
   choosePassword: boolean;
   apps: WelcomeApp[];
-  theme: { packs: ThemePack[]; policy: VisitorTheming; siteTheme?: string };
+  theme: { packs: ThemePack[]; policy: VisitorTheming; siteTheme?: SiteThemeTile };
 }) {
   // Whether a passkey can be made here (#573), as the passkey list judges
   // it: a secure page, at a domain name, where the server expects it, in a
@@ -282,7 +283,7 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
 
 // The mode, and the site's themes (#335: only those, whatever the site's
 // policy, here; My account offers the rest).
-function Look({ theme }: { theme: { packs: ThemePack[]; policy: VisitorTheming; siteTheme?: string } }) {
+function Look({ theme }: { theme: { packs: ThemePack[]; policy: VisitorTheming; siteTheme?: SiteThemeTile } }) {
   const look = useLookPrefs();
   // Named on screen, as the theme list's own switch is: two unnamed rows
   // of Light and Dark read as one control twice (#730).

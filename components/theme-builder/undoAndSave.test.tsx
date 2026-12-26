@@ -831,7 +831,7 @@ describe("a theme put on before an update gave it another card", () => {
     wear();
     await editing(user);
     fireEvent.change(screen.getByLabelText("Background"), { target: { value: "#101820" } });
-    screen.getByText(/^Dark: Bloom with changes · Light: Bloom as it was before 3\.9\./);
+    screen.getByText(/^Dark: Bloom from before 3\.9 with changes · Light: Bloom as it was before 3\.9\./);
     await user.click(button("Undo the changes"));
     expect(html).toContain("design-aero");
     // Another card, too, which was all there was to tell it by.
@@ -857,6 +857,16 @@ describe("a theme put on before an update gave it another card", () => {
     await user.click(button("Undo the changes"));
     ask().getByText("Go back to Bloom as it was before 3.9?");
     ask().getByText("Your dark look has changes that aren't saved as a theme, so they can't be recovered. Undo makes it Bloom as it was before 3.9 again.");
+    // #1371: Bloom's own tile takes the changes and the earlier cards both, and
+    // said neither that nor which look it was.
+    await user.click(ask().getByRole("button", { name: "Cancel" }));
+    await user.click(tile());
+    ask().getByText("Use Bloom?");
+    ask().getByText(/^Your dark look is Bloom from before 3\.9 with changes that aren't saved as a theme, .* Bloom now comes with new cards and icons\.$/);
+    await user.click(ask().getByRole("button", { name: "Cancel" }));
+    // Another theme's has nothing to say of Bloom's.
+    await user.click(site().getByRole("button", { name: /^Mariana/ }));
+    expect(ask().queryByText(/new cards/)).toBeNull();
   });
 
   // The review of #1381: a new accent alone left "your own look", with
@@ -865,7 +875,7 @@ describe("a theme put on before an update gave it another card", () => {
     const user = userEvent.setup();
     wear();
     await editing(user);
-    const changed = /^Dark: Bloom with changes · Light: Bloom as it was before 3\.9\./;
+    const changed = /^Dark: Bloom from before 3\.9 with changes · Light: Bloom as it was before 3\.9\./;
     fireEvent.change(screen.getByLabelText("Accent end color"), { target: { value: "#00ff00" } });
     screen.getByText(changed);
     expect(stored("activeTheme").from.dark).toBe("before:Bloom");
@@ -875,7 +885,7 @@ describe("a theme put on before an update gave it another card", () => {
     await user.click(button(/^solid/i));
     screen.getByText(changed);
     await palette(user, "Fjord");
-    screen.getByText(/^Dark and light: Bloom in Fjord colors\./);
+    screen.getByText(/^Dark and light: Bloom from before 3\.9 in Fjord colors\./);
     await user.click(undo()!);
     screen.getByText(changed);
     expect(html).toContain("design-aero");
@@ -892,7 +902,7 @@ describe("a theme put on before an update gave it another card", () => {
     await editing(user);
     await user.click(screen.getByRole("tab", { name: tab }));
     await user.click(screen.getAllByRole("button", { name: choice })[0]);
-    screen.getByText(/Bloom with changes/);
+    screen.getByText(/Bloom from before 3\.9 with changes/);
     cleanup();
     await editing(user);
     await user.click(undo()!);
