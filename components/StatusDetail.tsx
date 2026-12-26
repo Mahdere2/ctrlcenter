@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import IconTile from "./IconTile";
 import { ChipGroup } from "./ChipGroup";
 import { ConfirmProvider, useConfirm } from "./admin/Confirm";
@@ -156,7 +156,18 @@ function OutageRow({
   const editable = isAdmin && outage.recorded === true;
   const noteLabel = `incident note for the outage of ${instantLabel(outage.startMs, timeZone, zoneTag, timeFormat)}`;
 
+  // Saved from the keyboard, a first note's pencil takes Add note's place, and
+  // a deleted one's gives it back: focus goes with them (#1197). Once the row
+  // is drawn with it, as before then the one that's going would take it.
+  const keyedSave = useRef(false);
+  useEffect(() => {
+    if (!keyedSave.current) return;
+    keyedSave.current = false;
+    focusWhereLost(() => row.current?.querySelector<HTMLElement>("[data-rename]"));
+  }, [outage.note]);
+
   const beginEdit = () => {
+    keyedSave.current = false;
     setFailed(false);
     setEditing(true);
   };
@@ -174,10 +185,14 @@ function OutageRow({
       });
       if (!ok) return;
     }
-    setFailed(!(await onSaveNote(outage.startMs, note)));
-    // A first note's pencil takes Add note's place, and a deleted one's gives
-    // it back, once it's saved: focus goes with them (#1197).
-    if (keyed) focusWhereLost(() => row.current?.querySelector<HTMLElement>("[data-rename]"));
+    keyedSave.current = keyed;
+    const saved = await onSaveNote(outage.startMs, note);
+    setFailed(!saved);
+    // Not saved, the row stays as it was.
+    if (!saved && keyed) {
+      keyedSave.current = false;
+      focusWhereLost(() => row.current?.querySelector<HTMLElement>("[data-rename]"));
+    }
   };
 
   return (

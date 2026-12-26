@@ -159,7 +159,9 @@ describe("status detail's figures", () => {
 
 // #1197: focus was left on nothing once a note's field closed.
 describe("an outage's note", () => {
-  it("gives focus back to its button, a first one's and a deleted one's too", async () => {
+  // On a busy device, frames come before the row is drawn with what was saved.
+  it.each(["", " on a busy device"])("gives focus back to its button, a first one's and a deleted one's too%s", async (busy) => {
+    if (busy) vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => (queueMicrotask(() => f(0)), 0));
     vi.doUnmock("./usePolling");
     vi.resetModules();
     const w = (v: number) => ({ h1: v, d1: v, d30: v, d90: v });
