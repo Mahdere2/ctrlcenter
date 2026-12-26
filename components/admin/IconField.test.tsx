@@ -22,15 +22,14 @@ describe("IconField", () => {
   it("says when a typed name has no icon", async () => {
     decode = () => Promise.reject(new Error("404"));
     render(<IconField value="nosuchicon" onChange={() => {}} name="Plex" />);
-    expect((await screen.findByRole("status")).textContent).toBe(
-      "No icon called “nosuchicon” could be found, so it shows a letter. Browse the icons to find its name."
-    );
+    // The line is there from the start, and its words come once the icon fails.
+    await screen.findByText("No icon called “nosuchicon” could be found, so it shows a letter. Browse the icons to find its name.", { selector: "[role=status]" });
   });
 
   it("says when an image address doesn't load", async () => {
     decode = () => Promise.reject(new Error("404"));
     render(<IconField value="https://example.test/plex.png" onChange={() => {}} name="Plex" />);
-    expect((await screen.findByRole("status")).textContent).toMatch(/^Couldn't load that image/);
+    await screen.findByText(/^Couldn't load that image/, { selector: "[role=status]" });
   });
 
   it("says nothing of an icon that loads, or of an empty field", async () => {

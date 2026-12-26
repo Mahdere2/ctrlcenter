@@ -861,10 +861,10 @@ export function Boards() {
           </li>
           <li>
             <strong>Starts closed.</strong> Turn this on and only the title
-            shows, with how many apps and cards it has, until someone opens
-            it. On a kiosk every section stays
-            open, and an ambient view, which draws panels of its own, has
-            none.
+            shows, with how many apps and cards it has and how many of the
+            apps are down, until someone opens it. On a kiosk every section
+            stays open, and an ambient view, which draws panels of its own,
+            has none.
           </li>
           <li>
             <strong>Hide</strong> takes the whole section off the board, and{" "}
@@ -1145,6 +1145,21 @@ export function Themes() {
           <em>Wallpaper</em> card, <em>Uploaded wallpapers</em> lists every wallpaper uploaded to the site, says
           which theme uses it, and deletes the ones you no longer need; the
           bundled patterns ship with the app, so they are not listed there.
+        </P>
+        <P>
+          For what a theme can do with its cards and icons, look at{" "}
+          <em>Halftone</em> (printed posters, icons in two tones of gray),{" "}
+          <em>Bloom</em> (cards cut like petals, a round behind each icon)
+          and <em>Observatory</em> (marks at each card&apos;s corners, icons
+          in the accent). An update can give a built-in theme another look, as
+          it did these three in 3.9. A site that has one as its default or
+          its light mode look keeps it as it was: Site look says so under
+          that theme, with a button for the new look, which leaves the rest
+          of what you set there, icons of the site&apos;s own too, and another
+          to go back. Chosen anew, the theme has its new look. Someone who had put one on keeps it too,
+          until they press it again under Look. A board or a schedule set to it
+          changes with the update, as does the look of visitors who can
+          choose a theme and nothing more.
         </P>
         <P>
           Three of the built-in themes are made for an office, and are

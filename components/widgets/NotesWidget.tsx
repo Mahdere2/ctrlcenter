@@ -142,7 +142,7 @@ export default function NotesWidget({
   return (
     <section>
       {titled && <SectionTitle>{title}</SectionTitle>}
-      <div className="glass-card space-y-3 p-6 text-sm leading-relaxed text-ink-70">
+      <div className="glass-card space-y-3 p-6 text-sm leading-relaxed [overflow-wrap:anywhere] text-ink-70">
         {blocks.map((b, i) => (
           <Block key={i} block={b} top={top} titled={titled} />
         ))}

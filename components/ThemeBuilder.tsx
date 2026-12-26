@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { DENSITIES, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
+import { DENSITIES, isRenewed, newParts, packBefore, packDesign, packKey, packScene, type ThemePack, type VisitorTheming } from "@/lib/theme";
 import type { CustomTheme, Promote } from "@/lib/prefs";
 import { buttonClasses } from "@/lib/buttons";
 import { DESIGN_NAMES } from "./theme-builder/constants";
@@ -166,6 +166,20 @@ export default function ThemeBuilder({
   // (#1347): with none marked, nothing said which it was.
   const inPalette = d.recolored(editMode)?.palette.name;
   const madeInto = d.hydrated && !wearing && d.chosenFor(editMode) ? (inPalette ? `In ${inPalette} colors` : "Changed") : undefined;
+  // Or as it was before an update gave it another look (#1381), which a press
+  // on it brings: to the other look as well, where that has been the same, or
+  // one press left dark and light in two kinds of card. One that follows the
+  // site, under a look that was chosen, goes on following it.
+  const before = d.hydrated ? d.before(editMode) : null;
+  const away = editMode === "dark" ? "light" : "dark";
+  const alike = d.chosenFor(away) === d.chosenFor(editMode) && !d.ownLook(away);
+  const bothBefore = before !== null && d.before(away) === before && alike;
+  // And back from there to the look before (#1381): another theme put on in
+  // between, and the theme again, had its new cards with no way to the ones
+  // someone knew. Under "themes only" a theme is as the site has it.
+  const renewed = d.hydrated && !packsOnly && !bothLooks && wearing?.pack && isRenewed(wearing.pack) ? wearing.pack : null;
+  const earlier = renewed && packBefore(renewed);
+  const bothRenewed = renewed !== null && d.worn(away)?.pack === renewed && alike;
   const worn: { open: Open; name: string } | null =
     open && openName ? { open, name: openName } : d.hydrated || on.kind !== "own" ? { open: on, name: nameOf(on) ?? lookName(d, editMode) } : null;
 
@@ -242,8 +256,22 @@ export default function ThemeBuilder({
         <div className="min-w-0 flex-[1_1_16rem] space-y-1">
           <h2 className="text-sm font-semibold text-ink-90">Theme</h2>
           <p className="text-[0.8125rem] leading-relaxed [overflow-wrap:anywhere] text-ink-60">
-            {bothLooks ? "Press a theme to use it, in light and dark alike. My account can give each its own." : <>{line} {packsOnly ? `Press a theme to use it for your ${editMode} look.` : "Press a theme to use it, and Edit to change it."}</>}
+            {bothLooks ? "Press a theme to use it, in light and dark alike. My account can give each its own." : <>{line} {before && `Press ${before.name} again for its ${newParts(before)}${bothBefore ? ", in dark and light" : ""}. `}{packsOnly ? `Press a theme to use it for your ${editMode} look.` : "Press a theme to use it, and Edit to change it."}</>}
           </p>
+          {earlier && (
+            <button
+              type="button"
+              onClick={() => {
+                if (bothRenewed) d.applyPack(earlier, away);
+                d.applyPack(earlier, editMode);
+                // This button goes with it.
+                focusWhereLost(() => root.current?.querySelector<HTMLElement>("[data-edit]"));
+              }}
+              className={`${buttonClasses("ghost", "sm")} mt-1`}
+            >
+              Use its look from before 3.9
+            </button>
+          )}
         </div>
         {/* With no editor open to hold it, the switch for which look a
             theme goes on sits here. */}
@@ -293,13 +321,13 @@ export default function ThemeBuilder({
                     onClick={() =>
                       press(o, () => {
                         // The one on screen last, for its undo.
-                        if (bothLooks) d.applyPack(p, editMode === "dark" ? "light" : "dark");
+                        if (bothLooks || (bothBefore && before === p)) d.applyPack(p, away);
                         d.applyPack(p, editMode);
                       })
                     }
                     // What's worn is known once the stored look has loaded.
                     selected={d.hydrated && wearing?.pack === p}
-                    madeInto={from?.pack === p ? madeInto : undefined}
+                    madeInto={before === p ? "Yours is from before 3.9" : from?.pack === p ? madeInto : undefined}
                     name={p.name}
                     // Its density too, where it sets one: no preview shows it.
                     title={[p.name, DESIGN_NAMES[packDesign(p, editMode === "dark")], DENSITIES.find((x) => x.id === p.density)?.name].filter(Boolean).join(" · ")}

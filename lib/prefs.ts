@@ -492,6 +492,9 @@ export function loadPutOn(): PutOn {
 
 export const packRef = (key: string) => `pack:${key}`;
 export const savedRef = (id: string) => `saved:${id}`;
+// A site theme as it was before an update gave it another look (#1381): put on
+// by then and kept, which the theme's own ref would say it isn't.
+export const beforeRef = (key: string) => `before:${key}`;
 // A look whose theme has been deleted: it stays as it is, and isn't another
 // theme that happens to look the same.
 export const GONE_REF = "gone";

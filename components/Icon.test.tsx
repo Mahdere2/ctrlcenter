@@ -1,8 +1,9 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 
 // The surface is dark, so a slug with a light variant asks for that first.
-vi.mock("./PrefsProvider", () => ({ useLookPrefs: () => ({ surfaceIsLight: false }) }));
+const look = vi.hoisted(() => ({ surfaceIsLight: false, iconsToned: false }));
+vi.mock("./PrefsProvider", () => ({ useLookPrefs: () => look }));
 vi.mock("@/lib/icons", async (original) => ({
   ...(await original<typeof import("@/lib/icons")>()),
   loadIconMetadata: () =>
@@ -70,5 +71,49 @@ describe("an icon that hardly shows on the page's cards (#1328)", () => {
     fireEvent.error(img);
     expect(img.getAttribute("src")).toMatch(/\/synology$/);
     expect(img.dataset.faint).toBeDefined();
+  });
+});
+
+// #1381: a letter on a square of its own came out in two tones half as far
+// apart as they are.
+describe("an icon drawn in two tones", () => {
+  const drawn = vi.fn();
+  beforeEach(() => {
+    HTMLImageElement.prototype.decode = () => Promise.resolve();
+    // Black and Hacker News's orange, half and half.
+    const data = Uint8ClampedArray.from({ length: 32 * 32 * 4 }, (_, i) => (i % 4 === 3 ? 255 : i < 2048 ? 0 : [255, 102, 0][i % 4]));
+    HTMLCanvasElement.prototype.getContext = (() => ({ drawImage: drawn, getImageData: () => ({ data }) })) as never;
+    drawn.mockReset();
+  });
+  afterEach(() => {
+    look.iconsToned = false;
+    HTMLImageElement.prototype.decode = () => new Promise(() => {});
+  });
+  const range = async (icon: string, filter?: string) => {
+    const { container } = render(<Icon icon={icon} name="app" filter={filter} />);
+    await act(async () => {});
+    const { style } = container.querySelector("img")!;
+    return [style.getPropertyValue("--icon-range"), style.filter];
+  };
+
+  it("is stretched to have the whole of both, and read once", async () => {
+    look.iconsToned = true;
+    const [by] = await range("ycombinator");
+    expect(by).toMatch(/^grayscale\(1\) brightness\([\d.]+\) contrast\([\d.]+\)$/);
+    expect(await range("ycombinator")).toEqual([by, ""]);
+    expect(drawn).toHaveBeenCalledTimes(1);
+    // In a preview's own tones too.
+    expect((await range("ycombinator", "url(#icon-theme-a)"))[1].replaceAll('"', "")).toBe(`${by} url(#icon-theme-a)`);
+  });
+
+  it("isn't read where icons are as they come, or can't be, from another site", async () => {
+    expect(await range("sonarr")).toEqual(["", ""]);
+    expect(await range("sonarr", "none")).toEqual(["", "none"]);
+    expect(drawn).not.toHaveBeenCalled();
+    look.iconsToned = true;
+    drawn.mockImplementation(() => {
+      throw new DOMException("tainted", "SecurityError");
+    });
+    expect(await range("https://example.com/a.png")).toEqual(["", ""]);
   });
 });

@@ -77,11 +77,34 @@ describe("My account's line about the look (#637)", () => {
       activeTheme: { dark: bloom.dark, light: stock.light },
       design: { dark: bloom.design, light: null },
       scene: { dark: bloom.scene, light: null },
+      icons: { dark: bloom.icons, light: null },
     };
     expect(await line({ ...worn, theme: "dark" })).toBe("Bloom, dark");
     expect(await line({ ...worn, theme: "light" })).toBe("The site's theme, light");
     // Its colors under another scene are no longer Bloom.
     expect(await line({ ...worn, scene: { dark: "aurora", light: null } })).toBe(`${stock.name} with changes`);
+  });
+
+  // #1381: put on in 3.8, which kept every part of the look and not whose it
+  // was, Bloom stayed as it had been when it was given another card. It read
+  // as "Your own look", with no way to the new one.
+  it("names a theme put on before it was given another card, by its colors", async () => {
+    const both = (v: unknown) => ({ dark: v, light: v });
+    const was = {
+      activeTheme: { dark: bloom.dark, light: bloom.light },
+      design: both("aero"),
+      scene: both(bloom.scene),
+      tune: both("none"),
+      status: both("none"),
+      wallpaper: both({ src: "" }),
+      theme: "light",
+    };
+    expect(await line(was)).toBe("Bloom as it was before 3.9, light");
+    // In a palette's, by the card and scene it had: those say nothing of the
+    // theme they're on.
+    const { dark, light } = BASE_THEMES.find((p) => p.name === "Pewter")!;
+    expect(await line({ ...was, activeTheme: { dark, light } })).toBe("Bloom in Pewter colors, light");
+    expect(await line({ ...was, activeTheme: { dark, light }, scene: both("rain") })).toBe("Your own look, light");
   });
 
   // #937: a palette over a theme read as a look no theme holds.
@@ -90,7 +113,7 @@ describe("My account's line about the look (#637)", () => {
     const worn = { activeTheme: { dark, light }, theme: "dark" };
     expect(await line(worn)).toBe(`${stock.name} in Fjord colors, dark`);
     expect(await line(worn, { dt: { accentFrom: "#112233" } })).toBe("The site's look in Fjord colors, dark");
-    expect(await line({ ...worn, design: { dark: bloom.design, light: null }, scene: { dark: bloom.scene, light: null } })).toBe("Bloom in Fjord colors, dark");
+    expect(await line({ ...worn, design: { dark: bloom.design, light: null }, scene: { dark: bloom.scene, light: null }, icons: { dark: bloom.icons, light: null } })).toBe("Bloom in Fjord colors, dark");
     expect(await line({ ...worn, scene: { dark: "aurora", light: null }, design: { dark: bloom.design, light: null } })).toBe(`${stock.name} with changes, dark`);
   });
 
@@ -138,6 +161,7 @@ describe("My account's line about the look (#637)", () => {
       activeTheme: { dark: bloom.dark, light: stock.light },
       design: { dark: bloom.design, light: null },
       scene: { dark: bloom.scene, light: null },
+      icons: { dark: bloom.icons, light: null },
     };
     const lineWith = async (values: Record<string, unknown>) => {
       cleanup();

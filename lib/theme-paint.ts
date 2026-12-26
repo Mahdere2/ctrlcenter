@@ -521,10 +521,11 @@ export function makeThemePaint() {
 
   // The two tones an icon is drawn in (#832), strong and soft. A theme's
   // accent can be any color, so they're measured: on the card or the shape
-  // it's in, the strong one reads at 5.5:1, stepping toward the ink where the
-  // accent doesn't by itself, and the soft one, a step toward the page, still
-  // at 3:1, WCAG's for a graphic (7:1 and 4.5:1 for the high-contrast
-  // palettes).
+  // it's in, the strong one reads at 9:1, stepping toward the ink as far as
+  // that takes, and the soft one, a step toward the page, still at 3:1, WCAG's
+  // for a graphic (13.5:1 and 4.5:1 for the high-contrast palettes). Any nearer
+  // each other, a letter on a square of its own (Hacker News, Reddit) went
+  // into it.
   function iconTones(color: string, input: PaintInput, shaped: boolean): [string, string] {
     const bg = input.background || STOCK[input.dark ? 0 : 1][0];
     const ink = input.foreground || STOCK[input.dark ? 0 : 1][2];
@@ -545,9 +546,9 @@ export function makeThemePaint() {
     const quiet = contrast(bg, ink) > 20.9 ? 4.5 : 3;
     let strong = ink;
     if (color === "accent") {
-      strong = search(sceneHex(input.accentFrom, input.dark), ink, (c) => contrast(surface, c) >= quiet + 2.5, 1, true);
+      strong = search(sceneHex(input.accentFrom, input.dark), ink, (c) => contrast(surface, c) >= quiet * 3, 1, true);
     }
-    return [strong, search(strong, bg, (c) => contrast(surface, c) >= quiet, 0.55, false)];
+    return [strong, search(strong, bg, (c) => contrast(surface, c) >= quiet, 0.8, false)];
   }
 
   // Everything to paint for a resolved state.

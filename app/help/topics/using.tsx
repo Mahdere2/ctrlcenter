@@ -178,8 +178,8 @@ export function Favorites() {
           press <strong>Customize</strong> beside Favorites: every app shows
           its star, big enough to tap, until <strong>Done</strong>. A phone
           shows your favorites first, four across as icons; the apps sit two
-          across, and each group of them folds to its count, the first one
-          open. No account is needed: a visitor&apos;s favorites live in
+          across, and each group of them folds to its count, and how many are
+          down, the first one open. No account is needed: a visitor&apos;s favorites live in
           their browser, and a signed-in account&apos;s go with it to every
           device. <strong>Customize</strong> is in the menu too, on any
           screen, and beside the Favorites title on a larger one.
@@ -421,7 +421,13 @@ export function YourSettings() {
           theme keeps what it has for the other. A theme of yours is kept whole, its fonts included,
           whatever the site&apos;s look becomes later, and so is its name, up
           to 120 characters. Once you have more than a dozen, a search over
-          them finds one by name.
+          them finds one by name. An update can give one of the site&apos;s
+          themes new cards and icons. One you had on by then stays as you
+          know it, named as such (&ldquo;Bloom as it was before 3.9&rdquo;),
+          and pressing its tile again has the new ones. With those on,{" "}
+          <em>Use its look from before 3.9</em>, above the themes, goes back.
+          Where the site lets you pick a theme and nothing more, it has the
+          new ones at once.
         </P>
         <ul className={LIST_CLASS}>
           <li>

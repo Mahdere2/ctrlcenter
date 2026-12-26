@@ -166,6 +166,12 @@
   --surface-bg-size: auto;
   --surface-bg-position: 0 0;
   --surface-bg-repeat: repeat;
+  /* And from where: inside the border, or from its outer edge, where a design's
+     border is only room (Poster, Corners). */
+  --surface-bg-origin: padding-box;
+  /* The size of a design's printed dots (Poster). A theme's tile, a card in
+     miniature, has them smaller (ThemeTile). */
+  --ink-dot: calc(var(--spacing) * 0.75);
   /* The four marks Corners draws and no other design does (see its
      .glass-card rule). */
   --surface-mark: transparent;
@@ -176,6 +182,10 @@
   --sheet-line: -1px;
   --dot-down: 0px;
   --dot-in: 0px;
+  /* And how much further in on a phone, where it sits right in the corner. */
+  --dot-clear: 0px;
+  /* How round the tile behind an app's icon is, of its own corners. */
+  --tile-round: 1;
   /* A picture's corners inside a card, less round than the card's: a round
      button's would crop a view to a circle. A design whose corners aren't all
      alike gives its own: a list of them can't be multiplied. */
@@ -199,6 +209,9 @@
      with no fill keeps them without the shadow under it (#831). */
   --surface-edge: 0 0 transparent;
   --surface-edge-hover: 0 0 transparent;
+  /* How far down such a line reaches under the card, for what's placed in the
+     gap there (a wall screen's page dots). */
+  --surface-foot: 0px;
   /* What a card set to solid or to glass takes under this design (#831). A
      design with a solid fill keeps it, and lets this much of it stand as
      glass; one that's glass already gets this opaque layer under its fill;
@@ -609,6 +622,7 @@
   --surface-edge-hover: calc(7px * var(--tune-shadow)) calc(7px * var(--tune-shadow)) 0 0 var(--accent-from);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
+  --surface-foot: calc(5px * var(--tune-shadow));
   --glass-share: 0.55;
   --surface-clear: 0;
   --solid-under: transparent;
@@ -1007,23 +1021,28 @@
      does, to stay clear of the words. */
   --surface-radius: calc(0.125rem * var(--tune-radius));
   --control-radius: calc(0.125rem * var(--tune-radius));
-  --surface-border-width: 0px;
+  --tile-round: 0.25;
+  /* Clear, but there: without it each card was 2px shorter than in the design
+     Halftone had before 3.9, and a board's cards changed places. */
+  --surface-border-width: 1px;
   --surface-border: transparent;
   --surface-border-hover: transparent;
   --surface-bg: color-mix(in srgb, var(--accent-from) 6.5%, var(--background));
   --surface-bg-hover: color-mix(in srgb, var(--accent-from) 9.5%, var(--background));
-  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(75% * var(--fill-share)), transparent) calc(var(--spacing) * 0.425), transparent calc(var(--spacing) * 0.525)),
-    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(65% * var(--fill-share)), transparent) calc(var(--spacing) * 0.275), transparent calc(var(--spacing) * 0.375)),
-    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(55% * var(--fill-share)), transparent) calc(var(--spacing) * 0.15), transparent calc(var(--spacing) * 0.25));
-  --surface-bg-size: calc(var(--spacing) * 1.25) var(--spacing), calc(var(--spacing) * 1.25) var(--spacing), calc(var(--spacing) * 1.25) var(--spacing);
-  --surface-bg-position: 0 100%, calc(var(--spacing) * 0.625) calc(100% - var(--spacing) * 0.75), 0 calc(100% - var(--spacing) * 1.5);
+  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(75% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.425), transparent calc(var(--ink-dot) * 0.525)),
+    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(65% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.275), transparent calc(var(--ink-dot) * 0.375)),
+    radial-gradient(circle, color-mix(in srgb, var(--accent-to) calc(55% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.15), transparent calc(var(--ink-dot) * 0.25));
+  --surface-bg-size: calc(var(--ink-dot) * 1.25) var(--ink-dot), calc(var(--ink-dot) * 1.25) var(--ink-dot), calc(var(--ink-dot) * 1.25) var(--ink-dot);
+  --surface-bg-position: 0 100%, calc(var(--ink-dot) * 0.625) calc(100% - var(--ink-dot) * 0.75), 0 calc(100% - var(--ink-dot) * 1.5);
   --surface-bg-repeat: repeat-x, repeat-x, repeat-x;
+  --surface-bg-origin: border-box;
   --surface-blur: 0px;
   --wall-sharp: 1;
   --surface-edge: calc(-4px * var(--tune-border)) calc(4px * var(--tune-border)) 0 0 color-mix(in srgb, var(--accent-to) 75%, var(--background));
   --surface-edge-hover: calc(-6px * var(--tune-border)) calc(6px * var(--tune-border)) 0 0 var(--accent-to);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
+  --surface-foot: calc(4px * var(--tune-border));
   --glass-share: 0.55;
   --surface-clear: 0;
   --solid-under: transparent;
@@ -1088,14 +1107,19 @@
      below draws them), in the accent. */
   --dot-down: calc(2px * max(0, var(--tune-border) - 1));
   --dot-in: var(--dot-down);
+  --dot-clear: 3px;
   --surface-radius: calc(0px * var(--tune-radius));
   --control-radius: calc(0px * var(--tune-radius));
-  --surface-border-width: 0px;
+  /* Clear, as Poster's is, for a card to be as tall as in Observatory's design
+     before. */
+  --surface-border-width: 1px;
   --surface-border: transparent;
   --surface-border-hover: transparent;
   --surface-bg: color-mix(in srgb, var(--fg) 4%, transparent);
   --surface-bg-hover: color-mix(in srgb, var(--fg) 8%, transparent);
   --surface-bg-image: none;
+  /* In the corners of an announcement too, whose stripe is a border. */
+  --surface-bg-origin: border-box;
   --surface-mark: var(--scene-from);
   --surface-mark-hover: var(--scene-to);
   --surface-blur: 0px;
@@ -1161,6 +1185,7 @@
     calc(8px * var(--tune-shadow)) calc(8px * var(--tune-shadow)) 0 0 color-mix(in srgb, var(--fg) 34%, var(--background));
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
+  --surface-foot: calc(6px * var(--tune-shadow));
   --glass-share: 0.55;
   --surface-clear: 0;
   --solid-under: transparent;
@@ -1698,7 +1723,7 @@
   z-index: -1;
 }
 .icon-tile::before {
-  border-radius: var(--tile-radius, 0.5rem);
+  border-radius: calc(var(--tile-radius, 0.5rem) * var(--tile-round));
   background: color-mix(in srgb, var(--fg) var(--tile-fill, 5%), transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) var(--tile-line, 10%), transparent);
   opacity: calc(1 - var(--icon-shaped, 0) - var(--icon-bare, 0));
@@ -1815,6 +1840,9 @@
    came up against it (#1335). */
 .app-dot {
   margin: var(--dot-down) var(--dot-in) 0 0;
+  @variant on-phone {
+    margin: calc(var(--dot-down) + var(--dot-clear)) calc(var(--dot-in) + var(--dot-clear)) 0 0;
+  }
 }
 /* How an app's status shows (#833, lib/status-style.ts): the state's color, and
    what each style draws with it. --state-weight is how heavy its line is: down
@@ -1917,11 +1945,11 @@
   content: none;
 }
 .design-poster .glass-card:is(.state-border, .state-glow) {
-  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--state) calc(75% * var(--fill-share)), transparent) calc(var(--spacing) * 0.425), transparent calc(var(--spacing) * 0.525)),
-    radial-gradient(circle, color-mix(in srgb, var(--state) calc(65% * var(--fill-share)), transparent) calc(var(--spacing) * 0.275), transparent calc(var(--spacing) * 0.375)),
-    radial-gradient(circle, color-mix(in srgb, var(--state) calc(55% * var(--fill-share)), transparent) calc(var(--spacing) * 0.15), transparent calc(var(--spacing) * 0.25));
-  --surface-edge: calc(-4px * var(--tune-shadow)) calc(4px * var(--tune-shadow)) 0 0 var(--state);
-  --surface-edge-hover: calc(-6px * var(--tune-shadow)) calc(6px * var(--tune-shadow)) 0 0 var(--state);
+  --surface-bg-image: radial-gradient(circle, color-mix(in srgb, var(--state) calc(75% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.425), transparent calc(var(--ink-dot) * 0.525)),
+    radial-gradient(circle, color-mix(in srgb, var(--state) calc(65% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.275), transparent calc(var(--ink-dot) * 0.375)),
+    radial-gradient(circle, color-mix(in srgb, var(--state) calc(55% * var(--fill-share)), transparent) calc(var(--ink-dot) * 0.15), transparent calc(var(--ink-dot) * 0.25));
+  --surface-edge: calc(-4px * var(--tune-border)) calc(4px * var(--tune-border)) 0 0 var(--state);
+  --surface-edge-hover: calc(-6px * var(--tune-border)) calc(6px * var(--tune-border)) 0 0 var(--state);
   --surface-shadow: var(--surface-edge);
   --surface-shadow-hover: var(--surface-edge-hover);
 }
@@ -2022,8 +2050,8 @@
    theme's are measured against its cards (lib/theme-paint.ts iconTones). A
    card's own accent is a color that reads on one already, and its quieter
    tone keeps enough of it for 3:1, more of it in a shape, whose tint takes
-   some away. On a light page that leaves the two alike in a shape, so the
-   stronger has some of the text's color there (lib/icon-style.test.ts). */
+   some away. The stronger has some of the text's color, or a letter on a
+   square of its own went into it (lib/icon-style.test.ts). */
 .icon-tones {
   position: absolute;
   width: 0;
@@ -2048,15 +2076,16 @@
   --tone: var(--group-rose);
 }
 .icon-tones filter {
-  --tone-strong: var(--tone);
+  --tone-strong: color-mix(in srgb, var(--tone) calc(60% - 20% * var(--icon-shaped, 0)), var(--fg));
   --tone-soft: color-mix(in srgb, var(--tone) calc(62% + 16% * var(--icon-shaped, 0)), var(--background));
 }
 .theme-light .icon-tones filter:not(.tone-theme) {
-  --tone-strong: color-mix(in srgb, var(--tone) calc(100% - 25% * var(--icon-shaped, 0)), var(--fg));
   --tone-soft: color-mix(in srgb, var(--tone) calc(78% + 14% * var(--icon-shaped, 0)), var(--background));
 }
 .icon-tones .tone-theme {
   --tone: var(--icon-tone, var(--fg));
+  /* As they were measured, with nothing mixed in. */
+  --tone-strong: var(--tone);
   --tone-soft: var(--icon-tone-soft, var(--fg));
 }
 .icon-tones .tone-light,
@@ -2070,24 +2099,28 @@
   flood-color: var(--tone-soft);
 }
 /* What takes them: the icons in a tile, and a few small ones that have none
-   (.icon-toned). An icon in a card with an accent of its own takes that. */
+   (.icon-toned). An icon in a card with an accent of its own takes that. Each
+   is stretched first, to have the whole of both tones (components/Icon.tsx). */
+:root {
+  --icon-range: brightness(1);
+}
 [data-icon-color] :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
-  filter: url("#icon-theme");
+  filter: var(--icon-range) url("#icon-theme");
 }
 [data-icon-color="accent"] .look-accent-violet :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
-  filter: url("#icon-violet");
+  filter: var(--icon-range) url("#icon-violet");
 }
 [data-icon-color="accent"] .look-accent-sky :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
-  filter: url("#icon-sky");
+  filter: var(--icon-range) url("#icon-sky");
 }
 [data-icon-color="accent"] .look-accent-emerald :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
-  filter: url("#icon-emerald");
+  filter: var(--icon-range) url("#icon-emerald");
 }
 [data-icon-color="accent"] .look-accent-amber :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
-  filter: url("#icon-amber");
+  filter: var(--icon-range) url("#icon-amber");
 }
 [data-icon-color="accent"] .look-accent-rose :is(.icon-tile > :is(.app-icon, .app-letter), .icon-toned) {
-  filter: url("#icon-rose");
+  filter: var(--icon-range) url("#icon-rose");
 }
 /* A letter in a tone has the whole of it: in the quieter ink it's drawn in
    otherwise, it was lost in a pale one. */
@@ -2096,7 +2129,7 @@
 }
 /* One that's down on a kiosk is gray, whatever the rest are. */
 [data-icon-color] .icon-tile > .grayscale {
-  filter: url("#icon-mono");
+  filter: var(--icon-range) url("#icon-mono");
 }
 
 /* In a contrast theme of the system's the page's colors are the system's, and
@@ -2771,6 +2804,7 @@ h3,
     background-position: var(--surface-bg-position), 0 0, 0 0, 0 0;
     background-size: var(--surface-bg-size), auto, auto, auto;
     background-repeat: var(--surface-bg-repeat), repeat, repeat, repeat;
+    background-origin: var(--surface-bg-origin);
     box-shadow: var(--state-line, 0 0 transparent), var(--surface-shadow);
     /* The frost goes with the opacity (#444): a clear card blurs nothing. */
     -webkit-backdrop-filter: blur(calc(var(--surface-blur) * var(--tune-blur) * var(--fill-share)));
@@ -2857,6 +2891,16 @@ h3,
   }
   .glass-card:hover > .glass-card-solid::after {
     box-shadow: var(--surface-edge-hover);
+  }
+  /* One with more of the card under it (the theme editor's, or the save line
+     while it's held at the window's foot) isn't at the card's: Poster's dots
+     made a seam across it, and Corners' marks two ticks. */
+  .glass-card-solid:is(.within, [data-held])::after {
+    content: none;
+  }
+  /* In step with the card's own, which start at its outer edge. */
+  :is(.design-poster, .design-corners) .glass-card-solid::after {
+    inset: -1.5rem calc(-1px * var(--tune-border)) calc(-1px * var(--tune-border));
   }
   .design-poster .glass-card-solid::after {
     background-image: var(--surface-bg-image);

@@ -69,10 +69,10 @@ describe("icon styles (#832)", () => {
             const strong = contrast(on, vars["--icon-tone"]!);
             const soft = contrast(on, vars["--icon-tone-soft"]!);
             // Or the ink's own, on a look whose text doesn't reach it.
-            expect(strong, where).toBeGreaterThan(Math.min(5.3, contrast(on, look.foreground) - 0.01));
+            expect(strong, where).toBeGreaterThan(Math.min(8.8, contrast(on, look.foreground) - 0.01));
             expect(soft, where).toBeGreaterThan(2.9);
             // And apart enough for an icon's parts to be told from each other.
-            expect(strong / soft, where).toBeGreaterThan(1.25);
+            expect(strong / soft, where).toBeGreaterThan(Math.min(2.8, contrast(on, look.foreground) / (contrast(look.background, look.foreground) > 20.9 ? 4.7 : 3.1)));
           }
     expect(themePaint.computePaint({ ...base, icons: { shape: "circle" } }).vars["--icon-tone"]).toBeNull();
   });
@@ -84,7 +84,7 @@ describe("icon styles (#832)", () => {
     const { contrast, blend } = themePaint;
     const mixes = [...css.matchAll(/--tone-soft: color-mix\(in srgb, var\(--tone\) calc\((\d+)% \+ (\d+)% \* var\(--icon-shaped, 0\)\)/g)].map((m) => [Number(m[1]) / 100, Number(m[2]) / 100]);
     expect(mixes).toHaveLength(2);
-    const ink = Number(/--tone-strong: color-mix\(in srgb, var\(--tone\) calc\(100% - (\d+)% \* var\(--icon-shaped, 0\)\), var\(--fg\)\)/.exec(css)![1]) / 100;
+    const kept = /--tone-strong: color-mix\(in srgb, var\(--tone\) calc\((\d+)% - (\d+)% \* var\(--icon-shaped, 0\)\), var\(--fg\)\)/.exec(css)!.slice(1).map((n) => Number(n) / 100);
     for (const accent of ["violet", "sky", "emerald", "amber", "rose"]) {
       const colors = [...css.matchAll(new RegExp(`^  --group-${accent}: (#[0-9a-f]{6});`, "gm"))].map((m) => m[1]);
       expect(colors, accent).toHaveLength(2);
@@ -96,14 +96,22 @@ describe("icon styles (#832)", () => {
         for (const shaped of [0, 1]) {
           const on = shaped ? blend(card, colors[i], 0.22) : card;
           const soft = blend(background, colors[i], mixes[i][0] + mixes[i][1] * shaped);
-          const strong = blend(colors[i], foreground, i === 1 && shaped ? ink : 0);
+          const strong = blend(foreground, colors[i], kept[0] - kept[1] * shaped);
           const where = `${accent} ${shaped ? "in a shape" : "on a card"} on ${background}`;
           expect(contrast(on, soft), where).toBeGreaterThanOrEqual(3);
           expect(contrast(on, strong), where).toBeGreaterThanOrEqual(4.5);
-          expect(contrast(on, strong) / contrast(on, soft), where).toBeGreaterThan(1.25);
+          expect(contrast(on, strong) / contrast(on, soft), where).toBeGreaterThan(1.75);
         }
       });
     }
+  });
+
+  // The mix is for a card's accent alone: the theme's tones are measured.
+  it("leave a theme's own two as they were measured", () => {
+    const theme = /\.icon-tones \.tone-theme \{([^}]*)\}/.exec(css)![1];
+    expect(theme).toContain("--tone: var(--icon-tone, var(--fg));");
+    expect(theme).toContain("--tone-strong: var(--tone);");
+    expect(theme).toContain("--tone-soft: var(--icon-tone-soft, var(--fg));");
   });
 
   // The resolver is one self-contained function, so it has its own copy.
@@ -124,7 +132,7 @@ describe("icon styles (#832)", () => {
 
   // A filter the stylesheet names that isn't on the page draws no icon at all.
   it("have a filter on the page for each one the stylesheet uses, and a tone for each filter", () => {
-    const used = new Set([...css.matchAll(/filter: url\("#icon-([\w-]+)"\)/g)].map((m) => m[1]));
+    const used = new Set([...css.matchAll(/filter: var\(--icon-range\) url\("#icon-([\w-]+)"\)/g)].map((m) => m[1]));
     expect(used.size).toBe(7);
     for (const t of used) {
       expect(tones).toContain(`"${t}"`);

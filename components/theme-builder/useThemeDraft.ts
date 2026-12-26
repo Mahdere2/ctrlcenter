@@ -12,6 +12,7 @@ import {
   newThemeEntryKey,
   resolveThemeGallery,
   colorSetsEqual,
+  packBefore,
   SAFE_SEMANTIC,
   sceneFxEqual,
   semanticEqual,
@@ -45,7 +46,7 @@ import { downloadJson } from "@/lib/download";
 import { deepenForLight } from "../scenes/color";
 import { DEFAULT_DRAFT } from "./constants";
 import { isSheet } from "./sceneFamilies";
-import { asTheSite, atPackDensity, baseName, baseOf, heldByAny, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsPack, wearsSaved, worn, type Base } from "./wornTheme";
+import { asTheSite, atPackDensity, baseName, baseOf, heldByAny, keptBefore, lookLabel, paletteOf, recolored, refUnder, sceneFxUnder, solidRef, themeRef, wearsEither, wearsPack, wearsSaved, worn, wornBefore, type Base } from "./wornTheme";
 
 // The theme builder's state: the visitor-prefs actions it edits through, the
 // color draft behind the pickers, the save/rename/import/promote flows and
@@ -272,7 +273,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
   const onlyPalette = (t: ThemePack | CustomTheme, mode: Mode) => {
     const r = recoloredIn(mode);
     if (!r || !colorSetsEqual(r.colors, t[mode])) return false;
-    return "id" in t ? wearsSaved(look, t, mode, r.palette) : wearsPack(look, t, mode, r.palette) && atPackDensity(look, t, mode);
+    return "id" in t ? wearsSaved(look, t, mode, r.palette) : wearsEither(look, t, mode, r.palette) && atPackDensity(look, t, mode);
   };
   function chooseScene(scene: SceneId, mode: Mode) {
     const p = BASE_THEMES.find(paletteActive);
@@ -298,6 +299,7 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     const b = base(mode);
     if (!b) return false;
     if (!b.theme && !(b.kind === "pack" ? b.pack.density !== undefined : siteParts.densitySet(mode)) && look.densitySetInLook(mode)) return true;
+    if (keptBefore(look, packs, mode)) return false;
     return b.theme ? !wearsSaved(look, b.theme, mode) : b.pack ? !packActive(b.pack, mode) : chosenFor(mode) && !asTheSite(look, mode);
   };
 
@@ -389,7 +391,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     if (icons) setIcons(along.icons[other] ?? null, other);
     if (status || icons) setAlong({ status: status ? {} : along.status, icons: icons ? {} : along.icons });
     if (to?.theme) applyNamedTheme(to.theme.id, mode);
-    else if (to?.kind === "pack") applyPack(to.pack, mode);
+    // As it was put on, not on to cards nobody chose (#1381).
+    else if (to?.kind === "pack") applyPack((to.before && packBefore(to.pack)) || to.pack, mode);
     else clearMode(mode);
   }
 
@@ -908,6 +911,8 @@ export function useThemeDraft(promote?: Promote, packs: readonly ThemePack[] = [
     paletteOn: (mode: Mode) => paletteOf(colorsFor(mode), mode),
     asWorn,
     lookLabel: (mode: Mode) => lookLabel(look, packs, mode),
+    // The theme a mode has as it was before an update (#1381).
+    before: (mode: Mode) => wornBefore(look, packs, mode),
     savedIn: (t: CustomTheme, mode: Mode) => wearsSaved(look, t, mode),
     paletteActive,
     applyPalette,

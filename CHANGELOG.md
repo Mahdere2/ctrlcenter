@@ -53,6 +53,7 @@ here.
 - **A board with nothing on it yet is only the admins' to see** (#1193): it joins everyone else's menu, and opens for them, once it has a card on show.
 - **A theme's tile has a few letters in its fonts** (#1268), at its own text size, in Admin → Themes, the theme builder and the welcome. Themes that differed only by a font looked the same.
 - **Admin → Themes says which themes are worn by day and by night** (#1347), and which is on now. *Duplicate* in a theme's editor opens the copy (#1268), where it stayed on the original.
+- **Three themes wear the new card designs and icons** (#1381): Halftone's cards are printed posters, Bloom's are cut like petals, Observatory's have an eyepiece's marks. A site's default, and a look you chose, stay until you ask for the new one, and can go back. Boards and schedules change.
 - **A theme's scene in Admin → Themes is picked from pictures** (#1287), by kind, each saying what it is and whether it stays still, as in the theme builder. It was a list of names.
 - **Your themes keep their whole names** (#1094), up to 120 characters where it was 40, and show them in full, so two that begin alike can be told apart. *Add to site themes* says what the site's copy will be called before it's added.
 - **A tablet held upright shows a board in two columns** (#1173), where every card was as wide as the screen and much of it empty. Cards wider than half the board still have the whole row, as does one on its own between them.
@@ -138,6 +139,7 @@ here.
 - **Short choices are wide enough to tap on a phone**: the status page's 1h was 31px across (#979).
 - **A site theme keeps its light mode's fonts**: a look added to the site's themes brings them, and the theme editor's Dark and Light switch now works on its Fonts (#1265).
 - **A default theme's fonts leave with it** (#1289): after a reload the site kept them when another theme became its default, and a theme with no fonts of its own was shown in them. Such a theme now takes the site's own.
+- **A folded group of apps on a phone says when one of them is down** (#1221), "7 apps · 1 down", or in maintenance, and so does a closed section of a board. Folded away, nothing showed it.
 - **On a phone, the Status page says why an app is amber**: "Certificate expires in 5 days", say, where its row read "Working" (#833).
 - **A theme's small picture is closer to the page**: Default's and Mariana's took on the card of the theme you were using (#1299), scenes were far stronger than behind a page, and Halftone's had dots that its page doesn't show (#1308, #1335).
 - **Choosing a default theme leaves the site's density alone**: it went back to comfortable each time (#1297).
@@ -198,6 +200,7 @@ here.
 - **Tapping a field on an iPhone no longer zooms the page in** (#1300): a field's text is at least 16px on a touch screen, and pinching still zooms. On a phone, settings with two fields to a row, such as a world clock's, give each its own line.
 - **Fields and buttons are tall enough for a finger on a phone** (#1309): on sign-in, My account, Help and the admin's pages, and in the layout editor's bar, where some were half as tall as they should be. They stay so on a compact page.
 - **Small buttons are as tall on a tablet as on a phone** (#1340): the admin's Upload, Rename, Delete and others were 30px for a finger, and the choices in a row beside a setting no taller.
+- **A long word or address in a note stays in its card** (#1381). It ran out of it, and the page scrolled sideways.
 
 ## [3.8.0] - 2026-12-20
 

@@ -591,6 +591,17 @@ describe("Themes: a tile's row", () => {
     within(editorOf("Edit Hearth")).getByRole("tab", { name: /^Gallery\s*Light mode look · Shown to visitors/ });
   });
 
+  // #1381's try-out: the default's tile shows its new cards, and nothing said
+  // the site has the ones before.
+  it("says in the line above that the site has a theme as it was before an update", () => {
+    const [bloom, halftone] = ["Bloom", "Halftone"].map((n) => shipped.find((r) => r.pack.name === n)!);
+    const first = mount([], bloom.key, { design: "aero" });
+    screen.getByText(/^Site default: Bloom as it was before 3\.9, follows the device/);
+    first.unmount();
+    mount([], bloom.key, { design: "leaf", presetLight: halftone.key, designLight: "paper" });
+    screen.getByText(/^Site default: Bloom \(Halftone as it was before 3\.9 in light mode\), follows the device/);
+  });
+
   // #1347: which themes day and night are was only on Site look.
   it("tags the themes day and night are, and which is on now, and names them in the line above", () => {
     phase = "night";
@@ -907,6 +918,25 @@ describe("Themes: adding and the rest (#587)", () => {
     // The button's gone, and the keyboard is still in the editor.
     await waitFor(() => expect(document.activeElement).toBe(editor));
     expect(lists().at(-1)!.find((e) => e.key === mariana.key)).toEqual({ key: mariana.key, builtin: mariana.builtin });
+  });
+
+  it("keeps the keyboard in the editor where the next frame comes before the button is gone", async () => {
+    const user = userEvent.setup();
+    mount([{ key: mariana.key, builtin: mariana.builtin, ...mariana.pack, name: "Mariana Deep" }]);
+    await user.click(screen.getByRole("button", { name: "Edit Mariana Deep" }));
+    await user.click(within(editorOf("Edit Mariana Deep")).getByRole("button", { name: "Reset to original" }));
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => {
+      run(0);
+      return 0;
+    });
+    try {
+      await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reset" }));
+      await screen.findByText("Reset “Mariana Deep”");
+      await waitFor(() => expect(within(editorOf("Edit Mariana")).queryByRole("button", { name: "Reset to original" })).toBeNull());
+      expect(document.activeElement).toBe(editorOf("Edit Mariana"));
+    } finally {
+      frame.mockRestore();
+    }
   });
 
   // #1371: it stayed out of sight, with nothing said.

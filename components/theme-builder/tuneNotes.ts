@@ -14,6 +14,9 @@ export const IDLE_IN: Record<Exclude<TuneKey, "fill" | "glow">, { designs: reado
   },
   shadow: { designs: ["minimal", "sketch", "poster", "press", "corners", "bevel"], why: "which has no shadow" },
 };
+// Poster's second color, printed out of line, looks like a shadow, and goes by
+// another slider.
+const WHY_ELSE: Partial<Record<TuneKey, Partial<Record<DesignId, string>>>> = { shadow: { poster: "whose dark edge is Border weight's" } };
 
 // The ones light mode has something for: Sketch's second stroke there.
 export const LIGHT_MOVES: Partial<Record<TuneKey, readonly DesignId[]>> = { shadow: ["sketch"] };
@@ -46,7 +49,7 @@ export function tuneNotes(...looks: [NotedLook, ...NotedLook[]]): Partial<Record
   const [shown] = looks;
   for (const [key, { designs, why }] of Object.entries(IDLE_IN) as [keyof typeof IDLE_IN, (typeof IDLE_IN)["radius"]][]) {
     const idle = ({ design, mode }: NotedLook) => designs.includes(design) && !(mode === "light" && LIGHT_MOVES[key]?.includes(design));
-    if (looks.every(idle)) notes[key] = `Does nothing in ${designName(shown.design)}, ${why}`;
+    if (looks.every(idle)) notes[key] = `Does nothing in ${designName(shown.design)}, ${WHY_ELSE[key]?.[shown.design] ?? why}`;
   }
   const glow = looks.map((l) => glowNote(l.design, l.scene));
   return glow.every(Boolean) ? { ...notes, glow: glow[0] } : notes;

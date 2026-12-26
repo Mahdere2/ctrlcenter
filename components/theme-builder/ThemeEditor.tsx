@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent
 import { ChipGroup } from "../ChipGroup";
 import { RenameField } from "../InlineRename";
 import { buttonClasses } from "@/lib/buttons";
-import { colorSetsEqual, type ThemePack } from "@/lib/theme";
+import { AS_BEFORE, asBefore, colorSetsEqual, newParts, type ThemePack } from "@/lib/theme";
 import { THEME_NAME_MAX, themeName, themeNameCut, type CustomTheme, type Promote } from "@/lib/prefs";
 import type { Mode } from "../prefs/themeApply";
 import { listed } from "@/lib/theme-missing";
@@ -194,7 +194,9 @@ export default function ThemeEditor({
       : !changed
         ? theme
           ? `As you saved it${elsewhere}`
-          : "As the site has it"
+          : pack && d.before(mode) === pack
+            ? `${AS_BEFORE}. Press its tile for its ${newParts(pack)}.`
+            : "As the site has it"
         : theme
           ? `${how}, not saved yet${elsewhere}`
           : how;
@@ -262,7 +264,8 @@ export default function ThemeEditor({
     // which one press has back.
     const gone = undone.filter((m) => !d.recolored(m));
     const lost = gone.some((m) => found[m]) ? gone : [];
-    const goesTo = theme ? `“${theme.name}”` : (from?.pack?.name ?? "the site's look");
+    // As it was before an update (#1381), where that's what it was made from.
+    const goesTo = theme ? `“${theme.name}”` : from?.pack ? (from.before ? asBefore : String)(from.pack.name) : "the site's look";
     const looks = (modes: readonly Mode[]) => (modes.length === 2 ? "dark and light looks" : `${modes[0]} look`);
     const ok =
       lost.length === 0 ||
@@ -270,7 +273,7 @@ export default function ThemeEditor({
         title: `Go back to ${goesTo}?`,
         message: [
           `Your ${looks(lost)} ${lost.length === 2 ? "have" : "has"} changes that aren't saved as a theme, so they can't be recovered.`,
-          `Undo makes ${lost.length < undone.length ? "both looks" : lost.length === 2 ? "them" : "it"} ${goesTo} again${theme ? ", as you saved it" : from?.pack ? ", as the site has it" : ""}.`,
+          `Undo makes ${lost.length < undone.length ? "both looks" : lost.length === 2 ? "them" : "it"} ${goesTo} again${theme ? ", as you saved it" : from?.pack && !(from.before && from.kind === "pack") ? ", as the site has it" : ""}.`,
           along.length > 0 && `Your ${other} look's ${listed(along)} go back to what they were too.`,
         ]
           .filter(Boolean)
@@ -475,7 +478,7 @@ export default function ThemeEditor({
         <div
           ref={bar}
           data-changed-bar
-          className="glass-card-solid sticky bottom-[var(--stuck-line,0px)] z-[5] -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-2.5 max-md:bottom-[calc(3.625rem+max(0.375rem,env(safe-area-inset-bottom))+var(--stuck-line,0px))] sm:-mx-5 sm:px-5"
+          className="glass-card-solid within sticky bottom-[var(--stuck-line,0px)] z-[5] -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-fg/10 px-4 py-2.5 max-md:bottom-[calc(3.625rem+max(0.375rem,env(safe-area-inset-bottom))+var(--stuck-line,0px))] sm:-mx-5 sm:px-5"
         >
           <p className="min-w-0 flex-1 basis-40 text-xs text-ink-70">
             {how}, on your pages now. {theme ? "Not saved in the theme." : "Not saved as a theme."}

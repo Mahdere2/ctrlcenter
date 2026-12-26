@@ -8,6 +8,7 @@ import { EditModeProvider, useEditMode } from "./EditMode";
 import { CustomizeProvider, useCustomize } from "./Customize";
 import { CustomizeToggle } from "./widgets/PhoneFavorites";
 import { FOLDS_KEY } from "./areaFolds";
+import { StatusProvider } from "./StatusProvider";
 import type { HomeData } from "@/lib/widgets/data";
 
 const router = vi.hoisted(() => ({ push: () => {}, refresh: () => {}, replace: () => {} }));
@@ -1144,6 +1145,49 @@ describe("sections (#829)", () => {
       };
       expect(holds("b")).toBe("Films 2 apps");
       expect(holds("bcd")).toBe("Films 2 apps, 2 cards");
+    });
+
+    // #1221: closed, it looked the same with an app in it down.
+    it("says an app in it is down, a favorite too, closed", async () => {
+      const app = (id: string, group: string) => ({ id, name: id, url: `https://${id}.example`, icon: "", group, tags: [], private: false });
+      const some = {
+        ...data,
+        instances: { ...data.instances, b: { type: "apps", title: "", filter: { group: "Films", tag: "", private: "show" } }, c: { type: "favorites" } },
+        apps: [app("one", "Films"), app("two", "Films"), app("other", "Home")],
+      } as unknown as HomeData;
+      const asked = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ checkedAt: Date.now(), results: ["one", "other"].map((id) => ({ id, up: false, status: null, ms: 0 })) }));
+      const types = { b: "apps", c: "favorites" } as const;
+      const closed = async (inIt: string, want: string) => {
+        const { unmount } = render(
+          <StatusProvider>
+            <PrefsProvider defaults={{ timezone: "UTC", latitude: 0, longitude: 0, units: "metric" }} weatherEnabled={false} defaultTheme={DEFAULT_THEME}>
+              <CustomizeProvider>
+                <Dashboard
+                  boardId="home"
+                  isHome
+                  widgets={ids.map((id) => ({ id, type: types[id as "b" | "c"] ?? ("notes" as const), span: 8, hidden: false, ...(inIt.includes(id) ? { area: "s" } : {}) }))}
+                  areas={[{ ...films[0], collapsed: true }]}
+                  data={some}
+                />
+              </CustomizeProvider>
+            </PrefsProvider>
+          </StatusProvider>
+        );
+        await waitFor(() => expect(screen.getByRole("button", { name: /^Films/ }).textContent).toBe(want));
+        unmount();
+      };
+      localStorage.setItem("ctrlcenter:favorites", JSON.stringify(["other", "one"]));
+      try {
+        await closed("b", "Films 2 apps · 1 down");
+        // The one pinned of its own two counts once, and the other isn't one
+        // of those two.
+        await closed("bc", "Films 2 apps, 1 card · 2 apps down");
+        await closed("c", "Films 1 card · 2 apps down");
+        await closed("d", "Films 1 card");
+      } finally {
+        localStorage.removeItem("ctrlcenter:favorites");
+        asked.mockRestore();
+      }
     });
 
     it("starts closed when it's set to", () => {

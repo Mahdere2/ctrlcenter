@@ -2,8 +2,8 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { settingsSchema, themeInputSchema, type Settings } from "@/lib/schema";
 import { siteThemeFromCustomTheme } from "@/lib/prefs";
-import { THEME_PACKS, type ThemePack } from "@/lib/theme";
-import { followGallery } from "@/lib/site-theme";
+import { THEME_PACKS, packBefore, type ThemePack } from "@/lib/theme";
+import { followGallery, withDefaultTheme, withLightTheme } from "@/lib/site-theme";
 import { useSettingsDraft } from "./useSettingsDraft";
 import GeneralSection from "./GeneralSection";
 import { ConfirmProvider } from "../Confirm";
@@ -670,6 +670,35 @@ describe("site default theme by pack key (#446)", () => {
     pick("Plain");
     await waitFor(() => expect(selected("Default theme")).toBe("Plain"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  // The try-out of #1381: a site that had Halftone since before its new cards
+  // was told nothing, and choosing it again did nothing.
+  it("says the site has a theme as it was before an update, with a press for its new look, and one to go back", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+    const old = THEME_PACKS.map((p) => packBefore(p) ?? p);
+    const was = (name: string) => old.find((p) => p.name === name)!;
+    const theme = withLightTheme(withDefaultTheme(settingsSchema.parse({}).theme, was("Halftone"), old), was("Bloom"), old);
+    render(<Picker theme={theme} packs={[...THEME_PACKS]} />);
+    screen.getByText("Halftone has new cards and icons since 3.9. The site still has the ones from before, until you change it here. A board or a schedule set to Halftone has the new ones already.");
+    screen.getByText("Bloom has new cards since 3.9. Light mode still has the ones from before, until you change it here.");
+    const press = screen.getByRole("button", { name: "Use the new look" });
+    press.focus();
+    fireEvent.click(press);
+    await screen.findByText("Halftone has new cards and icons since 3.9, and the site has them.");
+    // Focus stays, on the press that takes it back, and light mode keeps its own theme.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Use the earlier look" }));
+    expect([selected("Default theme"), selected("Light mode look")]).toEqual(["Halftone", "Bloom"]);
+    fireEvent.click(screen.getByRole("button", { name: "Use the new look in light mode" }));
+    await screen.findByText("Bloom has new cards since 3.9, and light mode has them.");
+    expect(selected("Light mode look")).toBe("Bloom");
+    // Chosen again after another, a theme has its new look, and it's said.
+    fireEvent.click(screen.getByRole("button", { name: "Use the earlier look" }));
+    await screen.findByText(/^Halftone .* The site still has the ones from before/);
+    fireEvent.change(screen.getByRole("combobox", { name: /^Default theme/ }), { target: { value: "Mariana" } });
+    expect(screen.queryByText(/^Halftone has new cards/)).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: /^Default theme/ }), { target: { value: "Halftone" } });
+    screen.getByText("Halftone has new cards and icons since 3.9, and the site has them.");
   });
 
   it("keeps the pickers on a pack after it's renamed", () => {

@@ -142,7 +142,7 @@ describe("a look's rules", () => {
     // And with its border as themed, in the designs that have none and don't
     // lift.
     const width = (r: (typeof rules)[number], token: string) => new RegExp(`--${token}: ([^;]+);`).exec(r.body)?.[1];
-    const flat = rules.filter((r) => r.selectors.some((s) => /^(\.theme-light)?\.design-(?!preview)[a-z]+$/.test(s)) && width(r, "surface-border-width") === "0px");
+    const flat = rules.filter((r) => r.selectors.some((s) => /^(\.theme-light)?\.design-(?!preview)[a-z]+$/.test(s)) && (width(r, "surface-border-width") === "0px" || width(r, "surface-border-hover") === "transparent"));
     const lifts = (s: string) => width(rule(s.replace(".theme-light", ""))!, "surface-lift") !== "0px";
     const still = flat.map((r) => r.selectors.find((s) => /^(\.theme-light)?\.design-[a-z]+$/.test(s))!).filter((s) => !lifts(s));
     expect(still.sort()).toEqual([".design-carve", ".design-corners", ".design-poster", ".design-press"]);

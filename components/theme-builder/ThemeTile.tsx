@@ -61,7 +61,7 @@ export function ThemeTile({
       style={vars}
       aria-hidden
     >
-      <span className={`design-preview ${design === "glass" ? "" : `design-${design} `}block h-full`}>
+      <span className={`design-preview ${design === "glass" ? "" : `design-${design} `}block h-full`} style={INK_DOT}>
         {type ? (
           <Letters {...type} colors={colors} tall={tall} bare={BARE.has(design)} />
         ) : (
@@ -74,6 +74,9 @@ export function ThemeTile({
     </span>
   );
 }
+
+// Poster's dots to the scale of the tile: a page's ran through its letters.
+const INK_DOT = { "--ink-dot": "2px" } as CSSProperties;
 
 const accentOf = (colors: ColorSet) => ({ backgroundImage: `linear-gradient(to right, ${colors.accentFrom}, ${colors.accentTo})` });
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PrefsProvider, type DefaultTheme } from "@/components/PrefsProvider";
@@ -54,6 +55,18 @@ describe("a theme's tile", () => {
   it("keeps the scene quiet under a design that has no fill", () => {
     expect(behind("sketch", "grid")).toContain("var(--background) 55%");
     expect(behind("glass", "grid")).not.toContain("var(--background) 55%");
+  });
+
+  // #1381: Halftone's cards are posters now, and three rows of a page's dots
+  // ran through the letters of its tile.
+  it("has Poster's dots to the scale of the tile", () => {
+    const { container } = render(<ThemeTile design="poster" scene="dots" colors={THEME_PACKS[0].dark} mode="dark" />);
+    expect(container.querySelector<HTMLElement>(".design-poster")!.style.getPropertyValue("--ink-dot")).toBe("2px");
+    const css = readFileSync("app/globals.css", "utf8");
+    const poster = css.slice(css.indexOf(".design-poster,\n.design-poster .card-look {"));
+    const rule = poster.slice(0, poster.indexOf("}"));
+    expect(css).toContain("--ink-dot: calc(var(--spacing) * 0.75);");
+    expect(rule.match(/--surface-bg-(image|size|position):[^;]*/g)!.join()).not.toContain("var(--spacing)");
   });
 
   // #1335: Lagoon's rays were solid bars around its card, where the page has
