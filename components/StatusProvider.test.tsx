@@ -155,7 +155,7 @@ describe("a board's status line", () => {
     const line = await screen.findByRole("link");
     // "down" once (#819's second try-out: "Old NAS is down · Down since"),
     // and a duration on one line.
-    expect(line.textContent).toMatch(/^Old NAS is down · since .+, for\u00a02h\u00a03m/);
+    expect(line.textContent).toMatch(/^Old NAS is down\u00a0· since .+, for\u00a02h\u00a03m/);
   });
 
   // #1332: the header card had an empty strip.
@@ -191,7 +191,7 @@ describe("a board's status line", () => {
         <StatusSummary apps={[...APPS, { id: "wiki", name: "Wiki" }]} />
       </StatusProvider>
     );
-    expect((await screen.findByRole("link")).textContent).toMatch(/^Plex and Old NAS are down · Old NAS the longest, since .+, for\u00a01h\u00a05m/);
+    expect((await screen.findByRole("link")).textContent).toMatch(/^Plex and Old NAS are down\u00a0· Old NAS the longest, since .+, for\u00a01h\u00a05m/);
     unmount();
     answer([{ id: "nas", up: false, status: null, ms: 3 }]);
     render(

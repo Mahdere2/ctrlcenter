@@ -68,10 +68,21 @@ describe("Complication", () => {
     expect(key(plain).className).not.toContain("font-semibold");
   });
 
+  // #1355: Seerr's "3 waiting" was its number, and in its bar's key.
+  it("leaves the count its headline has out of its bar's key, but for a screen reader", () => {
+    const parts = [{ value: 3, tone: "pending" as const }, { value: 2, tone: "processing" as const }, { value: 40, tone: "available" as const }];
+    const { container } = render(<Complication label="Seerr" state="live" center="3" caption="waiting" lines={["Dune: Part Two"]} visual={{ kind: "segments", parts, said: "pending" }} />);
+    const key = [...container.querySelectorAll("[data-key] li")];
+    expect(key.map((li) => li.textContent)).toEqual(["3 waiting", "2 processing", "40 available"]);
+    expect(key.map((li) => li.querySelector(".sr-only")?.textContent ?? null)).toEqual(["3 ", null, null]);
+  });
+
   // #1187: nothing said that the bars under Sonarr are days.
   it("names the days under their bars", () => {
-    const { container } = render(<Complication label="Sonarr" state="live" center="3" caption="this week" lines={["Severance"]} visual={{ kind: "days", values: [0, 0, 1, 0, 0, 1, 1], days: ["F", "S", "S", "M", "T", "W", "T"] }} />);
+    const { container } = render(<Complication label="Sonarr" state="live" center="3" caption="this week" lines={["Severance"]} visual={{ kind: "days", values: [0, 0, 1, 0, 0, 3, 1], days: ["Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"] }} />);
     expect(container.textContent).toContain("FSSMTWT");
+    // A screen reader had the week's total alone (#1355).
+    expect(container.querySelector(".sr-only")!.textContent).toBe(" By day: 1 Sun, 3 Wed, 1 today. ");
   });
 
   // #870, #878, #936: "DOWNLOADIN" clipped in the ring, "MBPS DOWNLOAD"

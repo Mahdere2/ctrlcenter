@@ -160,7 +160,7 @@ here.
 - **The header card's clock stays inside it in a monospaced font**: on a phone about 402 to 416px wide it ran past the card's edge.
 - **An app's status looks and reads the same everywhere** (#1332): the Status page and Admin draw down and maintenance as rings too, and Admin says what needs a look, not "Warning". An app waiting for its first check isn't red. When nothing answers, each page says so.
 - **A phone's app tiles have room for what's on them** (#1332, #1335): the status dot covered a long name's last letter, and a tall icon such as Pi-hole's ran out of its square.
-- **The header card shows its whole focus ring** when you reach its weather or its status line with the keyboard: the card's edge cut it off.
+- **The header card shows its whole focus ring** when you reach its weather or its status line with the keyboard: the card's edge cut it off. No line of its status starts with a dot (#1355).
 - **Editing the default theme's light look leaves light mode alone when that's another theme's**: its status colors, wallpaper and fonts could be written over.
 - **Trying a default theme that brings its own fonts no longer loses the site's**, and a long count in the admin's menu no longer covers a page's name (#823).
 - **The board editor says which board a widget is on**: those on your other boards are folded away and named by board, and two tiles of one service say who each is for. An empty board no longer tells an admin its cards are for others (#1182).
@@ -175,7 +175,7 @@ here.
 - **Themes with the same look are told apart**: only the one you put on is marked as in use, and *Edit* opens it, where a site copy of your own theme opened instead. A theme added to the site's shows there at once (#1197).
 - **The theme builder says what it did**: what an import left out, that a code or file is damaged, that a name can't be blank. It asks before replacing a look of your own in either mode, *Escape* closes the editor, and the keyboard keeps its place (#1197).
 - **Cards on a board keep the order you gave them** (#1187): one a few pixels taller made the two under it swap sides, and the Tab key went to the right-hand one first. Cards that are nearly level now line up.
-- **An integration tile says what its parts are** (#1173, #1187): what a ring's arc counts, which day each bar is, and "out of reach" when CtrlCenter can't connect. A long name is shown whole, and Sonarr's and Radarr's tiles no longer give one number twice.
+- **An integration tile says what its parts are** (#1173, #1187, #1355): what a ring's arc counts, which day each bar is, and "out of reach" when CtrlCenter can't connect. A long name is shown whole, nothing is said twice, and only the trouble is red.
 - **An integration that fails says what to look at**, as a number card does (#1136, #1138, #1335): an error such as "HTTP 404" comes with what it means, one that's slow isn't called unreachable, and a page opened during an outage shows what it last had, and its age.
 - **A mistyped username or address no longer takes an integration down** (#1099, #1159): it's tried when you save, as a new key is, and one the service turns down or doesn't answer at isn't saved. The one before stays in use, and *Save it anyway* is there.
 - **The Integrations page puts what can't wait first** (#1136, #1138): a failing drive or a critical alert leads, alerts name their server when there are two, one that couldn't be read whole is worth a look, and DNS queries say what time they cover.
