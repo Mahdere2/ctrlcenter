@@ -180,10 +180,12 @@ export default function SiteBarClient(given: SiteBarProps) {
               on the right. In the middle the two sides share what is left, so
               the field sits centred; on the left the field comes first; on the
               right the menu's group keeps only its own width, so the field
-              sits next to it (#672). */}
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              sits next to it (#672). What the layout editor says beside it
+              stays on a line, and the field gives way: on an upright tablet
+              it was under them (#1250). */}
+          <div className={`flex flex-1 items-center gap-2.5 ${editing ? "" : "min-w-0"}`}>
             {editing && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-fg/15 px-2.5 py-0.5 text-xs text-ink-80">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-fg/15 px-2.5 py-0.5 text-xs whitespace-nowrap text-ink-80">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                   <rect x="5" y="11" width="14" height="10" rx="2" />
                   <path d="M8 11V7a4 4 0 0 1 8 0v4" />
@@ -235,9 +237,9 @@ export default function SiteBarClient(given: SiteBarProps) {
             </div>
           )}
 
-          <div className={`flex min-w-0 items-center justify-end gap-2.5 ${searchField && searchAlign !== "center" ? "flex-none" : "flex-1"}`}>
+          <div className={`flex items-center justify-end gap-2.5 ${editing ? "" : "min-w-0"} ${searchField && searchAlign !== "center" ? "flex-none" : "flex-1"}`}>
             {editing && (
-              <Link href="/admin/general#settings-card-search" className="text-[0.8125rem] text-[var(--accent-from)] underline-offset-2 hover:underline">
+              <Link href="/admin/general#settings-card-search" className="text-[0.8125rem] whitespace-nowrap text-[var(--accent-from)] underline-offset-2 hover:underline">
                 Search settings
               </Link>
             )}

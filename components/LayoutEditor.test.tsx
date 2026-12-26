@@ -103,6 +103,15 @@ describe("EditToolbar", () => {
     }
   });
 
+  // #1313: beside the buttons, it pushed Done off a phone's edge.
+  it("says why a save failed on a line of its own over the buttons, on a small screen", () => {
+    setup({ status: "error", error: "the disk is full" });
+    const line = screen.getByRole("status").parentElement!;
+    expect(line.textContent).toBe("Couldn't save — the disk is full");
+    expect(line.className).toBe("max-lg:order-first max-lg:basis-full");
+    expect(line.parentElement!.contains(screen.getByRole("button", { name: "Done" }))).toBe(true);
+  });
+
   it("resets only after the confirm dialog is accepted", async () => {
     const user = userEvent.setup();
     const { props } = setup();

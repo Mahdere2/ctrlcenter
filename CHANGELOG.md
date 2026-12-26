@@ -132,6 +132,7 @@ here.
 - **A right click on the Reading page no longer marks a story read**: opening it still does, with the middle button too (#1228).
 - **A calendar event that ends at midnight says its day once** in its details: 9:00 PM – 12:00 AM, not both dates in full (#1225).
 - **Fill row takes all the room beside a card** (#1259), and the board editor offers it wherever there is some: it could stop short, or not be there.
+- **The board editor fits a tablet and a phone better** (#1250, #1259, #1313): the buttons over a card are as big as a finger needs, the site bar's words keep clear of its search, and *Done* stays on the screen when a save fails or the text is large.
 - **The board editor's controls**: on a phone, a card's height buttons are whole and a tap on a short card's lower half selects it. Escape puts back a size you're dragging, a card's name no longer covers its link, and Auto keeps the keyboard's place (#1208, #1211, #1254).
 - **Fonts show where they're set**: a theme's preview uses its text font, a phone's app group titles the heading font, and Site look has light mode's heading font. My account names a look by its fonts too (#823).
 - **Polish, Czech, Turkish and other Central European letters are in the font chosen** (#1266), where they came from another one in the middle of a word. Only a page that uses one downloads them. Fredoka and Orbitron don't have them.

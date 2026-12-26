@@ -1454,6 +1454,7 @@ export default function Dashboard({
                 : isLarge
                   ? "Phones and most upright tablets follow this order until you give them their own."
                   : "Moving a card here moves it on every screen. Pick Phone to move it on phones and most upright tablets only."}
+            {!phoneView && !isLarge && " Set widths on a larger screen."}
           </p>
           {phoneView && own && (
             <button

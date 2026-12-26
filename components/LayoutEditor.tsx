@@ -52,7 +52,7 @@ const CORNER_CLASSES: Record<Corner, string> = {
 import { useUndoGesture } from "./useUndoHistory";
 
 const stepBtn =
-  "px-2 py-1 text-ink-60 transition-colors select-none touch-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:px-3 pointer-coarse:py-2.5 max-lg:pointer-coarse:py-3.5";
+  "px-2 py-1 text-ink-60 transition-colors select-none touch-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-3";
 
 // Press-and-hold auto-repeat for a stepper button (#102): a click steps once
 // as before; holding the button repeats the step after a short delay, so
@@ -178,7 +178,7 @@ function StepGroup({
   }, [canDec, canInc]);
   return (
     <div
-      className="flex shrink-0 items-center overflow-hidden rounded-lg border border-fg/10"
+      className="flex shrink-0 items-center justify-between overflow-hidden rounded-lg border border-fg/10"
       title={title}
     >
       <button
@@ -292,13 +292,14 @@ export function MoreMenu({ children, up = false, label = "More" }: { children: R
       className={`shrink-0 ${up ? "" : "relative"}`}
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
-      <summary className="flex cursor-pointer list-none items-center rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg max-lg:pointer-coarse:py-3.5 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
         {label}
       </summary>
       <div
         ref={menuRef}
-        // Over the names of the cards it opens across.
-        className={`absolute z-30 flex w-56 flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl border border-fg/10 bg-[var(--background)] p-3 shadow-lg ${
+        // Over the names of the cards it opens across. Wider under a finger,
+        // whose steppers are.
+        className={`absolute z-30 flex w-56 pointer-coarse:w-80 pointer-coarse:max-w-[calc(100vw-1.5rem)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl border border-fg/10 bg-[var(--background)] p-3 shadow-lg ${
           up ? "right-3 bottom-full mb-1" : "top-full right-0 mt-1 data-[over=true]:top-auto data-[over=true]:bottom-full data-[over=true]:mt-0 data-[over=true]:mb-1"
         }`}
       >
@@ -743,7 +744,7 @@ export function WidgetFrame({
         {!onPhone && (
         <div className="flex flex-col gap-1.5">
           <span className="text-[10px] tracking-wide text-ink-60 section-label">Space around card</span>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5 pointer-coarse:grid-cols-[repeat(auto-fit,minmax(8.75rem,1fr))]">
             {SPACE_SIDES.map((side) => (
               <StepGroup
                 key={side}
@@ -814,7 +815,9 @@ export function WidgetFrame({
         }
         className={toolBtn}
       >
-        {onPhone ? "Hide on phones" : "Hide"}
+        {/* The rest unseen where it would put the button on a row of its own
+            (#1313). */}
+        Hide{onPhone && <> <span className="max-[374px]:sr-only">on phones</span></>}
       </button>
     </FrameToolbar>
   );
@@ -1098,7 +1101,7 @@ function ResizeFeedback({ drag }: { drag: NonNullable<ResizeDrag> }) {
 }
 
 export const toolBtn =
-  "shrink-0 rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg pointer-coarse:py-2 max-lg:pointer-coarse:py-3.5";
+  "shrink-0 rounded-lg border border-fg/10 px-2 py-1 text-ink-60 transition-colors hover:bg-fg/10 hover:text-fg pointer-coarse:min-h-11";
 
 // A button that stays on, said by more than its shade.
 export const toggleBtn = `${toolBtn} aria-pressed:border-fg/40 aria-pressed:bg-fg/10 aria-pressed:text-fg`;
@@ -1241,7 +1244,7 @@ function FrameToolbar({
       className={
         docked
           ? "flex flex-col gap-1.5 text-xs text-ink-60"
-          : "group/bar absolute bottom-full left-0 z-30 mb-6 flex w-max flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0 data-[below=true]:group-focus-visible/frame:mt-9"
+          : "group/bar absolute bottom-full left-0 z-30 mb-6 flex w-max max-w-[calc(100vw-1rem)] flex-col gap-1.5 rounded-xl border border-fg/10 bg-[var(--background)] p-1.5 text-xs text-ink-60 shadow-lg data-[below=true]:top-full data-[below=true]:bottom-auto data-[below=true]:mt-3 data-[below=true]:mb-0 data-[below=true]:group-focus-visible/frame:mt-9"
       }
     >
       {/* The next card is past every one of the controls, up to 17 Tab presses
@@ -1266,7 +1269,7 @@ function FrameToolbar({
       {/* As wide as the controls and no wider, wrapping within that: on one
           line it pushed the bar past the window's edge. */}
       {note && <div className="flex w-0 min-w-full flex-wrap items-center gap-x-3 gap-y-1.5 px-1 text-ink-70">{note}</div>}
-      <div className={`flex items-center gap-1.5 ${docked ? "flex-wrap pb-0.5" : "group-data-[beside=true]/bar:flex-wrap"}`}>
+      <div className={`flex flex-wrap items-center gap-1.5 ${docked ? "pb-0.5" : ""}`}>
         {/* The card's own tag has its name too, on a screen too narrow for both. */}
         {docked && named && !nameOver && <span className="max-w-full min-w-0 truncate pr-1 font-medium text-ink-80 max-[374px]:hidden">{label}</span>}
         {children}
@@ -1302,7 +1305,7 @@ function ToolbarStepper({
   canInc: boolean;
 }) {
   const btn =
-    "px-2.5 py-1 text-sm text-ink-60 transition-colors select-none touch-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:py-2.5 max-lg:pointer-coarse:min-h-11 max-lg:pointer-coarse:min-w-11";
+    "px-2.5 py-1 text-sm text-ink-60 transition-colors select-none touch-none hover:bg-fg/10 hover:text-fg disabled:pointer-events-none disabled:opacity-30 pointer-coarse:py-2.5 max-xl:pointer-coarse:min-h-11 max-xl:pointer-coarse:min-w-11";
   const holdDec = useHoldRepeat(onDec, canDec);
   const holdInc = useHoldRepeat(onInc, canInc);
   return (
@@ -1522,7 +1525,6 @@ export function EditToolbar({
         {leading}
         {!onPhone && (
         <>
-        <span className="shrink-0 text-xs text-ink-60 lg:hidden">Set widths on a larger screen</span>
         <PageSteppers buttonClass={ghostBtn}>
           <ToolbarStepper
             label="Scale"
@@ -1590,12 +1592,15 @@ export function EditToolbar({
         </button>
         )}
       </div>
-      <div className="flex items-center gap-2 lg:contents">
+      {/* What went wrong has a line of its own over the buttons on a small
+          screen, as anything does where there's no room beside them: with
+          larger text, Done ran off the edge (#1313). */}
+      <div className="@container flex items-center gap-2 max-lg:flex-wrap lg:contents">
         {/* Left out of the pill below 2xl (#738): at 1280px it pushed Done
             onto a row of its own once "Saved" showed. The toolbar's own
             name says it, as it does on the narrowest phones. */}
-        <span className="text-sm font-medium whitespace-nowrap text-ink-80 max-[374px]:hidden lg:order-first lg:max-2xl:hidden">Editing layout</span>
-        <span>
+        <span className="text-sm font-medium whitespace-nowrap text-ink-80 max-lg:@max-[22.5rem]:hidden lg:order-first lg:max-2xl:hidden">Editing layout</span>
+        <span className={status === "idle" ? "" : status === "error" ? "max-lg:order-first max-lg:basis-full" : "max-lg:@max-[17rem]:order-first max-lg:@max-[17rem]:basis-full"}>
           <SaveStatus status={status} error={elsewhere ? null : error} />
         </span>
         <span className="flex-1 lg:hidden" aria-hidden />
