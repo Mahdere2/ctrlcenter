@@ -1572,6 +1572,8 @@ async function themesGallery(ctx) {
 
     await page.getByRole("button", { name: "Edit Mariana", exact: true }).click();
     const editor = page.getByRole("region", { name: "Edit Mariana", exact: true });
+    // It opens on the look the page has (#1371).
+    await editor.getByRole("group", { name: "Look being edited" }).getByRole("button", { name: "Dark", exact: false }).click();
     await editor.locator('input[type="color"]').first().fill("#123456");
     await editor.getByRole("status").filter({ hasText: /^Saved$/ }).waitFor({ timeout: 10_000 });
     await page.keyboard.press("Escape");

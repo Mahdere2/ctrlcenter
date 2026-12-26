@@ -1823,8 +1823,9 @@
    toward the text's own color as quiet text is, by --ink-lit, but only a part of
    the way, or down's red would end up pink in dark and maroon in light. The
    page's color round the letters does the rest: an edge that can't be seen where
-   nothing glows. It's for what comes through the card, so one with a fill of its
-   own has none, where it was a halo of another color than the card's (#1371). */
+   nothing glows. It's for what comes through the card, whole where that's half of
+   the light behind the words, so one with a fill of its own has none, where it
+   was a halo of another color than the card's (#1371). */
 :root,
 .design-preview {
   --status-lift-most: 16%;
@@ -1841,7 +1842,7 @@
 .glass-card :is([class*="text-status-"], .state-word) {
   --status-edge: color-mix(
     in srgb,
-    var(--background) calc(100% * min(1, 1.5 * var(--ink-lit)) * var(--lit-through) / max(var(--lit), 0.001)),
+    var(--background) calc(100% * min(1, 1.5 * var(--ink-lit)) * min(1, 2 * var(--lit-through) / max(var(--lit), 0.001))),
     transparent
   );
   text-shadow:
